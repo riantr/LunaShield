@@ -106,12 +106,19 @@ pub async fn fetch_module(coord : Coordinate, cwd : String) -> FetchResult {
 /// So the existence check comes FIRST, and the character rules come second,
 /// and the character rules do the job the existence check cannot: they keep
 /// `C:\src` and `a/b/c` off the coordinate path entirely.
+///
+/// AND WHAT IS NEITHER IS AN ERROR. A target that is not a directory that
+/// exists and not a coordinate the parser understands cannot be scanned, and
+/// a scan of nothing reports a clean bill of health for a target that was
+/// never read -- which is the worst thing a security scanner can say. So it
+/// fails with an argument error instead, and the message names what was not
+/// found.
 pub async fn resolve_target(root : String, cwd : String) -> String {
   if @fs.exists(path_join(cwd, root)) {
     return root
   }
   match parse_coordinate(root) {
-    None => root
+    None => fail("no such directory, and not a module coordinate: " + root)
     Some(coord) => {
       let fetched = fetch_module(coord, cwd)
       if !fetched.ok {

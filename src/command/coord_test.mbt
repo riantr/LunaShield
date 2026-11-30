@@ -30,6 +30,78 @@ test "coordinate: a pre-release version" {
 }
 
 ///|
+test "coordinate: a version with the registry's build hash" {
+  // MEASURED 2026-11-30: the registry's own `moonbitlang/core` latest is
+  // `0.1.20261126+3c0520448`. Every core release carries a build hash, so a
+  // coordinate that pins one is the ORDINARY case, not an exotic one.
+  let c = @command.parse_coordinate("moonbitlang/core@0.1.20261126+3c0520448")
+  assert_true(c is Some(_))
+  let coord = c.unwrap()
+  assert_eq(coord.author, "moonbitlang")
+  assert_eq(coord.name, "core")
+  assert_eq(coord.version, "0.1.20261126+3c0520448")
+}
+
+///|
+test "coordinate: build metadata may carry dots and dashes" {
+  assert_true(@command.parse_coordinate("a/b@1.2.3+build.1") is Some(_))
+  assert_true(@command.parse_coordinate("a/b@1.2.3+build-1") is Some(_))
+}
+
+///|
+test "coordinate: an empty build metadata is not a version" {
+  assert_true(@command.parse_coordinate("a/b@1.2.3+") is None)
+}
+
+///|
+test "coordinate: two plus signs are not a version" {
+  // semver's build metadata cannot contain a second `+`.
+  assert_true(@command.parse_coordinate("a/b@1.2.3+a+b") is None)
+}
+
+///|
+test "coordinate: a plus sign does not make a path a coordinate" {
+  // The build metadata is a VERSION rule. The rules that keep a path a path
+  // are the ones about the name, and they are untouched.
+  assert_true(@command.parse_coordinate("C:\\src\\app+1") is None)
+  assert_true(@command.parse_coordinate("a/b/c+1") is None)
+}
+
+///|
+test "versions: the build hash does not hide the version" {
+  // MEASURED 2026-11-28 on the peer tool: a fetch of `moonbitlang/core` had
+  // written three versions and the analyser picked the OLDEST, 24 days
+  // older, because the build hash made the third segment unparseable. The
+  // hash is dropped and the date segment is compared.
+  assert_eq(
+    @command.pin_version([
+      "0.1.20261102+97801ee1b", "0.1.20261126+3c0520448", "0.1.20261120+124d61d05",
+    ]),
+    "0.1.20261126+3c0520448",
+  )
+  assert_true(
+    @command.compare_versions(
+      "0.1.20261126+3c0520448", "0.1.20261102+97801ee1b",
+    ) >
+    0,
+  )
+}
+
+///|
+test "versions: two builds of the same day still have an order" {
+  // The numbers tie and the versions are still different, so the answer has
+  // to be the same every time rather than "whichever the list handed over
+  // first".
+  assert_true(
+    @command.compare_versions("0.1.20261126+3c0520448", "0.1.20261126") != 0,
+  )
+  assert_true(
+    @command.compare_versions("0.1.20261126+3c0520448", "0.1.20261126") ==
+    @command.compare_versions("0.1.20261126+3c0520448", "0.1.20261126"),
+  )
+}
+
+///|
 test "coordinate: a Windows path is not a coordinate" {
   // The drive letter, the colon and the backslash are all characters a
   // registry name cannot carry.

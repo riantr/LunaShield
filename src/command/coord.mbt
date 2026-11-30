@@ -72,14 +72,55 @@ fn is_name(text : StringView) -> Bool {
 }
 
 ///|
+/// Whether `text` is legal BUILD METADATA: the part after the `+` of a
+/// version.
+///
+/// This is not an exotic shape. The registry publishes every `moonbitlang/core`
+/// release with a build hash -- `0.1.20261126+3c0520448` -- so a coordinate
+/// that pins a core version looks like this.
+fn is_build_metadata(text : StringView) -> Bool {
+  if text.length() == 0 {
+    return false
+  }
+  for c in text {
+    let legal = (c >= 'a' && c <= 'z') ||
+      (c >= 'A' && c <= 'Z') ||
+      (c >= '0' && c <= '9') ||
+      c == '-' ||
+      c == '_' ||
+      c == '.'
+    if !legal {
+      return false
+    }
+  }
+  true
+}
+
+///|
 /// Whether `text` is a concrete version: `MAJOR.MINOR.PATCH`, with an
-/// optional pre-release suffix on the last segment.
+/// optional pre-release suffix on the last segment and an optional build
+/// metadata after a `+`.
 ///
 /// `0.1` is NOT a version here. The registry parses a version as semver, and
 /// a coordinate that the registry would reject is a coordinate this tool
 /// should not pretend to understand.
+///
+/// THE BUILD METADATA IS NOT OPTIONAL IN PRACTICE. `0.1.20261126+3c0520448`
+/// is the version every `moonbitlang/core` release carries, and a coordinate
+/// that named one was read as a PATH instead of a coordinate -- so the scan
+/// found no directory, scanned nothing, and reported a target with no
+/// findings. A version the registry serves has to be a version this parses.
 fn is_concrete_version(text : String) -> Bool {
-  let segments = text.split(".").collect()
+  let parts = text.split("+").collect()
+  // One `+` at most: semver's build metadata cannot contain another one.
+  if parts.length() > 2 {
+    return false
+  }
+  if parts.length() == 2 && !is_build_metadata(parts[1]) {
+    return false
+  }
+  let core = parts[0]
+  let segments = core.split(".").collect()
   if segments.length() < 3 {
     return false
   }
