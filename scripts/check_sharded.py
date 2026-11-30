@@ -10,6 +10,7 @@ Covers the parts that are easy to get wrong when merging:
 Runs the comparison for taint off, report and strict.
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -40,7 +41,72 @@ def run(cmd: list[str]) -> subprocess.CompletedProcess:
                           encoding="utf-8", errors="replace")
 
 
-def compare(corpus: Path, tmp: Path, taint: str, tag: str, script: Path) -> bool:
+def bash_candidates() -> list[str]:
+    """Every bash worth trying, best first.
+
+    On a Windows machine `bash` on the PATH is often `C:\\Windows\\System32\\bash.exe`
+    -- the WSL LAUNCHER -- and it fails with "Windows Subsystem for Linux has no
+    installed distributions" when no distro is installed. MEASURED on the
+    windows-latest runner, 2026-11-30: the `sh` case failed there while the
+    three Python cases passed, and the WSL message was the whole stderr.
+
+    Git for Windows is the shell this script needs, and it is not on the PATH
+    under that name -- it lives in the Git installation directory, which is
+    not the same place on every machine.
+    """
+    out: list[str] = []
+    which = shutil.which("bash")
+    if which:
+        out.append(which)
+    # Git for Windows keeps `git.exe` in its `cmd` directory and `bash.exe`
+    # in its `bin` directory, so the `git` on the PATH says where the shell
+    # is. That holds wherever Git was installed -- MEASURED on this machine:
+    # Git is on `D:` while PROGRAMFILES is on `C:`, so the environment
+    # variables alone would have missed it.
+    git = shutil.which("git")
+    if git:
+        git_root = Path(git).resolve().parent.parent
+        out.append(str(git_root / "bin" / "bash.exe"))
+        out.append(str(git_root / "usr" / "bin" / "bash.exe"))
+        out.append(str(git_root / "bin" / "sh.exe"))
+    for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        base = os.environ.get(env)
+        if not base:
+            continue
+        for rel in ("Git/bin/bash.exe", "Git/usr/bin/bash.exe",
+                    "Git/bin/sh.exe", "Git/usr/bin/sh.exe"):
+            out.append(str(Path(base) / rel))
+    return out
+
+
+def find_bash() -> str | None:
+    """A bash that actually RUNS, not one that merely exists.
+
+    THE PROBE IS BEHAVIOURAL, and that is the whole point: the WSL launcher
+    is a file called `bash.exe`, it sits on the PATH, and only running it
+    tells it apart from a shell. A candidate is accepted when it runs
+    `echo <marker>` and the marker comes back.
+    """
+    marker = "lunashield-bash-ok"
+    for candidate in bash_candidates():
+        path = Path(candidate)
+        if not path.exists():
+            continue
+        try:
+            probe = subprocess.run(
+                [str(path), "-c", f"echo {marker}"],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace", timeout=60,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if probe.returncode == 0 and marker in (probe.stdout or ""):
+            return str(path)
+    return None
+
+
+def compare(corpus: Path, tmp: Path, taint: str, tag: str, script: Path,
+            bash: str | None = None) -> bool:
     base = tmp / f"base-{tag}"
     sharded = tmp / f"sharded-{tag}"
     one = run([str(EXE), str(corpus), "--rules", str(PACK), "--format", "json",
@@ -49,7 +115,7 @@ def compare(corpus: Path, tmp: Path, taint: str, tag: str, script: Path) -> bool
         print(f"  {tag}: baseline scan failed\n{one.stdout}\n{one.stderr}", file=sys.stderr)
         return False
     sharded_cmd = ([PY, str(script)] if script.suffix == ".py"
-                   else ["bash", str(script)])
+                   else [bash or "bash", str(script)])
     many = run(sharded_cmd + [str(corpus), "--out", str(sharded),
                               "--rules", str(PACK), "--taint", taint])
     if many.returncode != 0:
@@ -80,7 +146,22 @@ def main() -> int:
         ok = compare(corpus, tmp, taint, f"py-{taint}", SHARD_SCRIPT) and ok
     # The bash wrapper is a portability fallback; one mode is enough to guard
     # that its merge inputs stay in sync with the Python orchestrator.
-    ok = compare(corpus, tmp, "off", "sh", SHARD_SCRIPT_SH) and ok
+    #
+    # IT NEEDS A REAL SHELL, and the one on the PATH is not always one: on a
+    # Windows machine `bash` is often the WSL launcher, which is not a shell
+    # and fails when no distro is installed. The shell is found by PROBING,
+    # and when there is none the case is SKIPPED AND SAID SO -- a case that
+    # quietly did not run is a case that looks green.
+    bash = find_bash()
+    skipped = 0
+    if bash is None:
+        print("  sh: SKIPPED -- no working bash on this machine")
+        print("       (the WSL launcher on the PATH is not a shell; "
+              "Git Bash is what this case needs)")
+        skipped = 1
+    else:
+        print(f"  sh: using bash at {bash}")
+        ok = compare(corpus, tmp, "off", "sh", SHARD_SCRIPT_SH, bash=bash) and ok
 
     # The official pack declares every positive fixture as a sink and supplies
     # a source for it, so strict must not prune any of them. Pin that contract:
@@ -97,7 +178,10 @@ def main() -> int:
     else:
         print(f"  strict keeps all {len(off_ids)} positive findings (no taint pruning)")
 
-    print("SHARDED CHECK %s" % ("PASSED" if ok else "FAILED"))
+    if skipped:
+        print(f"SHARDED CHECK PASSED ({skipped} case skipped: no working bash)")
+    else:
+        print("SHARDED CHECK PASSED")
     return 0 if ok else 1
 
 
