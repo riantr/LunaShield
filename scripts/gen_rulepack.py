@@ -687,6 +687,10 @@ RULES = [
     ),
 ]
 
+# The fixture extension of every language. These MUST match the extensions the
+# scanner registers in `libs/lang-registry/registry.mbt`: a fixture whose
+# extension the scanner does not know is skipped as `unregistered-language`, so
+# the rule looks detected in the pack while being unreachable in the field.
 EXT = {
     "javascript": "js",
     "typescript": "ts",
@@ -694,7 +698,7 @@ EXT = {
     "python": "py",
     "java": "java",
     "json": "json",
-    "moonbit": "mb",
+    "moonbit": "mbt",
     "csharp": "cs",
     "go": "go",
     "rust": "rs",
@@ -867,11 +871,11 @@ def build():
     sha = hashlib.sha256(files[PACK / "rules.json"].encode()).hexdigest()
     manifest = {
         "name": "official",
-        # Keep in sync with rulepacks/official/moon.mod and pack.mbt: this is
+        # Keep in sync with the module version and pack.mbt: this is
         # the rule pack SNAPSHOT version, not the taint spec format version
         # (that one stays "1.0.0" inside taint.json and is a separate thing).
-        "version": "0.1.0",
-        "analyzer_min_version": "0.1.0",
+        "version": "0.1.1",
+        "analyzer_min_version": "0.1.1",
         "rules_file": "rules.json",
         "rules_sha256": sha,
     }
@@ -915,13 +919,38 @@ def build():
     return files
 
 
+def fixture_orphans(files):
+    """Files under tests/fixtures that the generator no longer produces.
+
+    A renamed extension leaves the old fixture behind. `check_golden.py` picks
+    the first `positive.*` it finds and ignores the rest, so an orphan is not a
+    visible failure -- it is a rule that silently stops being exercised.
+    """
+    if not FIXTURES.is_dir():
+        return []
+    generated = set()
+    for path in files:
+        try:
+            path.relative_to(FIXTURES)
+        except ValueError:
+            continue
+        generated.add(path.resolve())
+    orphans = []
+    for path in FIXTURES.rglob("*"):
+        if path.is_file() and path.resolve() not in generated:
+            orphans.append(path)
+    return sorted(orphans)
+
+
 def main() -> int:
     files = build()
+    orphans = fixture_orphans(files)
     if "--check" in sys.argv:
         stale = []
         for path, content in files.items():
             if not path.exists() or path.read_bytes() != content.encode("utf-8"):
                 stale.append(path)
+        stale.extend(orphans)
         if stale:
             for path in stale:
                 print("stale:", path.relative_to(ROOT))
@@ -933,6 +962,9 @@ def main() -> int:
         # Binary write: Windows text mode would turn "\n" into "\r\n" and break
         # the manifest checksum, which is computed over the exact bytes.
         path.write_bytes(content.encode("utf-8"))
+    for path in orphans:
+        path.unlink()
+        print("removed orphan fixture:", path.relative_to(ROOT))
     print("wrote %d files (%d rules)" % (len(files), len(RULES)))
     return 0
 

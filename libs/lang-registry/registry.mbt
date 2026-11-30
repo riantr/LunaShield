@@ -87,7 +87,10 @@ pub fn all_language_specs() -> Array[LanguageSpec] {
     spec("python", ["py"], () => @tspy.language()),
     spec("java", ["java"], () => @tsjava.language()),
     spec("json", ["json"], () => @tsjson.language()),
-    spec("moonbit", ["mb"], () => @tsmb.language()),
+    // MoonBit source files are `.mbt`. An extension that no real file uses
+    // routes every MoonBit file to `unregistered-language`, which silently
+    // disables all ten MB rules instead of failing loudly.
+    spec("moonbit", ["mbt"], () => @tsmb.language()),
     spec("csharp", ["cs"], () => @tscs.language()),
     spec("go", ["go"], () => @tsgo.language()),
     spec("rust", ["rs"], () => @tsrust.language()),

@@ -58,7 +58,7 @@ test "shard assignment is deterministic and partitions paths" {
   let c1 = @config.ScanConfig::{ ..c0, shard_index: 1, }
   let c2 = @config.ScanConfig::{ ..c0, shard_index: 2, }
   let paths = [
-    "a.js", "b.py", "src/c.ts", "deep/dir/e.java", "z.json", "m/a.mb", "s/a.cs",
+    "a.js", "b.py", "src/c.ts", "deep/dir/e.java", "z.json", "m/a.mbt", "s/a.cs",
     "g/a.go", "r/a.rs", "p/a.php",
   ]
   for p in paths {

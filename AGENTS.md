@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.1.0`. The registry requires the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.1.1`. The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
   be published; and the registry serves **one artifact per version**, so what it serves is the
   scanner itself, with the rule pack **embedded** in it.
@@ -164,10 +164,22 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
 - `manifest.json` holds SHA-256 digests over the exact file bytes; the generator writes binary UTF-8 with
   `\n`, so an editor that rewrites line endings breaks the checksum
 - `taint.json` is hand-maintained; the generator only checksums it
-- The pack snapshot version lives in three places that must agree:
-  `rulepacks/official/moon.mod`, the generated `manifest.json`, and
+- The pack snapshot version lives in three places that must agree: the **module** version in the
+  root `moon.mod`, the generated `manifest.json` (from `scripts/gen_rulepack.py`), and
   `pack.mbt`'s `PACK_VERSION`. The `"version"` inside `taint.json` is a
   different thing — it is the taint-spec format version and stays `1.0.0`
+- The product version also lives in `libs/report/render.mbt`'s `ANALYZER_VERSION` (it is printed
+  in every console report and written into the JSON/SARIF output), so a release bumps four files
+- **A language's extension must be the extension its files really have.** `libs/lang-registry`
+  registers MoonBit as `.mbt`; registering a made-up extension (it was `.mb` until v0.1.1) does not
+  fail, it routes every real file to `unregistered-language` and silently disables that language's
+  rules — the rule pack looks healthy and fires on nothing. The generator's `EXT` map
+  (`scripts/gen_rulepack.py`) holds the SAME extensions as the registry, so the golden fixtures
+  exercise exactly what the field does
+- The generator OWNS `tests/fixtures/`: it writes every file there and deletes the ones it no
+  longer produces. A renamed extension leaves the old fixture behind, and `check_golden.py` picks
+  the first `positive.*` it finds and ignores the rest — so the orphan is not a visible failure,
+  it is a rule that silently stops being exercised
 
 ## CI and publishing
 
@@ -182,7 +194,7 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   tag. The tag must equal the `version` in the **root** `moon.mod`; the workflow refuses to publish
   otherwise, and it re-runs the full gate on the tagged commit first
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.1.0`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.1.1`
 
 ## PR & commit conventions
 

@@ -130,7 +130,7 @@ FNV-1a over UTF-8（跨平台一致）、规则包版本写进缓存键。
 ### 污点分析
 
 `--taint off|report|strict` 三档。`taint.json` 是**手写的**规范（格式版本 `1.0.0`，
-与包版本 `0.1.0` 是两回事），声明每种语言的 source、sink 和传播规则。
+与包版本 `0.1.1` 是两回事），声明每种语言的 source、sink 和传播规则。
 
 ---
 
@@ -162,14 +162,14 @@ sequenceDiagram
 ### 作为依赖装进自己的项目
 
 ```sh
-moon add riantr/LunaShield@0.1.0
+moon add riantr/LunaShield@0.1.1
 ```
 
 `moon.mod` 里会出现：
 
 ```toml
 import {
-  "riantr/LunaShield@0.1.0",
+  "riantr/LunaShield@0.1.1",
 }
 ```
 
@@ -255,7 +255,7 @@ scan --source 'app.py=eval(user_input)' --format console
 实测（`wasm-gc` 后端）：
 
 ```text
-LunaShield 0.1.0
+LunaShield 0.1.1
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -270,29 +270,36 @@ warnings: 0
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.1.0
-files: 17 scanned, 56 skipped, 7 raw hits
-findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
+LunaShield 0.1.1
+files: 56 scanned, 17 skipped, 8 raw hits
+findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
+src/mdcli/io_native.mbt:134:13 MB001 [high] Command injection: process.run with untrusted command
 warnings: 0
 ```
 
-扫一棵本地树：
+扫一棵本地树。这里用 `tests/fixtures/`——它由规则生成器产出、**在版本控制之内**，
+所以下面的数字谁都能复现出来（扫仓库根目录则不行：`skipped` 会随本地构建产物漂移）：
 
 ```sh
-$ scan . --format console --fail-on never
-LunaShield 0.1.0
-files: 283 scanned, 338 skipped, 92 raw hits
-findings: 89 (critical 0, high 65, medium 21, low 3, info 0)
-...
+$ scan tests/fixtures --format console --fail-on never
+LunaShield 0.1.1
+files: 252 scanned, 0 skipped, 85 raw hits
+findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
+C001/positive.c:1:1 C001 [high] Command injection via system()
+C002/positive.c:1:1 C002 [high] Format string from external input
+...（85 条 findings，覆盖 13 种语言）
 warnings: 9
 ```
+
+那 9 条 warning 是 MCIL 解析告警：C 规则的夹具是 C 源码，不是 C IR，
+MCIL 那条路径读不了它们——**告警不中断扫描**，规则照常出结果。
 
 SARIF 里的那条结果长这样：
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.1.0",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.1.1",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}}]}},
  "results":[{"ruleId":"JS003","level":"error",
@@ -410,7 +417,7 @@ error: invalid source range in 'libs\orchestrator\scan.mbt'            # 改名�
 | `__moonbit_fs_unstable` | 13 | 使用者工具链自带的 core |
 | `wasi_snapshot_preview1` | 2 | 宿主运行时的 WASI |
 
-产物大小 8,771,034 B。符号清单由 `scripts/qa/wasm_imports.mjs` 从产物自己的
+产物大小 8,775,148 B。符号清单由 `scripts/qa/wasm_imports.mjs` 从产物自己的
 import 段读出来，不是从源码推的。
 
 宿主提供的是**使用者的工具链**，不是这个模块的 pin——所以地板是**工具链版本**，

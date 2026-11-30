@@ -59,7 +59,7 @@ test "parser: every registered grammar parses a minimal program" {
 test "parser: MoonBit grammar accepts hyphenated package identifiers" {
   let src = "fn f(x : Int) {\n  @source-file.sha256_hex(\"x\")\n  match x {\n    @source-file.Skip(reason) => ()\n    @source-file.Text(text) => ()\n  }\n}\n"
   let spec = @lang.spec_by_id("moonbit").unwrap()
-  let parsed = @parser.parse(spec, src, "src/hyphen.mb")
+  let parsed = @parser.parse(spec, src, "src/hyphen.mbt")
   assert_true(parsed.tree is Some(_))
   assert_eq(parsed.warnings.length(), 0)
 }

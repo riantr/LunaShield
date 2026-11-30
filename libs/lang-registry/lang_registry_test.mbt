@@ -18,7 +18,7 @@ test "registry: extension mapping covers every documented extension" {
     ("py", "python"),
     ("java", "java"),
     ("json", "json"),
-    ("mb", "moonbit"),
+    ("mbt", "moonbit"),
     ("cs", "csharp"),
     ("go", "go"),
     ("rs", "rust"),
@@ -86,7 +86,7 @@ test "registry: every registration can be installed into a parser" {
 ///|
 test "registry: all_extensions lists every extension in registration order" {
   assert_eq(@lang-registry.all_extensions(), [
-    "js", "jsx", "mjs", "cjs", "ts", "tsx", "py", "java", "json", "mb", "cs", "go",
+    "js", "jsx", "mjs", "cjs", "ts", "tsx", "py", "java", "json", "mbt", "cs", "go",
     "rs", "php", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx",
   ])
 }
