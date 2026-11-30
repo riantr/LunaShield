@@ -1,0 +1,29 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/rulepacks/official"
+
+// Values
+pub const MANIFEST_VERSION : String = "0.1.0"
+
+pub const PACK_VERSION : String = "0.1.0"
+
+pub const RULES_SHA256 : String = "687d3ecc12afdb80be46675ef8b63beac4f288a44f9bbbc286cd8829a79888d4"
+
+pub const RULE_COUNT : Int32 = 84
+
+pub const TAINT_SHA256 : String = "d77c63373ff3843bcd06aa4e0137e59999469f5684931bc66e94e66a7a3fbde5"
+
+pub fn manifest_json() -> String
+
+pub fn rules_json() -> String
+
+pub fn taint_json() -> String
+
+pub fn verify_embedded() -> Bool
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

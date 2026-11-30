@@ -1,0 +1,52 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/dataflow"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn build_cfg(Array[Stmt], Array[(Int32, Int32)]) -> CFG
+
+pub fn difference(Array[String], Array[String]) -> Array[String]
+
+pub fn reachable(CFG) -> Array[Int32]
+
+pub fn solve(CFG) -> Map[Int32, Array[String]]
+
+pub fn successors(CFG, Int32) -> Array[Int32]
+
+pub fn transfer(Stmt, Array[String]) -> Array[String]
+
+pub fn union(Array[String], Array[String]) -> Array[String]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct CFG {
+  blocks : Array[Stmt]
+  edges : Array[(Int32, Int32)]
+  entry : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Stmt {
+  id : Int32
+  start : Int32
+  end : Int32
+  kind : StmtKind
+  vars : Array[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum StmtKind {
+  Plain
+  Source
+  Sanitizer
+  Sink
+}
+
+// Type aliases
+
+// Traits

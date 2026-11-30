@@ -19,8 +19,8 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EXE = ROOT / "_build/native/debug/build/sast/scan-daemon/scan-daemon.exe"
-SCAN = ROOT / "_build/native/debug/build/sast/scan/scan.exe"
+EXE = ROOT / "_build/native/debug/build/apps/scan-daemon/scan-daemon.exe"
+SCAN = ROOT / "_build/native/debug/build/apps/scan/scan.exe"
 PACK = ROOT / "rulepacks/official"
 FIXTURES = ROOT / "tests/fixtures"
 

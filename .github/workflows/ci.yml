@@ -1,0 +1,100 @@
+name: check
+
+run-name: check ${{ github.ref_name }}
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One push at a time per ref: a second push supersedes the first.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: gate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # One failing platform must not hide the other platform's result.
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    env:
+      FORCE_COLOR: 1
+      # The toolchain the source is written against, as `moon version` reports
+      # it. `moon fmt --check` is sensitive to the formatter of the version,
+      # so the gate has to run the pinned one: installing "latest" would make
+      # the gate depend on whatever the toolchain does that week.
+      #
+      # TWO PINS, and they pin different things. `MOONBIT_VERSION` below is
+      # the MoonBit language toolchain, and it is the same string as the
+      # `moonbit-version` file in the repo root -- the file is what a local
+      # `moonup` reads, and this input is what `setup-moonup` reads in CI.
+      # `MOON_VERSION` here is the version of `moon` itself, which is the
+      # build tool and not the language.
+      MOONBIT_VERSION: 0.10.21+06da1ed44
+      MOON_VERSION: 0.1.20261117
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The tags are needed, not only the tip: the release workflow
+          # compares the published version against the tagged commit.
+          fetch-depth: 0
+
+      # The toolchain is installed by the ACTION, not by a script in this
+      # repository. The hand-written installer this replaced measured 1,339
+      # seconds on a warm cache; `setup-moonup` fetches the same pinned
+      # archives in a fraction of that and is what the upstream project
+      # itself uses.
+      - name: Install the pinned MoonBit toolchain
+        uses: chawyehsu/setup-moonup@v2
+        with:
+          moonbit-version: ${{ env.MOONBIT_VERSION }}
+
+      - name: Check the toolchain version
+        shell: bash
+        run: |
+          moon version --all
+          moonc -v
+          installed="$(moon version --all | head -1 | awk '{print $2}')"
+          echo "moon $installed (the gate is pinned to $MOON_VERSION)"
+          if [ "$installed" != "$MOON_VERSION" ]; then
+            echo "::error::moon $installed does not match the pinned $MOON_VERSION. If the pin in moonbit-version moved, update MOON_VERSION here in the same commit."
+            exit 1
+          fi
+          moonc -v | grep -q "$MOONBIT_VERSION" || {
+            echo "::error::the MoonBit toolchain drifted from the pinned $MOONBIT_VERSION."
+            exit 1
+          }
+
+      # Refresh the registry metadata before the gate runs, so the dependency
+      # check inside it reads a current index.
+      - name: Update dependencies
+        shell: bash
+        run: moon update
+
+      # `scripts/verify.sh` is the authority on the gate: 14 steps, in that
+      # order. This workflow only provides the toolchain and calls it.
+      - name: Run the acceptance gate
+        shell: bash
+        run: bash scripts/verify.sh
+
+      - name: Upload the scanner binaries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lunashield-${{ matrix.os }}
+          if-no-files-found: ignore
+          path: |
+            _build/native/debug/build/apps/scan/scan.exe
+            _build/native/debug/build/apps/scan-daemon/scan-daemon.exe
+            _build/wasm/debug/build/apps/scan/scan.wasm

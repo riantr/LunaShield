@@ -48,16 +48,26 @@ pub async fn preprocess(
   input_file : String,
 ) -> String raise PreprocessError {
   let args = config.build_args(input_file)
-  let result = @process.collect_output(config.compiler, args) catch {
+  // The core async runtime has no `collect_output`: the streams are
+  // redirected with `Collect` and the collected bytes come back on the
+  // ProcessResult.
+  let result = @process.run(
+    config.compiler,
+    args,
+    stdout=@process.Collect,
+    stderr=@process.Collect,
+  ) catch {
     e => raise PreprocessError("Failed to run preprocessor: \{e}")
   }
-  let (exit_code, stdout, stderr) = result
+  let exit_code = result.exit_code
   if exit_code == 0 {
-    stdout.text() catch {
+    result.stdout_text() catch {
       _ => raise PreprocessError("Failed to decode stdout as text")
     }
   } else {
-    let err_msg = stderr.text() catch { _ => "<failed to decode stderr>" }
+    let err_msg = result.stderr_text() catch {
+      _ => "<failed to decode stderr>"
+    }
     raise PreprocessError("Preprocess failed (exit \{exit_code}): \{err_msg}")
   }
 }

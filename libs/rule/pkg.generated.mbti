@@ -1,0 +1,76 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/rule"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "riantr/LunaShield/libs/core-model",
+}
+
+// Values
+pub fn parse_rule(@json.Json, base_path? : String) -> Rule raise RuleError
+
+pub fn parse_rules(@json.Json) -> Array[Rule] raise RuleError
+
+pub fn predicate_kind_from_string(String) -> PredicateKind?
+
+pub fn predicate_kind_name(PredicateKind) -> String
+
+pub fn predicate_kind_names() -> Array[String]
+
+pub fn registered_languages() -> Array[String]
+
+pub fn valid_rule_id(String, String) -> Bool
+
+pub fn validate_rule_set(Array[Rule]) -> Unit raise RuleError
+
+// Errors
+pub suberror RuleError {
+  RuleError(path~ : String, message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum PredicateKind {
+  TextEquals
+  TextNotEquals
+  HasPrefix
+  NotHasPrefix
+  HasSuffix
+  NotHasSuffix
+  Contains
+  NotContains
+  TextEqualsIgnoreCase
+  TextNotEqualsIgnoreCase
+  HasPrefixIgnoreCase
+  NotHasPrefixIgnoreCase
+  HasSuffixIgnoreCase
+  NotHasSuffixIgnoreCase
+  ContainsIgnoreCase
+  NotContainsIgnoreCase
+}
+pub impl @json.ToJson for PredicateKind
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct PredicateSpec {
+  kind : PredicateKind
+  capture : String
+  value : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct Rule {
+  id : String
+  language : String
+  severity : @core-model.Severity
+  cwe : Array[Int32]
+  owasp : Array[String]
+  query : String
+  predicates : Array[PredicateSpec]
+  message : String
+  enabled : Bool
+}
+
+// Type aliases
+
+// Traits

@@ -1,6 +1,6 @@
 import {
   "moonbit-community/treesitter",
-  "sast/core-model" @core,
-  "sast/parser",
-  "sast/rule",
+  "riantr/LunaShield/libs/core-model" @core,
+  "riantr/LunaShield/libs/parser",
+  "riantr/LunaShield/libs/rule",
 }

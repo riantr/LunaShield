@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EXE = ROOT / "_build/native/debug/build/sast/scan/scan.exe"
+EXE = ROOT / "_build/native/debug/build/apps/scan/scan.exe"
 
 JS = "function f(req){ eval(req.query.x); }\n"
 PY = "eval(input())\n"

@@ -206,7 +206,7 @@ pub async fn load(
   taint_digest : String,
   analyzer_version : String,
 ) -> CacheEntry? {
-  let text = @fs.read_file(cache_path(cache_dir, key)).text() catch {
+  let text = @fs.read_text(cache_path(cache_dir, key)) catch {
     _ => return None
   }
   let json = @json.parse(text) catch { _ => return None }
@@ -233,8 +233,8 @@ pub async fn save(cache_dir : String, entry : CacheEntry) -> Unit {
   )
   let text = @json.to_json(entry).stringify() + "\n"
   try {
-    @fs.mkdir(cache_dir, recursive=true, allow_exist=true)
-    @fs.write_file(cache_path(cache_dir, key), text)
+    @fs.mkdir(cache_dir, recursive=true, allow_existing=true)
+    @fs.write_text(cache_path(cache_dir, key), text)
   } catch {
     _ => ()
   }
@@ -292,8 +292,8 @@ pub async fn save_probe(cache_dir : String, probe : CacheProbe) -> Unit {
   let key = probe_key(probe.path, probe.size, probe.mtime_sec, probe.mtime_nsec)
   let text = @json.to_json(probe).stringify() + "\n"
   try {
-    @fs.mkdir(cache_dir + "/probe", recursive=true, allow_exist=true)
-    @fs.write_file(probe_path(cache_dir, key), text)
+    @fs.mkdir(cache_dir + "/probe", recursive=true, allow_existing=true)
+    @fs.write_text(probe_path(cache_dir, key), text)
   } catch {
     _ => ()
   }
@@ -309,7 +309,7 @@ pub async fn load_probe(
   mtime_nsec : Int32,
 ) -> CacheProbe? {
   let key = probe_key(path, size, mtime_sec, mtime_nsec)
-  let text = @fs.read_file(probe_path(cache_dir, key)).text() catch {
+  let text = @fs.read_text(probe_path(cache_dir, key)) catch {
     _ => return None
   }
   let json = @json.parse(text) catch { _ => return None }

@@ -1,0 +1,24 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/tests/integration"
+
+import {
+  "riantr/LunaShield/libs/core-model",
+  "riantr/LunaShield/libs/rule",
+}
+
+// Values
+pub const P0_FINGERPRINT : String = "cad6a9d402bd4d6c926a60f7d06d046c4fdf4b613dab5be32c2189e45cd3da31"
+
+pub async fn official_rules() -> Array[@rule.Rule]
+
+pub fn render(@core-model.ScanResult) -> String
+
+pub async fn scan_file(String) -> @core-model.ScanResult
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

@@ -1,4 +1,4 @@
 import {
-  "sast/core-model" @core,
+  "riantr/LunaShield/libs/core-model" @core,
   "moonbitlang/core/json",
 }

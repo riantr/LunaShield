@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/config"
+
+import {
+  "moonbitlang/core/debug",
+  "riantr/LunaShield/libs/core-model",
+}
+
+// Values
+pub fn all_languages() -> Array[String]
+
+pub fn default_config(String) -> ScanConfig
+
+pub fn in_shard(ScanConfig, String) -> Bool
+
+pub fn meets_fail_on(ScanConfig, @core-model.Severity) -> Bool
+
+pub fn parse_fail_on(String) -> FailOn?
+
+pub fn parse_taint_mode(String) -> TaintMode?
+
+pub fn taint_mode_name(TaintMode) -> String
+
+pub fn valid_shard(ScanConfig) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum FailOn {
+  Never
+  Threshold(@core-model.Severity)
+}
+
+pub(all) struct ScanConfig {
+  root : String
+  langs : Array[String]
+  rules_path : String
+  formats : Array[String]
+  out_dir : String
+  fail_on : FailOn
+  shard_index : Int32
+  shard_total : Int32
+  ignore_patterns : Array[String]
+  max_concurrency : Int32
+  incremental : Bool
+  rulepack_version : String
+  cache_dir : String
+  taint_mode : TaintMode
+  fast_cache : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TaintMode {
+  Off
+  Report
+  Strict
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/lang-c"
+
+import {
+  "riantr/LunaShield/libs/core-model",
+  "riantr/LunaShield/libs/rule",
+}
+
+// Values
+pub fn analyze(String, String, Array[@rule.Rule]) -> CAnalysis
+
+// Errors
+
+// Types and methods
+pub struct CAnalysis {
+  hits : Array[@core-model.RawHit]
+  warnings : Array[@core-model.ParseWarning]
+}
+
+// Type aliases
+
+// Traits

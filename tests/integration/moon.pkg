@@ -1,11 +1,19 @@
 import {
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/json",
-  "sast/core-model" @core,
-  "sast/lang-registry" @lang,
-  "sast/parser",
-  "sast/query-engine",
-  "sast/rule",
-  "sast/scoring",
+  "riantr/LunaShield/libs/core-model" @core,
+  "riantr/LunaShield/libs/lang-registry" @lang,
+  "riantr/LunaShield/libs/parser",
+  "riantr/LunaShield/libs/query-engine",
+  "riantr/LunaShield/libs/rule",
+  "riantr/LunaShield/libs/scoring",
 }
+
+// The integration test reads the rule pack from the repository tree, so it
+// needs a filesystem -- `native` and `wasm` only.
+
+options(
+  "allow-experimental-packages": true,
+  supported_targets: "+native+wasm",
+)

@@ -3,12 +3,20 @@ pkgtype(kind: "executable")
 import {
   "moonbit-community/treesitter",
   "mizchi/bit_hash" @bithash,
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "sast/lang-registry" @lang,
-  "sast/rule",
-  "sast/taint",
+  "riantr/LunaShield/libs/lang-registry" @lang,
+  "riantr/LunaShield/libs/rule",
+  "riantr/LunaShield/libs/taint",
 }
+
+// The rule validator reads the pack and its manifest from disk, so it needs
+// a filesystem -- `native` and `wasm` only.
+
+options(
+  "allow-experimental-packages": true,
+  supported_targets: "+native+wasm",
+)

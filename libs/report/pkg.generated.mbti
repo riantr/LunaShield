@@ -1,0 +1,114 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/report"
+
+import {
+  "moonbitlang/core/json",
+  "riantr/LunaShield/libs/core-model",
+}
+
+// Values
+pub const ANALYZER_VERSION : String = "0.1.0"
+
+pub const PRODUCT_NAME : String = "LunaShield"
+
+pub const PROJECT_URL : String = "https://github.com/riantr/LunaShield"
+
+pub const SARIF_SCHEMA : String = "https://json.schemastore.org/sarif-2.1.0.json"
+
+pub const SARIF_VERSION : String = "2.1.0"
+
+pub fn render_console(@core-model.ScanResult) -> String
+
+pub fn render_html(@core-model.ScanResult) -> String
+
+pub fn render_json(@core-model.ScanResult) -> String
+
+pub fn render_junit(@core-model.ScanResult) -> String
+
+pub fn render_sarif(@core-model.ScanResult) -> String
+
+pub fn report_dto(@core-model.ScanResult) -> ReportDto
+
+pub fn reporter_for(String) -> &Reporter?
+
+pub fn sarif_level(@core-model.Severity) -> String
+
+pub fn supported_formats() -> Array[String]
+
+// Errors
+
+// Types and methods
+pub struct ConsoleReporter {
+}
+pub impl Reporter for ConsoleReporter
+
+#derive(@json.ToJson)
+pub(all) struct FindingDto {
+  rule_id : String
+  severity : String
+  confidence : String
+  cwe : Array[Int32]
+  owasp : Array[String]
+  primary : LocDto
+  message : String
+  snippet : String
+  fingerprint : String
+}
+
+pub struct HtmlReporter {
+}
+pub impl Reporter for HtmlReporter
+
+pub struct JsonReporter {
+}
+pub impl Reporter for JsonReporter
+
+pub struct JunitReporter {
+}
+pub impl Reporter for JunitReporter
+
+#derive(@json.ToJson)
+pub(all) struct LocDto {
+  path : String
+  line : Int32
+  column : Int32
+  byte_offset : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct ReportDto {
+  version : String
+  stats : StatsDto
+  warnings : Array[WarningDto]
+  skipped_files : Array[String]
+  findings : Array[FindingDto]
+}
+
+pub struct SarifReporter {
+}
+pub impl Reporter for SarifReporter
+
+#derive(@json.ToJson)
+pub(all) struct StatsDto {
+  files_scanned : Int32
+  files_skipped : Int32
+  bytes_scanned : Int32
+  raw_hits : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct WarningDto {
+  path : String
+  line : Int32
+  column : Int32
+  message : String
+}
+
+// Type aliases
+
+// Traits
+pub(open) trait Reporter {
+  fn name(Self) -> String
+  fn render(Self, @core-model.ScanResult) -> String
+  fn file_name(Self) -> String?
+}

@@ -1,8 +1,17 @@
 import {
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "mizchi/bit_hash" @bithash,
-  "sast/core-model" @core,
+  "riantr/LunaShield/libs/core-model" @core,
 }
+
+// The incremental cache is a FILESYSTEM structure: it stores one JSON file
+// per scanned file. `moonbitlang/core/async/fs` exists on `native` and `wasm`
+// only, so the cache does too.
+
+options(
+  "allow-experimental-packages": true,
+  supported_targets: "+native+wasm",
+)

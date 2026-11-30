@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/query-engine"
+
+import {
+  "moonbitlang/core/debug",
+  "riantr/LunaShield/libs/core-model",
+  "riantr/LunaShield/libs/parser",
+  "riantr/LunaShield/libs/rule",
+}
+
+// Values
+pub fn eval_predicate(@rule.PredicateSpec, String) -> Bool
+
+pub fn eval_predicates(Array[@rule.PredicateSpec], Map[String, String]) -> Bool
+
+pub fn query_compiles() -> Int32
+
+pub fn run_rules(@parser.ParsedFile, Array[@rule.Rule]) -> RunResult
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct RuleFailure {
+  rule_id : String
+  message : String
+}
+
+pub struct RunResult {
+  hits : Array[@core-model.RawHit]
+  failures : Array[RuleFailure]
+}
+
+// Type aliases
+
+// Traits

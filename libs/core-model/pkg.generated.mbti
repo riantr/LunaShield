@@ -1,0 +1,129 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/core-model"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn baseline_state_name(BaselineState) -> String
+
+pub fn confidence_from_string(String) -> Confidence?
+
+pub fn confidence_name(Confidence) -> String
+
+pub fn keep_new(ScanResult) -> ScanResult
+
+pub fn mark_baseline(ScanResult, Map[String, Bool]) -> ScanResult
+
+pub fn parse_baseline_fingerprints(String) -> Map[String, Bool]?
+
+pub fn severity_from_string(String) -> Severity?
+
+pub fn severity_name(Severity) -> String
+
+pub fn severity_rank(Severity) -> Int32
+
+pub fn verdict_name(TaintVerdict) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BaselineState {
+  NotCompared
+  New
+  Unchanged
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Confidence {
+  High
+  Medium
+  Low
+}
+pub impl @json.ToJson for Confidence
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Finding {
+  rule_id : String
+  severity : Severity
+  confidence : Confidence
+  cwe : Array[Int32]
+  owasp : Array[String]
+  primary : SourceLoc
+  related : Array[SourceLoc]
+  message : String
+  snippet : String
+  fingerprint : String
+  baseline_state : BaselineState
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ParseWarning {
+  path : String
+  line : Int32
+  column : Int32
+  message : String
+}
+
+pub(all) struct RawHit {
+  rule_id : String
+  language : String
+  severity : Severity
+  cwe : Array[Int32]
+  owasp : Array[String]
+  message : String
+  primary : SourceLoc
+  snippet : String
+  captures : Map[String, String]
+  taint : TaintVerdict
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScanResult {
+  findings : Array[Finding]
+  warnings : Array[ParseWarning]
+  skipped_files : Array[String]
+  stats : ScanStats
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScanStats {
+  files_scanned : Int32
+  files_skipped : Int32
+  bytes_scanned : Int32
+  raw_hits : Int32
+  duration_ms : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Severity {
+  Critical
+  High
+  Medium
+  Low
+  Info
+}
+pub impl @json.ToJson for Severity
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SourceLoc {
+  path : String
+  line : Int32
+  column : Int32
+  byte_offset : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum TaintVerdict {
+  Confirmed
+  Sanitized
+  NoSource
+  NotApplicable
+}
+
+// Type aliases
+
+// Traits

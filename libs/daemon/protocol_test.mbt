@@ -128,10 +128,10 @@ fn js_rules() -> String {
 ///|
 async fn setup_daemon_case() -> String {
   let dir = ".tmp-daemon-proto"
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
-  @fs.mkdir(dir + "/src", recursive=true, allow_exist=true)
-  @fs.write_file(dir + "/rules.json", js_rules())
-  @fs.write_file(dir + "/src/a.js", "eval(userInput);\n")
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(dir + "/src", recursive=true, allow_existing=true)
+  @fs.write_text(dir + "/rules.json", js_rules())
+  @fs.write_text(dir + "/src/a.js", "eval(userInput);\n")
   dir
 }
 
@@ -171,5 +171,5 @@ async test "daemon: handle_request scans, renders and gates" {
       },
     }),
   )
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }

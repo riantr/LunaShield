@@ -43,7 +43,7 @@ async test "save: an impossible directory path fails soft" {
 ///|
 async test "probe: roundtrip, then every stat field invalidates" {
   let dir = ".tmp-probe-rt"
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
   let probe : @cache.CacheProbe = {
     path: "src/a.js",
     size: 42L,
@@ -73,5 +73,5 @@ async test "probe: roundtrip, then every stat field invalidates" {
   assert_true(
     @cache.load_probe(dir, "src/a.js", 42L, 1_700_000_000L, 1) is None,
   )
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }

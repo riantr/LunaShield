@@ -1,0 +1,93 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/cache"
+
+import {
+  "moonbitlang/core/json",
+  "riantr/LunaShield/libs/core-model",
+}
+
+// Values
+pub const CACHE_FILE_SUFFIX : String = ".json"
+
+pub const CACHE_SCHEMA : Int32 = 3
+
+pub fn cache_path(String, String) -> String
+
+pub fn cached_warning(@core-model.ParseWarning) -> CachedWarning
+
+pub fn entry_key(String, String, String, String, String) -> String
+
+pub fn from_cached(CachedFinding) -> @core-model.Finding
+
+pub async fn load(String, String, String, String, String, String, String) -> CacheEntry?
+
+pub async fn load_probe(String, String, Int64, Int64, Int32) -> CacheProbe?
+
+pub fn make_entry(String, String, String, String, String, Int32, Int32, Array[@core-model.Finding], Array[@core-model.ParseWarning]) -> CacheEntry
+
+pub fn probe_key(String, Int64, Int64, Int32) -> String
+
+pub fn probe_path(String, String) -> String
+
+pub async fn save(String, CacheEntry) -> Unit
+
+pub async fn save_probe(String, CacheProbe) -> Unit
+
+pub fn to_cached(@core-model.Finding) -> CachedFinding
+
+pub fn warning_from_cached(CachedWarning) -> @core-model.ParseWarning
+
+// Errors
+
+// Types and methods
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CacheEntry {
+  schema : Int32
+  path : String
+  content_hash : String
+  rules_digest : String
+  taint_digest : String
+  analyzer_version : String
+  bytes : Int32
+  raw_hits : Int32
+  findings : Array[CachedFinding]
+  warnings : Array[CachedWarning]
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CacheProbe {
+  path : String
+  size : Int64
+  mtime_sec : Int64
+  mtime_nsec : Int32
+  content_hash : String
+  entry_key : String
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CachedFinding {
+  rule_id : String
+  severity : String
+  confidence : String
+  cwe : Array[Int32]
+  owasp : Array[String]
+  message : String
+  snippet : String
+  fingerprint : String
+  path : String
+  line : Int32
+  column : Int32
+  byte_offset : Int32
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CachedWarning {
+  path : String
+  line : Int32
+  column : Int32
+  message : String
+}
+
+// Type aliases
+
+// Traits

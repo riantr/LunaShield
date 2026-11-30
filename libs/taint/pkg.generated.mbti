@@ -1,0 +1,78 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/taint"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+  "riantr/LunaShield/libs/core-model",
+  "riantr/LunaShield/libs/parser",
+}
+
+// Values
+pub fn analyze(@parser.ParsedFile, @core-model.RawHit, LanguageTaint) -> TaintResult
+
+pub fn analyze_with_spec(@parser.ParsedFile, @core-model.RawHit, TaintSpec) -> TaintResult
+
+pub fn for_language(TaintSpec, String) -> LanguageTaint?
+
+pub fn no_opinion(String) -> TaintResult
+
+pub fn parse_spec(@json.Json) -> TaintSpec raise TaintSpecError
+
+pub fn sink_for(LanguageTaint, String) -> SinkRule?
+
+pub fn supported_languages(TaintSpec) -> Array[String]
+
+pub fn validate_spec(TaintSpec, Array[String]) -> Unit raise TaintSpecError
+
+pub fn verdict_name(@core-model.TaintVerdict) -> String
+
+// Errors
+pub suberror TaintSpecError {
+  TaintSpecError(message~ : String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct LanguageTaint {
+  language : String
+  sources : Array[TaintSourceRule]
+  sanitizers : Array[SanitizerRule]
+  sinks : Array[SinkRule]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SanitizerRule {
+  name : String
+  callee_contains : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct SinkRule {
+  rule_id : String
+  capture : String
+}
+
+pub(all) struct TaintResult {
+  verdict : @core-model.TaintVerdict
+  source : @core-model.SourceLoc?
+  sanitizer : @core-model.SourceLoc?
+  detail : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TaintSourceRule {
+  name : String
+  node_kind : String
+  text_contains : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct TaintSpec {
+  version : String
+  languages : Array[LanguageTaint]
+}
+
+// Type aliases
+
+// Traits

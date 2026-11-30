@@ -1,8 +1,18 @@
 import {
   "moonbit-community/treesitter",
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async",
   "moonbitlang/core/json",
-  "sast/core-model" @core,
-  "sast/parser",
+  "riantr/LunaShield/libs/core-model" @core,
+  "riantr/LunaShield/libs/parser",
 }
+
+// The taint analyser itself is pure, but its test checks the shipped pack
+// against the shipped manifest. The pack is read from the copy EMBEDDED in
+// the artifact, so the test needs no filesystem and runs on every backend.
+import {
+  "riantr/LunaShield/rulepacks/official",
+} for "test"
+
+options(
+  "allow-experimental-packages": true,
+)

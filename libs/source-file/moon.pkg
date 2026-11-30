@@ -1,8 +1,37 @@
+// The file-reading half of LunaShield.
+//
+// THE BACKEND SPLIT. `moonbitlang/core/async/fs` exists on `native` and
+// `wasm` (the linear-memory backend) ONLY -- the toolchain declares every
+// file of that package as `["native", "wasm"]`, and on `wasm-gc` and `js` it
+// compiles to an empty stub. So the FILESYSTEM half of this package is
+// compiled for those two backends and the PURE half is compiled for all
+// four.
+//
+// `text.mbt` (hashing, byte offsets) is pure and runs everywhere; `read.mbt`
+// and `discover.mbt` need a filesystem and do not.
+//
+// The `options(targets: ...)` map below is the mechanism: each source file
+// is listed with the backends it compiles for, and a file that is NOT listed
+// is compiled for every backend.
+
 import {
-  "sast/core-model" @core,
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
+  "riantr/LunaShield/libs/core-model" @core,
   "mizchi/bit_hash" @bithash,
   "mizchi/bit_ignore" @bitignore,
   "moonbitlang/core/encoding/utf8",
 }
+
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+}
+
+options(
+  "allow-experimental-packages": true,
+  targets: {
+    "discover.mbt": [ "native", "wasm" ],
+    "read.mbt": [ "native", "wasm" ],
+    "source_file_test.mbt": [ "native", "wasm" ],
+  },
+)

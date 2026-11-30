@@ -4,6 +4,19 @@ LunaShield — a multi-language static application security testing (SAST) scann
 MoonBit: tree-sitter parsing, a data-driven rule pack, taint analysis, console/JSON/JUnit/SARIF/HTML
 reporting, plus a resident daemon and a sharded scan mode.
 
+## Module shape
+
+- **ONE module**, `riantr/LunaShield`, and its version is `0.1.0`. The registry requires the
+  namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
+  be published; and the registry serves **one artifact per version**, so what it serves is the
+  scanner itself, with the rule pack **embedded** in it.
+- `moon.mod` carries `preferred_target = "wasm"` — `moonx --target` accepts no other value, and a
+  module whose preferred target is native fails with "Prebuilt wasm asset does not exist".
+- `supported_targets = "+native+wasm+js+wasm-gc"`: **all four backends compile and pass tests.**
+- The rule pack is **not** a module of its own. `rulepacks/official/` is a package of this module.
+- There is no `moon.work` and no nested `moon.mod`. Every package is addressed by its path inside
+  the module (`riantr/LunaShield/libs/core-model`).
+
 ## Setup commands
 
 - Fetch deps: `moon check --target native` (populates `.mooncakes/`; best-effort, may fail on a cold cache)
@@ -12,22 +25,82 @@ reporting, plus a resident daemon and a sharded scan mode.
   compile until patched
 - Build: `moon build --target native apps/scan` (also `apps/scan-daemon`, `apps/rules-validate`)
 - Full gate: `bash scripts/verify.sh` — 14 steps; that script is the canonical order, do not reorder it
-- Rule pack (its own module, **not** a `moon.work` member): `cd rulepacks/official && moon build --target native`
+- Rule pack generation: `python scripts/gen_rulepack.py` — **also** regenerates the embedded
+  constants, the manifest and every fixture. It is the source of truth for `rules.json`.
+
+## Backends
+
+Four backends, and the split between them is **upstream**: `moonbitlang/core/async/fs` and
+`.../process` exist on `native` and `wasm` only (the toolchain declares every file of those
+packages as `["native", "wasm"]`).
+
+| Backend | What it gets | Entry point |
+|---|---|---|
+| `native` | everything | `async fn main` → `src/command/run.mbt` |
+| `wasm` | everything | `async fn main` → `src/command/run.mbt` |
+| `js` | `--source` inline sources only | `async fn main` → `src/command/run.mbt` |
+| `wasm-gc` | `--source` inline sources only | `fn main` → `src/command/run_sync.mbt` |
+
+`wasm-gc` gets a **synchronous** entry point because `moonbitlang/core/async` has no
+`run_async_main` there. `async fn main` is the only way to reach the async runtime, and a plain
+`fn main` may not call an async function.
+
+The mechanisms for expressing the split are MoonBit's own:
+
+- `options(supported_targets: "+native+wasm")` on a package — the toolchain then refuses the
+  backend before it compiles anything
+- `options(targets: { "file.mbt": ["native", "wasm"], ... })` — per-FILE backend membership; a
+  file that is **not** listed compiles for every backend
+- `#cfg(any(target="native", target="wasm")) import { ... }` — guarded imports, for packages that
+  only exist on some backends
+- `#cfg(target="wasm-gc")` on a function — guarded definitions
+
+A helper that only the filesystem half uses belongs in the filesystem half's FILE, not in the
+shared one: the shared file is compiled for every backend, and a helper nobody calls there is
+reported as an unused function on the backends where the filesystem half does not compile.
+MEASURED: `effective_concurrency` in `scan.mbt` was reported as unused on `js` and `wasm-gc`
+while being used on `native` and `wasm`.
+
+### The argv offset is a backend property
+
+`@env.args()` is the runtime's argv on `native`/`wasm`/`wasm-gc` (`[program, args…]`) and
+`process.argv` on `js` (`[node, script.js, args…]`). The count of elements in front of the user's
+arguments is declared per backend in `src/command/args_default.mbt` / `args_js.mbt` and applied
+once in `src/command/args.mbt`. Do not hardcode an index.
 
 ## Project layout
 
-- `moon.work` — workspace root, 21 members, all in the `sast/*` module namespace
+- `main.mbt` — the module's ROOT package, the executable `moonx` resolves (thin forwarder)
+- `src/command/` — the CLI, as a LIBRARY: `scan.mbt` (argument parsing), `coord.mbt`
+  (coordinate vs path), `args.mbt` (argv), `run.mbt` (async entry), `run_sync.mbt`
+  (sync entry), `backend.mbt` / `backend_stub.mbt` (the filesystem layer). It is a
+  library and not an entry point because the module has TWO entries — `apps/scan`
+  and the root package — and two main packages cannot import each other. It lives
+  under `src/` and not under `libs/` because it is the APPLICATION layer, and the
+  coverage gate measures library code; the CLI's behaviour is covered by cram.
 - `libs/` — one package each: `core-model` (shared types: `Finding`, `RawHit`, `Severity`), `rule`,
   `config`, `source-file`, `lang-registry` (13 languages), `lang-c` (MCIL/C backend), `parser`,
-  `query-engine`, `scoring`, `cache`, `taint`, `dataflow` (CFG + worklist engine, not yet wired into the
-  scan), `report`, `orchestrator` (wires the pipeline), `daemon`
-- `apps/scan` — the `scan` CLI; `apps/scan-daemon` — resident NDJSON daemon (native-only, experimental
-  packages); `apps/rules-validate` — rulepack linter
+  `query-engine`, `scoring`, `cache`, `taint`, `dataflow` (CFG + worklist engine, not yet wired into
+  the scan), `report`, `orchestrator` (wires the pipeline), `daemon`
+- `apps/scan` — the `scan` CLI; `apps/scan-daemon` — resident NDJSON daemon (native-only,
+  experimental packages); `apps/rules-validate` — rulepack linter
 - `grammars/mcil` — vendored MCIL (C IR) grammar; `grammars/moonbit` — vendored MoonBit tree-sitter binding
-- `rulepacks/official` — publishable data module `lunashield/official-rules`
-- `scripts/` — acceptance gates and benchmarks
+- `rulepacks/official` — the 84-rule pack (generated) + the embedded constants + the runtime SHA-256 self-check
+- `scripts/` — acceptance gates and benchmarks; `scripts/qa/` — measurement helpers (e.g.
+  `wasm_imports.mjs`, which reads a wasm artifact's import section)
+- `.github/workflows/` — `ci.yml` (the gate on a two-OS matrix) and `release.yml` (the mooncakes.io publish)
 - `tests/` — `integration/` (MoonBit), `cram/` (CLI end-to-end), `fixtures/` (golden per-rule cases)
-- `_build/`, `.mooncakes/`, `.tmp-bench*/` — generated; never edit, never commit
+- `_build/`, `.mooncakes/`, `.repos/`, `.tmp-bench*/` — generated; never edit, never commit
+
+### Build artifact paths
+
+The module was renamed, so the artifacts moved with it:
+
+- native: `_build/native/debug/build/apps/scan/scan.exe`
+- wasm: `_build/wasm/debug/build/apps/scan/scan.wasm`
+
+Every script under `scripts/` and both workflows refer to those paths. A path that still says
+`sast/scan` is stale.
 
 ## Code style
 
@@ -41,33 +114,64 @@ reporting, plus a resident daemon and a sharded scan mode.
 - Types that cross layer boundaries belong in `libs/core-model`, not in the layer that produces them
 - Warnings do not fail the build in this toolchain: `moon check` and `moon test` exit 0 on
   `deprecated`, `deprecated_syntax` and `unused_package` warnings. The tree carries many of them today —
-  read the warning output and do not add new ones
+  read the warning output and do not add new ones. The baseline is **331 warnings / 0 errors** on
+  `native` and `wasm`, 11 on `js` and `wasm-gc`.
 - Rule knowledge lives in data (`rulepacks/official/rules.json`, `taint.json`), never hardcoded in source
 
 ## Testing instructions
 
 - Unit: `moon test --target native` (needs Clang/MSVC + SDK). The JS backend is partial — `async`/`fs`
-  packages are native-only, so `moon test --target js` is expected to fail
+  packages are native-only, so `moon test --target js` runs a SUBSET of the suite
+- **Tests run with the CWD at the module root**, not at the package directory. A relative path in a
+  test is relative to the module root.
 - Golden: `python scripts/check_golden.py` — over `tests/fixtures/<RULE_ID>/`, detection ≥ 90%,
   false positives ≤ 10%; each rule's positive/negative case must match `expected.json`
 - Rule pack acceptance: `bash scripts/check_rules_validate.sh` — the official pack exits 0, a broken pack
   exits 2 with line/column diagnostics
 - Coverage: `python scripts/check_coverage.py` — `libs/**` aggregate ≥ 90%, every file ≥ 75%
+- Diagrams: `node scripts/qa/check_mermaid.mjs README.md` parses every mermaid block with the
+  OFFICIAL mermaid parser, so a diagram that would not render is caught before it is pushed.
+  The parser is not vendored (it is a 2 MB npm tarball); fetch it with
+  `npm install --prefix _build/qa/mermaid @mermaid-js/parser` or drop the tarball at
+  `_build/qa/mermaid/pkg/package/dist/mermaid-parser.core.mjs`. The gate step SKIPS the check
+  when the parser is absent, and says so — a gate that cannot run says so rather than passing
+  quietly.
 - Sharding: `python scripts/check_sharded.py` — the merged shard report must be byte-identical to a single run
 - Daemon: `python scripts/check_daemon.py` — cache reuse, determinism, gate, baseline, shutdown
 - End-to-end: `moon cram test tests/cram/` — pass the directory explicitly, it is not auto-discovered
 - Put unit tests next to the code in the same package as `<file>_test.mbt`; `scripts/verify.sh` is the
-  authority on what must pass
+  authority on what must pass. In a test file, call the package's own symbols as `@pkg.symbol` —
+  an unqualified call is a `test_unqualified_package` warning.
 
 ## Rule pack — generated, not hand-edited
 
 - `scripts/gen_rulepack.py` holds the 84 rule definitions and **generates** `rulepacks/official/rules.json`,
-  `rulepacks/official/manifest.json`, and every `tests/fixtures/<RULE_ID>/{positive,negative,expected.json}`
+  `rulepacks/official/manifest.json`, `rulepacks/official/embedded.mbt`, and every
+  `tests/fixtures/<RULE_ID>/{positive,negative,expected.json}`
 - `python scripts/gen_rulepack.py --check` fails if any generated file drifts — after editing a rule,
   re-run the generator (without `--check`) instead of patching JSON by hand
 - `manifest.json` holds SHA-256 digests over the exact file bytes; the generator writes binary UTF-8 with
   `\n`, so an editor that rewrites line endings breaks the checksum
 - `taint.json` is hand-maintained; the generator only checksums it
+- The pack snapshot version lives in three places that must agree:
+  `rulepacks/official/moon.mod`, the generated `manifest.json`, and
+  `pack.mbt`'s `PACK_VERSION`. The `"version"` inside `taint.json` is a
+  different thing — it is the taint-spec format version and stays `1.0.0`
+
+## CI and publishing
+
+- `moonbit-version` in the repo root is the MoonBit toolchain pin (currently `0.10.21+06da1ed44`).
+  CI installs it with the official `chawyehsu/setup-moonup@v2` action — do **not** re-add
+  `scripts/ci/install_moonbit.py` to the workflow; it measured 1,339 seconds on a warm cache
+- `scripts/verify.sh` is the gate: 14 steps, and steps 4 and 5 run **all four backends**
+- `.github/workflows/ci.yml` runs `bash scripts/verify.sh` on a
+  windows-latest + ubuntu-latest matrix. `verify.sh` is the authority on the gate — the workflow only
+  provides the toolchain and calls it
+- `.github/workflows/release.yml` publishes the **module root** with `moon publish`, triggered by a `v*`
+  tag. The tag must equal the `version` in the **root** `moon.mod`; the workflow refuses to publish
+  otherwise, and it re-runs the full gate on the tagged commit first
+- The registry requires the module namespace to equal the authenticated mooncakes.io username
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.1.0`
 
 ## PR & commit conventions
 

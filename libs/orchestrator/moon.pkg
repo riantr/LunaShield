@@ -1,17 +1,56 @@
+// Scan orchestration.
+//
+// THE BACKEND SPLIT. `moonbitlang/core/async/fs` exists on `native` and
+// `wasm` (the linear-memory backend) ONLY -- the toolchain declares every
+// file of that package as `["native", "wasm"]`, and on `wasm-gc` and `js` it
+// compiles to an empty stub.
+//
+// So the package has two halves:
+//
+//   * `scan.mbt`  -- the PURE half: parse, query, taint verdict, suppress,
+//     aggregate, and the EMBEDDED rule pack. It touches no filesystem and is
+//     compiled for EVERY backend.
+//   * `tree.mbt`  -- the FILESYSTEM half: discover, read, cache. Compiled
+//     for `native` and `wasm` only.
+//
+// `langc_bridge.mbt` and `langc_bridge_stub.mbt` are the two halves of the C
+// IR pass, which needs a process to run the C preprocessor and therefore
+// exists on `native` and `wasm` only.
+//
+// The imports below are guarded the same way: the filesystem and process
+// dependencies are only declared on the backends that have them.
+
 import {
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
-  "moonbitlang/async/semaphore",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/semaphore",
   "moonbitlang/core/json",
-  "sast/cache",
-  "sast/config",
-  "sast/core-model" @core,
-  "sast/lang-c" @langc,
-  "sast/lang-registry" @lang,
-  "sast/parser",
-  "sast/query-engine",
-  "sast/rule",
-  "sast/scoring",
-  "sast/source-file",
-  "sast/taint",
+  "riantr/LunaShield/libs/config",
+  "riantr/LunaShield/libs/core-model" @core,
+  "riantr/LunaShield/libs/lang-registry" @lang,
+  "riantr/LunaShield/libs/parser",
+  "riantr/LunaShield/libs/query-engine",
+  "riantr/LunaShield/libs/rule",
+  "riantr/LunaShield/libs/scoring",
+  "riantr/LunaShield/libs/source-file",
+  "riantr/LunaShield/libs/taint",
+  "riantr/LunaShield/rulepacks/official",
 }
+
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/async/fs",
+  "riantr/LunaShield/libs/cache",
+  "riantr/LunaShield/libs/lang-c" @langc,
+}
+
+options(
+  "allow-experimental-packages": true,
+  supported_targets: "+native+wasm+js+wasm-gc",
+  targets: {
+    "tree.mbt": [ "native", "wasm" ],
+    "langc_bridge.mbt": [ "native", "wasm" ],
+    "langc_bridge_stub.mbt": [ "not", "native", "wasm" ],
+    "langc_bridge_test.mbt": [ "native", "wasm" ],
+    "scan_integration_test.mbt": [ "native", "wasm" ],
+  },
+)

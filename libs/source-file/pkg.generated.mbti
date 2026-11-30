@@ -1,0 +1,58 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/source-file"
+
+import {
+  "moonbitlang/core/debug",
+  "riantr/LunaShield/libs/core-model",
+}
+
+// Values
+pub const DEFAULT_MAX_BYTES : Int32 = 8388608
+
+pub fn byte_len(String) -> Int32
+
+pub async fn discover(String, Array[String], Array[String], extra_patterns? : Array[String]) -> DiscoverResult
+
+pub fn line_starts(Bytes) -> Array[Int32]
+
+pub fn loc_at_offset(String, Bytes, Int32) -> @core-model.SourceLoc
+
+pub async fn read_source(String, Int32) -> ReadOutcome
+
+pub fn sha256_hex(String) -> String
+
+pub fn skip_reason_name(SkipReason) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DiscoverResult {
+  files : Array[String]
+  skipped : Array[SkippedFile]
+}
+
+pub(all) enum ReadOutcome {
+  Text(String)
+  Skip(SkipReason)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SkipReason {
+  Ignored
+  UnregisteredLanguage
+  Binary
+  InvalidUtf8
+  TooLarge
+  Unreadable
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SkippedFile {
+  path : String
+  reason : SkipReason
+}
+
+// Type aliases
+
+// Traits

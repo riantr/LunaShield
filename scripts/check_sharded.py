@@ -17,7 +17,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EXE = ROOT / "_build/native/debug/build/sast/scan/scan.exe"
+EXE = ROOT / "_build/native/debug/build/apps/scan/scan.exe"
 PACK = ROOT / "rulepacks/official"
 FIXTURES = ROOT / "tests/fixtures"
 SHARD_SCRIPT = ROOT / "scripts/scan_by_lang.py"

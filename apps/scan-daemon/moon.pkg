@@ -1,12 +1,11 @@
 pkgtype(kind: "executable")
 
 import {
-  "moonbitlang/async",
-  "moonbitlang/async/io",
-  "moonbitlang/async/socket",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/socket",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
-  "sast/daemon",
+  "riantr/LunaShield/libs/daemon",
 }
 
 options(

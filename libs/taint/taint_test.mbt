@@ -238,11 +238,15 @@ test "analyze_with_spec: unconfigured language is no-opinion" {
 ///|
 /// Reads (ids, id -> language) from the shipped rules.json without depending on
 /// the `rule` package (keeps this package's dependency surface minimal).
-async fn rule_index() -> (Array[String], Map[String, String]) {
-  let text = @fs.read_file("../../rulepacks/official/rules.json").text()
+///
+/// The rules come from the copy EMBEDDED in the artifact, so this test needs
+/// no filesystem and runs on every backend.
+fn rule_index() -> (Array[String], Map[String, String]) {
+  let text = @official.rules_json()
   let ids : Array[String] = []
   let by_id : Map[String, String] = Map([])
-  let items = match @json.parse(text) {
+  let items = match
+    (@json.parse(text) catch { _ => abort("rules.json must be valid JSON") }) {
     @json.Array(arr) => arr
     _ => abort("rules.json must be a JSON array")
   }
@@ -268,7 +272,7 @@ async fn rule_index() -> (Array[String], Map[String, String]) {
 ///|
 async test "manifest: shipped taint.json is consistent with the rule pack" {
   let (rule_ids, by_id) = rule_index()
-  let text = @fs.read_file("../../rulepacks/official/taint.json").text()
+  let text = @official.taint_json()
   let spec = @taint.parse_spec(@json.parse(text))
   @taint.validate_spec(spec, rule_ids)
   // Every sink must point at a rule of the same language, otherwise taint could

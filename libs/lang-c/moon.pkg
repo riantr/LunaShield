@@ -1,6 +1,14 @@
 import {
-  "sast/core-model" @core,
-  "sast/mcil/src/cil",
-  "sast/mcil/src/frontc",
-  "sast/rule",
+  "riantr/LunaShield/libs/core-model" @core,
+  "riantr/LunaShield/grammars/mcil/src/cil",
+  "riantr/LunaShield/grammars/mcil/src/frontc",
+  "riantr/LunaShield/libs/rule",
 }
+
+// The C IR backend drives the vendored MCIL front end, and MCIL spawns the
+// platform C preprocessor -- so it needs a process, and a process exists on
+// `native` and `wasm` only.
+
+options(
+  supported_targets: "+native+wasm",
+)

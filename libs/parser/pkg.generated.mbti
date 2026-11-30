@@ -1,0 +1,34 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/parser"
+
+import {
+  "moonbit-community/treesitter",
+  "riantr/LunaShield/libs/core-model",
+  "riantr/LunaShield/libs/lang-registry",
+}
+
+// Values
+pub fn kind_of_node(@treesitter.Node) -> String
+
+pub fn loc_of_node(String, @treesitter.Node) -> @core-model.SourceLoc
+
+pub fn parse(@lang-registry.LanguageSpec, String, String) -> ParsedFile
+
+pub fn spec_for_language(String) -> @lang-registry.LanguageSpec?
+
+pub fn text_of_node(@treesitter.Node, Bytes) -> String
+
+// Errors
+
+// Types and methods
+pub struct ParsedFile {
+  path : String
+  language : String
+  tree : @treesitter.Tree?
+  source : Bytes
+  warnings : Array[@core-model.ParseWarning]
+}
+
+// Type aliases
+
+// Traits

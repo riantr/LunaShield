@@ -1,0 +1,67 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/orchestrator"
+
+import {
+  "riantr/LunaShield/libs/config",
+  "riantr/LunaShield/libs/core-model",
+  "riantr/LunaShield/libs/rule",
+  "riantr/LunaShield/libs/taint",
+}
+
+// Values
+pub fn analyze_c(String, String, Array[@rule.Rule]) -> (Array[@core-model.RawHit], Array[@core-model.ParseWarning])
+
+pub fn embedded_rule_pack() -> RulePack raise ScanError
+
+pub fn embedded_taint_setup(Array[String], @config.TaintMode) -> TaintSetup raise ScanError
+
+pub async fn load_rule_pack(String) -> RulePack
+
+pub async fn load_rules(String) -> Array[@rule.Rule]
+
+pub fn parse_rule_pack(String, String) -> RulePack raise ScanError
+
+pub fn parse_taint_setup(String?, String, Array[String], @config.TaintMode) -> TaintSetup raise ScanError
+
+pub fn rules_file(String) -> String
+
+pub async fn scan(@config.ScanConfig, analyzer_version? : String) -> ScanOutcome
+
+pub fn scan_error(String) -> ScanError
+
+pub fn scan_sources(@config.ScanConfig, Array[@rule.Rule], @taint.TaintSpec?, Array[Source]) -> ScanOutcome
+
+pub fn taint_file(String) -> String
+
+// Errors
+pub suberror ScanError {
+  ScanError(message~ : String)
+}
+pub impl Show for ScanError
+
+// Types and methods
+pub(all) struct RulePack {
+  rules : Array[@rule.Rule]
+  digest : String
+}
+
+pub(all) struct ScanOutcome {
+  result : @core-model.ScanResult
+  rule_count : Int32
+  cache_hits : Int32
+  cache_misses : Int32
+}
+
+pub(all) struct Source {
+  path : String
+  text : String
+}
+
+pub(all) struct TaintSetup {
+  spec : @taint.TaintSpec?
+  digest : String
+}
+
+// Type aliases
+
+// Traits

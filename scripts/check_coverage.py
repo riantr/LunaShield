@@ -19,7 +19,40 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+BUILD = ROOT / "_build"
 LINE_RE = re.compile(r"^\s*(.+?):\s*(\d+)/(\d+)\s*$")
+
+
+def drop_stale_traces() -> int:
+    """Delete every `.trace.source` under `_build`.
+
+    The reporter reads the compiler-generated `.trace.source` metadata, and it
+    reads ALL of them. A trace file that was generated for a source tree that
+    no longer exists describes ranges that the current tree does not have,
+    and the reporter then looks for a file at a path built from an absolute
+    path -- MEASURED: with a trace left over from the pre-merge layout it
+    failed with
+
+        OSError("@fs.exists(): \".\\\\libs\\\\D:\\...\\libs\\command\\args.mbt\"")
+
+    and with a trace left over from a renamed package it failed with
+
+        error: invalid source range in 'libs\\orchestrator\\scan.mbt'
+
+    Both are the same thing: a trace that describes a tree that is not there.
+    Deleting them is safe -- `moon coverage analyze` regenerates them from
+    the instrumented run it performs next.
+    """
+    dropped = 0
+    if not BUILD.exists():
+        return 0
+    for path in BUILD.rglob("*.trace.source"):
+        try:
+            path.unlink()
+            dropped += 1
+        except OSError:
+            pass
+    return dropped
 
 
 def run(cmd: list[str]) -> subprocess.CompletedProcess:
@@ -39,14 +72,33 @@ def main() -> int:
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
-    # Keep moon_cove away from the vendored MCIL sources it cannot parse.
-    analyze = run(["moon", "coverage", "analyze", "--", "--source-paths", "libs"])
-    if analyze.returncode != 0:
-        print("coverage analyze failed:", analyze.stderr[-800:], file=sys.stderr)
+    # The OLD coverage logs go first. The instrumented run writes a fresh
+    # batch, and the reporter reads every batch it finds -- so a stale batch
+    # from an earlier source tree would be read against sources that have
+    # since changed.
+    run(["moon", "coverage", "clean"])
+    # The stale TRACES go too, for the reason in `drop_stale_traces`.
+    dropped = drop_stale_traces()
+    if not args.quiet and dropped:
+        print(f"dropped {dropped} stale .trace.source file(s)")
+    # The instrumented run is EXPLICIT here rather than left to
+    # `moon coverage analyze`. The reporter needs the compiler-generated
+    # `.trace.source` files, and it needs them to describe the CURRENT
+    # source tree: with the traces dropped above and no instrumented compile
+    # to replace them, the reporter says "no coverage source data; run
+    # `moon test --enable-coverage` first" and stops.
+    #
+    # The native backend is the one that matters. The reporter reads every
+    # trace it finds, and the other backends' traces describe a DIFFERENT
+    # set of source files -- on `js` and `wasm-gc` the filesystem half of
+    # `libs/orchestrator` does not compile. MEASURED: with those traces
+    # present, the reporter failed with "invalid source range in
+    # 'libs\\orchestrator\\scan.mbt'".
+    instrumented = run(["moon", "test", "--target", "native", "--enable-coverage"])
+    if instrumented.returncode != 0:
+        print("instrumented test run failed:", instrumented.stderr[-800:],
+              file=sys.stderr)
         return 2
-    # Restrict source roots so the vendored MCIL fork (which carries upstream
-    # syntax the coverage parser cannot read) is not parsed by moon_cove.
-    # The gate still filters rows to libs/** below.
     report = run(["moon", "coverage", "report", "-f", "summary",
                   "--source-paths", "libs"])
     if report.returncode != 0:

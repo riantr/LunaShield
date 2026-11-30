@@ -24,14 +24,14 @@ if [[ ! -e "$TARGET" ]]; then
   exit 2
 fi
 
-EXE="$ROOT/_build/native/release/build/sast/scan/scan.exe"
+EXE="$ROOT/_build/native/release/build/apps/scan/scan.exe"
 if [[ ! -x "$EXE" ]]; then
-  EXE="$ROOT/_build/native/debug/build/sast/scan/scan.exe"
+  EXE="$ROOT/_build/native/debug/build/apps/scan/scan.exe"
 fi
 if [[ ! -x "$EXE" ]]; then
   echo "==> no binary yet, building (debug) ..."
   moon build --target native apps/scan
-  EXE="$ROOT/_build/native/debug/build/sast/scan/scan.exe"
+  EXE="$ROOT/_build/native/debug/build/apps/scan/scan.exe"
 fi
 
 rm -rf "$CACHE"

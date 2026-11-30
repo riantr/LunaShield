@@ -46,7 +46,7 @@ test "entry: finding roundtrip keeps every field" {
 ///|
 async test "store: save then load hits, then invalidates on each guard" {
   let dir = ".tmp-cache-unit"
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
   let entry = @cache.make_entry(
     "src/a.js",
     "h1",
@@ -86,7 +86,7 @@ async test "store: save then load hits, then invalidates on each guard" {
   let hit = @cache.load(dir, key, "src/a.js", "h1", "r1", "t1", "0.1.0").unwrap()
   assert_eq(hit.bytes, 42)
   assert_eq(hit.findings.length(), 1)
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }
 
 ///|
@@ -94,10 +94,10 @@ async test "store: missing and corrupt entries are misses, never errors" {
   let dir = ".tmp-cache-missing"
   let key = @cache.entry_key("x.js", "h", "r", "t", "v")
   assert_true(@cache.load(dir, key, "x.js", "h", "r", "t", "v") is None)
-  @fs.mkdir(dir, recursive=true, allow_exist=true)
-  @fs.write_file(@cache.cache_path(dir, key), "{not json")
+  @fs.mkdir(dir, recursive=true, allow_existing=true)
+  @fs.write_text(@cache.cache_path(dir, key), "{not json")
   assert_true(@cache.load(dir, key, "x.js", "h", "r", "t", "v") is None)
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }
 
 ///|
@@ -126,7 +126,7 @@ test "confidence: names roundtrip through core helpers" {
 ///|
 async test "schema: entries from the old schema are rejected" {
   let dir = ".tmp-cache-schema"
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
   let entry = @cache.make_entry(
     "src/a.js",
     "h1",
@@ -141,8 +141,8 @@ async test "schema: entries from the old schema are rejected" {
   // Simulate an S4b-2-era entry: schema 1 with no confidence field.
   let old : @cache.CacheEntry = { ..entry, schema: 1, }
   let text = @json.to_json(old).stringify() + "\n"
-  @fs.mkdir(dir, recursive=true, allow_exist=true)
-  @fs.write_file(
+  @fs.mkdir(dir, recursive=true, allow_existing=true)
+  @fs.write_text(
     @cache.cache_path(
       dir,
       @cache.entry_key("src/a.js", "h1", "r1", "t1", "0.1.0"),
@@ -161,5 +161,5 @@ async test "schema: entries from the old schema are rejected" {
     )
     is None,
   )
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }

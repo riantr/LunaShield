@@ -1,11 +1,21 @@
 pkgtype(kind: "executable")
 
+// The published CLI coordinate: `riantr/LunaShield/apps/scan`.
+//
+// A thin forwarder. The implementation is in `src/command`, which is a
+// library, because the module's ROOT package is the other entry point and
+// two main packages cannot import each other.
+//
+// The executable is named `scan.exe`, and every script and cram test in
+// this repository refers to it by that name, so the name is part of the
+// contract.
+
 import {
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
-  "moonbitlang/core/env",
-  "sast/core-model" @core,
-  "sast/config",
-  "sast/orchestrator",
-  "sast/report",
+  "riantr/LunaShield/src/command",
+  "moonbitlang/core/async",
 }
+
+options(
+  "allow-experimental-packages": true,
+  supported_targets: "+native+wasm+js+wasm-gc",
+)

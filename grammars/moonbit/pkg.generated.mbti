@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/grammars/moonbit"
+
+import {
+  "moonbit-community/treesitter",
+  "moonbit-community/treesitter/runtime",
+}
+
+// Values
+pub fn language() -> @treesitter.Language
+
+pub fn moonbit_scanner() -> @runtime.ExternalScanner
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+type AsiResult
+
+// Type aliases
+
+// Traits

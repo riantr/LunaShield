@@ -1,9 +1,9 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "sast/mcil/src/frontc"
+package "riantr/LunaShield/grammars/mcil/src/frontc"
 
 import {
   "moonbitlang/core/ref",
-  "sast/mcil/src/cil",
+  "riantr/LunaShield/grammars/mcil/src/cil",
 }
 
 // Values

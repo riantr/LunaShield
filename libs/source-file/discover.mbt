@@ -193,7 +193,7 @@ async fn build_matcher(
     let p = join_path(scan_root, name)
     let exists = @fs.exists(p) catch { _ => false }
     if exists {
-      let text = @fs.read_file(p).text() catch { _ => "" }
+      let text = @fs.read_text(p) catch { _ => "" }
       if text.length() > 0 {
         matcher.add_rules("", text)
       }

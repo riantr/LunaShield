@@ -10,7 +10,7 @@ pub const SARIF_VERSION : String = "2.1.0"
 pub const SARIF_SCHEMA : String = "https://json.schemastore.org/sarif-2.1.0.json"
 
 ///|
-pub const PROJECT_URL : String = "https://gitee.com/ren-yongxiang/LunaShield"
+pub const PROJECT_URL : String = "https://github.com/riantr/LunaShield"
 
 ///|
 fn json_escape(s : String) -> String {

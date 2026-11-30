@@ -1,11 +1,19 @@
 import {
-  "moonbitlang/async",
-  "moonbitlang/async/fs",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/json",
-  "sast/config",
-  "sast/core-model" @core,
-  "sast/lang-registry" @lang,
-  "sast/orchestrator",
-  "sast/query-engine" @queryengine,
-  "sast/report",
+  "riantr/LunaShield/libs/config",
+  "riantr/LunaShield/libs/core-model" @core,
+  "riantr/LunaShield/libs/lang-registry" @lang,
+  "riantr/LunaShield/libs/orchestrator",
+  "riantr/LunaShield/libs/query-engine" @queryengine,
+  "riantr/LunaShield/libs/report",
 }
+
+// The resident daemon reads the rule pack from disk, so it needs a
+// filesystem -- `native` and `wasm` only.
+
+options(
+  "allow-experimental-packages": true,
+  supported_targets: "+native+wasm",
+)

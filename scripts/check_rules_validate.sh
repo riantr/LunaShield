@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-EXE="_build/native/debug/build/sast/rules-validate/rules-validate.exe"
+EXE="_build/native/debug/build/apps/rules-validate/rules-validate.exe"
 PY="${PY:-$(command -v python3 || command -v python)}"
 
 echo "==> build rules-validate (native)"

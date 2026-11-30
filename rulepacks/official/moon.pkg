@@ -1,1 +1,17 @@
-// Publishable data module for the official rule pack.
+// The official rule pack, as a package of the `riantr/LunaShield` module.
+//
+// It is NOT a module of its own. The registry allows ONE module per
+// namespace, and the namespace `riantr` already holds the scanner itself, so
+// the pack lives INSIDE the scanner module: the published artifact is a
+// scanner with the rules embedded in it, not a rule list.
+//
+// `embedded.mbt` carries the exact bytes of `rules.json`, `taint.json` and
+// `manifest.json` as constants, because the published WASM artifact runs
+// where those files are not on disk. `rules.json` and `taint.json` are also
+// kept on disk, because they are the authoring source of truth and because
+// `--rules <dir>` still accepts an external pack.
+
+import {
+  "mizchi/bit_hash" @bithash,
+  "moonbitlang/core/encoding/utf8",
+}

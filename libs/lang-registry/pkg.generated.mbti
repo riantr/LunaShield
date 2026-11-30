@@ -1,0 +1,39 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/lang-registry"
+
+import {
+  "moonbit-community/treesitter",
+}
+
+// Values
+pub fn all_extensions() -> Array[String]
+
+pub fn all_language_specs() -> Array[LanguageSpec]
+
+pub fn extension_of(String) -> String?
+
+pub fn grammar_loads() -> Int32
+
+pub fn language_ids() -> Array[String]
+
+pub fn normalize_extension(String) -> String
+
+pub fn spec_by_extension(String) -> LanguageSpec?
+
+pub fn spec_by_id(String) -> LanguageSpec?
+
+pub fn spec_by_path(String) -> LanguageSpec?
+
+// Errors
+
+// Types and methods
+pub struct LanguageSpec {
+  id : String
+  extensions : Array[String]
+  make_language : () -> @treesitter.Language
+}
+pub fn LanguageSpec::language(Self) -> @treesitter.Language
+
+// Type aliases
+
+// Traits

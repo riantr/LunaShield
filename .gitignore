@@ -15,6 +15,11 @@ target/
 # Default cache directory of the scan CLI (--cache-dir).
 .lunashield-cache/
 
+# Coverage data the MoonBit coverage tooling writes into the workspace root
+# (`bisect.coverage`): the covered line ranges of every instrumented package.
+# It is regenerated on every instrumented run and was never tracked.
+bisect.coverage
+
 # Python bytecode from the scripts/ helpers.
 __pycache__/
 *.pyc

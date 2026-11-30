@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-EXE = ROOT / "_build/native/debug/build/sast/scan/scan.exe"
+EXE = ROOT / "_build/native/debug/build/apps/scan/scan.exe"
 
 CACHE_LINE = re.compile(r"^cache:\s*(\d+) hit,\s*(\d+) miss\s*$", re.M)
 FINDINGS_LINE = re.compile(r"^findings:\s*(\d+)", re.M)

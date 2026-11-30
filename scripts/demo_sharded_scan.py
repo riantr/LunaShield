@@ -50,8 +50,8 @@ DEFAULT_LANGS = "javascript,typescript,tsx,python,java,json,moonbit,csharp,go,ru
 def find_exe() -> Path:
     """Release build preferred, debug fallback, build if neither exists."""
     for candidate in (
-        ROOT / "_build/native/release/build/sast/scan/scan.exe",
-        ROOT / "_build/native/debug/build/sast/scan/scan.exe",
+        ROOT / "_build/native/release/build/apps/scan/scan.exe",
+        ROOT / "_build/native/debug/build/apps/scan/scan.exe",
     ):
         if candidate.exists():
             return candidate
@@ -60,7 +60,7 @@ def find_exe() -> Path:
         ["moon", "build", "--target", "native", "apps/scan"],
         cwd=ROOT, check=True,
     )
-    return ROOT / "_build/native/debug/build/sast/scan/scan.exe"
+    return ROOT / "_build/native/debug/build/apps/scan/scan.exe"
 
 
 def elapsed_of(action) -> tuple[dict, float]:

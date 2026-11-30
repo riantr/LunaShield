@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/src/command"
+
+import {
+  "riantr/LunaShield/libs/config",
+  "riantr/LunaShield/libs/orchestrator",
+}
+
+// Values
+pub const ARGV_PROGRAM_ELEMENTS : Int32 = 1
+
+pub const HAS_FILESYSTEM : Bool = true
+
+pub fn cli_args() -> Array[String]
+
+pub fn compare_versions(String, String) -> Int32
+
+pub async fn fetch_module(Coordinate, String) -> FetchResult
+
+pub fn parse_coordinate(String) -> Coordinate?
+
+pub fn path_join(String, String) -> String
+
+pub fn pin_version(Array[String]) -> String
+
+pub async fn read_text_file(String) -> String?
+
+pub async fn resolve_target(String, String) -> String
+
+pub async fn run(Array[String]) -> Unit
+
+pub async fn scan_tree(@config.ScanConfig) -> @orchestrator.ScanOutcome
+
+pub async fn write_report_file(String, String, String) -> Unit
+
+// Errors
+
+// Types and methods
+pub(all) struct Coordinate {
+  author : String
+  name : String
+  version : String
+}
+
+pub(all) struct FetchResult {
+  root : String
+  version : String
+  ok : Bool
+  note : String
+}
+
+pub(all) struct Opts {
+  config : @config.ScanConfig
+  out_dir : String
+  baseline_path : String
+  rules_path : String
+  sources : Array[@orchestrator.Source]
+}
+
+// Type aliases
+
+// Traits

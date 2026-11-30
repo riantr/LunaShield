@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
 PACK = ROOT / "rulepacks" / "official"
-EXE = ROOT / "_build" / "native" / "debug" / "build" / "sast" / "scan" / "scan.exe"
+EXE = ROOT / "_build" / "native" / "debug" / "build" / "apps" / "scan" / "scan.exe"
 
 DETECTION_MIN = 0.90
 FP_MAX = 0.10

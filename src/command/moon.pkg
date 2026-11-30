@@ -1,0 +1,42 @@
+// The CLI implementation, as a library.
+//
+// It lives in `libs/` and not in `apps/scan` because the module has two
+// entry points -- `apps/scan` and the ROOT package that `moonx`
+// resolves -- and two main packages cannot import each other.
+//
+// THE BACKEND SPLIT. `backend.mbt` holds the three operations that need a
+// filesystem -- read a file, write a report, walk a directory -- and
+// `backend_stub.mbt` holds their counterparts for `js`, which has no
+// filesystem either. Exactly one of the two is compiled per backend.
+//
+// The ENTRY POINT is split as well: `run.mbt` is the asynchronous one and it
+// is compiled for `native`, `wasm` and `js`; `run_sync.mbt` is the
+// synchronous one and it is compiled for `wasm-gc`, because the core has no
+// `run_async_main` on that backend.
+
+import {
+  "riantr/LunaShield/libs/core-model" @core,
+  "riantr/LunaShield/libs/config",
+  "riantr/LunaShield/libs/orchestrator",
+  "riantr/LunaShield/libs/report",
+  "moonbitlang/core/env",
+}
+
+#cfg(any(target="native", target="wasm"))
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+}
+
+options(
+  "allow-experimental-packages": true,
+  supported_targets: "+native+wasm+js+wasm-gc",
+  targets: {
+    "args_js.mbt": [ "js" ],
+    "args_default.mbt": [ "not", "js" ],
+    "backend.mbt": [ "native", "wasm" ],
+    "backend_stub.mbt": [ "js" ],
+    "run.mbt": [ "native", "wasm", "js" ],
+    "run_sync.mbt": [ "wasm-gc" ],
+  },
+)

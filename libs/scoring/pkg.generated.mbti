@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/libs/scoring"
+
+import {
+  "moonbitlang/core/debug",
+  "riantr/LunaShield/libs/core-model",
+}
+
+// Values
+pub fn confidence_from_taint(@core-model.TaintVerdict) -> @core-model.Confidence
+
+pub fn finalize(Array[@core-model.RawHit]) -> @core-model.ScanResult
+
+pub fn finalize_findings(Array[@core-model.Finding], Int32) -> @core-model.ScanResult
+
+pub fn finalize_with(Array[@core-model.RawHit], Array[Suppression]) -> @core-model.ScanResult
+
+pub fn finding_from_hit(@core-model.RawHit) -> @core-model.Finding
+
+pub fn is_hit_suppressed(Array[Suppression], Int32, String) -> Bool
+
+pub fn is_weak_verdict(@core-model.TaintVerdict) -> Bool
+
+pub fn make_fingerprint(String, String) -> String
+
+pub fn normalize_snippet(String) -> String
+
+pub fn parse_suppressions(String) -> Array[Suppression]
+
+pub fn prune_by_taint(Array[@core-model.RawHit]) -> Array[@core-model.RawHit]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Suppression {
+  line : Int32
+  rule_ids : Array[String]
+}
+
+// Type aliases
+
+// Traits

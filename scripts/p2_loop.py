@@ -72,7 +72,7 @@ def check_s5_baseline() -> tuple[bool, str]:
         missing.append("Finding/baseline DTO field")
 
     note = ""
-    exe = SAST / "_build" / "native" / "debug" / "build" / "sast" / "scan" / "scan.exe"
+    exe = SAST / "_build" / "native" / "debug" / "build" / "apps" / "scan" / "scan.exe"
     if exe.exists():
         try:
             proc = subprocess.run(

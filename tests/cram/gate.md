@@ -45,9 +45,13 @@ error: cannot read rules file: no-such-pack/rules.json
 
 ## Invalid rule pack exits 2 with a schema pointer
 
+The message names the file the pack came from AND the JSON pointer of the
+offending entry, so a user with two packs on the command line can tell which
+one is broken.
+
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"BROKEN"}]' > rules.json && scan.exe src --rules rules.json --format console
-error: rules file failed schema checks: /0/language: missing required field
+error: rules file failed schema checks: rules.json: /0/language: missing required field
 [2]
 ```
 

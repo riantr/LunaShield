@@ -25,12 +25,12 @@ fn js_taint_json() -> String {
 /// clean, `c.js` assembles the flow through a sanitizer (sanitized).
 async fn setup_case(name : String) -> String {
   let dir = ".tmp-orch-" + name
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
-  @fs.mkdir(dir + "/src", recursive=true, allow_exist=true)
-  @fs.write_file(dir + "/rules.json", js_pack_json())
-  @fs.write_file(dir + "/src/a.js", "function f(req) { eval(req.query.x); }\n")
-  @fs.write_file(dir + "/src/b.js", "function g(a, b) { return a + b; }\n")
-  @fs.write_file(
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(dir + "/src", recursive=true, allow_existing=true)
+  @fs.write_text(dir + "/rules.json", js_pack_json())
+  @fs.write_text(dir + "/src/a.js", "function f(req) { eval(req.query.x); }\n")
+  @fs.write_text(dir + "/src/b.js", "function g(a, b) { return a + b; }\n")
+  @fs.write_text(
     dir + "/src/c.js",
     "function h(req) { eval(escapeHtml(req.query.x)); }\n",
   )
@@ -39,7 +39,7 @@ async fn setup_case(name : String) -> String {
 
 ///|
 async fn cleanup(dir : String) -> Unit {
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }
 
 ///|
@@ -106,7 +106,7 @@ async test "scan: incremental cache misses then hits on the second run" {
 ///|
 async test "scan: taint report annotates confidence, strict drops refuted" {
   let dir = setup_case("taint")
-  @fs.write_file(dir + "/taint.json", js_taint_json())
+  @fs.write_text(dir + "/taint.json", js_taint_json())
   let report = @orchestrator.scan({
     ..js_config(dir),
     taint_mode: @config.Report,
@@ -130,7 +130,7 @@ async test "scan: taint report annotates confidence, strict drops refuted" {
 ///|
 async test "scan: empty rulepack is a setup error" {
   let dir = setup_case("empty")
-  @fs.write_file(dir + "/rules.json", "[]")
+  @fs.write_text(dir + "/rules.json", "[]")
   let message = scan_error(js_config(dir))
   assert_true(message.contains("no enabled rules"))
   cleanup(dir)
@@ -139,7 +139,7 @@ async test "scan: empty rulepack is a setup error" {
 ///|
 async test "scan: a broken taint manifest aborts when taint is enabled" {
   let dir = setup_case("badtaint")
-  @fs.write_file(
+  @fs.write_text(
     dir + "/taint.json",
     "{\"version\":\"1.0.0\",\"languages\":[]}",
   )
@@ -195,7 +195,7 @@ async test "load_rule_pack: missing, malformed and schema-invalid packs error" {
     _ => "unexpected error"
   }
   assert_true(missing.contains("cannot read rules file"))
-  @fs.write_file(dir + "/bad.json", "{not json")
+  @fs.write_text(dir + "/bad.json", "{not json")
   let bad = try {
     let _ = @orchestrator.load_rule_pack(dir + "/bad.json")
     ""
@@ -204,7 +204,7 @@ async test "load_rule_pack: missing, malformed and schema-invalid packs error" {
     _ => "unexpected error"
   }
   assert_true(bad.contains("not valid JSON"))
-  @fs.write_file(dir + "/schema.json", "[{\"id\":\"JS001\"}]")
+  @fs.write_text(dir + "/schema.json", "[{\"id\":\"JS001\"}]")
   let schema = try {
     let _ = @orchestrator.load_rule_pack(dir + "/schema.json")
     ""
@@ -213,7 +213,7 @@ async test "load_rule_pack: missing, malformed and schema-invalid packs error" {
     _ => "unexpected error"
   }
   assert_true(schema.contains("schema checks"))
-  @fs.write_file(
+  @fs.write_text(
     dir + "/idprefix.json",
     "[" +
     "{\"id\":\"XX001\",\"language\":\"javascript\",\"severity\":\"high\"," +

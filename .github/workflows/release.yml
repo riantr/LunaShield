@@ -1,0 +1,155 @@
+name: publish-package
+
+run-name: publish LunaShield ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag, for example v0.1.0"
+        required: true
+        type: string
+
+permissions:
+  # `gh release create` writes the release notes.
+  contents: write
+
+# Two publishes of the same version must not race.
+concurrency:
+  group: publish-LunaShield-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      FORCE_COLOR: 1
+      # The toolchain the source is written against, as `moon version` reports
+      # it. `moon fmt --check` is sensitive to the formatter of the version,
+      # so the gate has to run the pinned one: installing "latest" would make
+      # the release depend on whatever the toolchain does that week.
+      MOONBIT_VERSION: 0.10.21+06da1ed44
+      MOON_VERSION: 0.1.20261117
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          fetch-depth: 0
+
+      - name: Resolve release version
+        id: release
+        run: |
+          # A manual dispatch may name the tag explicitly, and it may also
+          # rely on the ref it was started from. An empty input falls back to
+          # the ref, exactly like the checkout step does.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ] && [ -n "${{ inputs.tag }}" ]; then
+            tag="${{ inputs.tag }}"
+          else
+            tag="$GITHUB_REF_NAME"
+          fi
+
+          case "$tag" in
+            v*) version="${tag#v}" ;;
+            *)
+              echo "Release tag must use the v* format, got: $tag" >&2
+              exit 1
+              ;;
+          esac
+
+          # The module version IS the snapshot the registry serves. A tag and
+          # a module version that disagree would publish something nobody
+          # asked for.
+          #
+          # It is read from the MODULE ROOT, not from the rule pack: the
+          # rule pack is no longer a module of its own. The registry serves
+          # ONE artifact per version, and that artifact is the scanner.
+          manifest_version="$(awk -F'"' '/^version = / { print $2; exit }' moon.mod)"
+          if [ "$version" != "$manifest_version" ]; then
+            echo "Tag version $version does not match the moon.mod version $manifest_version" >&2
+            exit 1
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install the pinned MoonBit toolchain
+        uses: chawyehsu/setup-moonup@v2
+        with:
+          moonbit-version: ${{ env.MOONBIT_VERSION }}
+
+      - name: Toolchain version
+        run: |
+          moon version --all
+          moonc -v
+          installed="$(moon version --all | head -1 | awk '{print $2}')"
+          echo "moon $installed (the gate is pinned to $MOON_VERSION)"
+          if [ "$installed" != "$MOON_VERSION" ]; then
+            echo "::error::moon $installed does not match the pinned $MOON_VERSION. If the pin in moonbit-version moved, update MOON_VERSION here in the same commit."
+            exit 1
+          fi
+          moonc -v | grep -q "$MOONBIT_VERSION" || {
+            echo "::error::the MoonBit toolchain drifted from the pinned $MOONBIT_VERSION."
+            exit 1
+          }
+
+      # Refresh the registry metadata before the gate runs, so the dependency
+      # check inside it reads a current index.
+      - name: Update dependencies
+        run: moon update
+
+      # The gate is re-run HERE, on the tagged commit, so the published
+      # artifact comes from a commit that passed the gate rather than from a
+      # commit CI happened to see earlier.
+      - name: Run the acceptance gate
+        run: bash scripts/verify.sh
+
+      # The rule pack is generated data: its bytes are checksummed by
+      # manifest.json, so the generator has to agree with what is committed
+      # before anything is published from it. The pack is EMBEDDED in the
+      # artifact -- there is no second module to publish.
+      - name: Check the rule pack is in sync with its generator
+        run: |
+          python scripts/gen_rulepack.py --check
+          bash scripts/check_rules_validate.sh
+
+      - name: Publish to Mooncakes
+        run: |
+          # WHAT THE SECRET MUST CONTAIN: the JSON BODY of
+          # ~/.moon/credentials.json -- an object with a non-empty "token"
+          # and a "username" key -- NOT a bare token string. The step below
+          # writes $SECRET straight to that path, so a bare token produces a
+          # file that does not parse and `moon publish` fails with an opaque
+          # authentication error.
+          #
+          # The credentials are normalised and validated before the publish,
+          # because the secret can reach the runner with a byte order mark in
+          # front of it. That is a valid secret and an INVALID json file at
+          # the same time, and the failure it produces says nothing about the
+          # cause. The validation turns it into a message that names it.
+          if [ -z "$SECRET" ]; then
+            echo "::error::MOONCAKES_RIANTR_TOKEN is not set on this repository; moon publish cannot authenticate. If it IS set, check its SHAPE: it must be the JSON body of ~/.moon/credentials.json, not a bare token."
+            exit 1
+          fi
+          mkdir -p "$HOME/.moon"
+          printf '%s' "$SECRET" > "$HOME/.moon/credentials.json"
+          trap 'rm -f "$HOME/.moon/credentials.json"' EXIT
+          python scripts/ci/prepare_credentials.py
+          # The MODULE ROOT, and not the rule pack: what the registry serves
+          # is the scanner, with the rules embedded in it. `preferred_target`
+          # in moon.mod is `wasm`, and `moonx --target` accepts no other
+          # value, so the published artifact is the wasm one.
+          moon publish
+        env:
+          SECRET: ${{ secrets.MOONCAKES_RIANTR_TOKEN }}
+
+      - name: Create GitHub Release
+        run: |
+          gh release create "${{ steps.release.outputs.tag }}" \
+            --title "LunaShield ${{ steps.release.outputs.version }}" \
+            --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

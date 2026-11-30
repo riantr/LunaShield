@@ -9,8 +9,14 @@
 ///|
 /// One line read from a connection. Returns `None` on EOF.
 async fn read_line(conn : @socket.Tcp) -> String? {
-  conn.read_until("\n") catch {
-    _ => return None
+  // The core async runtime reads BYTES and takes a byte-string pattern;
+  // the standalone runtime took a String separator and returned a String.
+  // The delimiter is excluded from the result in both, and `read_until`
+  // returns `None` when the stream ends before the delimiter arrives.
+  let bytes = conn.read_until(b"\n") catch { _ => return None }
+  match bytes {
+    None => None
+    Some(raw) => Some(@utf8.decode(raw)) catch { _ => None }
   }
 }
 

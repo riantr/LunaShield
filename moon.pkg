@@ -1,0 +1,23 @@
+// The module's ROOT package: the executable `moonx` resolves.
+//
+// It exists so `moonx riantr/LunaShield@latest <target>` works without
+// naming a package -- an unpinned `moonx <module>` resolves the ROOT
+// package, and with no root executable it fails with "Prebuilt wasm
+// asset does not exist".
+//
+// The root is a thin forwarder: the implementation is in `src/command`,
+// which is a library, because the module has two entry points (this one
+// and `apps/scan`) and two main packages cannot import each other.
+
+pkgtype(kind: "executable")
+
+supported_targets = "+native+wasm+js+wasm-gc"
+
+import {
+  "riantr/LunaShield/src/command",
+  "moonbitlang/core/async",
+}
+
+options(
+  "allow-experimental-packages": true,
+)

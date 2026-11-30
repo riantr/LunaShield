@@ -19,18 +19,24 @@ fn skip_reason_for(
 
 ///|
 async test "discover: fixture file set is exact and deterministic" {
-  let res = @source-file.discover("testdata", scan_exts, ignore_files)
+  let res = @source-file.discover(
+    "libs/source-file/testdata", scan_exts, ignore_files,
+  )
   assert_eq(res.files, [
     "binary.js", "lib/helper.js", "lib/nested.ts", "main.js", "util.mjs",
   ])
   // A second run must produce byte-identical ordering.
-  let again = @source-file.discover("testdata", scan_exts, ignore_files)
+  let again = @source-file.discover(
+    "libs/source-file/testdata", scan_exts, ignore_files,
+  )
   assert_eq(again.files, res.files)
 }
 
 ///|
 async test "discover: .gitignore patterns and ignored directories" {
-  let res = @source-file.discover("testdata", scan_exts, ignore_files)
+  let res = @source-file.discover(
+    "libs/source-file/testdata", scan_exts, ignore_files,
+  )
   assert_eq(
     skip_reason_for(res, "secret.js"),
     Some(@source-file.SkipReason::Ignored),
@@ -48,7 +54,9 @@ async test "discover: .gitignore patterns and ignored directories" {
 
 ///|
 async test "discover: extensionless and unknown extensions are skipped" {
-  let res = @source-file.discover("testdata", scan_exts, ignore_files)
+  let res = @source-file.discover(
+    "libs/source-file/testdata", scan_exts, ignore_files,
+  )
   assert_eq(
     skip_reason_for(res, "Makefile"),
     Some(@source-file.SkipReason::UnregisteredLanguage),
@@ -61,32 +69,42 @@ async test "discover: extensionless and unknown extensions are skipped" {
 
 ///|
 async test "discover: subdirectories are walked and recurse one level" {
-  let res = @source-file.discover("testdata/lib", ["js", "ts"], [])
+  let res = @source-file.discover(
+    "libs/source-file/testdata/lib",
+    ["js", "ts"],
+    [],
+  )
   assert_eq(res.files, ["helper.js", "nested.ts"])
 }
 
 ///|
 async test "read: text files decode, binaries and oversize files are classified" {
   match
-    @source-file.read_source("testdata/main.js", @source-file.DEFAULT_MAX_BYTES) {
+    @source-file.read_source(
+      "libs/source-file/testdata/main.js",
+      @source-file.DEFAULT_MAX_BYTES,
+    ) {
     @source-file.Text(text) => assert_eq(text, "const x = 1;\n")
     _ => abort("expected text")
   }
   match
     @source-file.read_source(
-      "testdata/binary.js",
+      "libs/source-file/testdata/binary.js",
       @source-file.DEFAULT_MAX_BYTES,
     ) {
     @source-file.Skip(reason) =>
       assert_eq(reason, @source-file.SkipReason::Binary)
     _ => abort("expected binary skip")
   }
-  match @source-file.read_source("testdata/util.mjs", 4) {
+  match @source-file.read_source("libs/source-file/testdata/util.mjs", 4) {
     @source-file.Skip(reason) =>
       assert_eq(reason, @source-file.SkipReason::TooLarge)
     _ => abort("expected too-large skip")
   }
-  match @source-file.read_source("testdata/does-not-exist.js", 1024) {
+  match
+    @source-file.read_source(
+      "libs/source-file/testdata/does-not-exist.js", 1024,
+    ) {
     @source-file.Skip(reason) =>
       assert_eq(reason, @source-file.SkipReason::Unreadable)
     _ => abort("expected unreadable skip")
@@ -135,9 +153,9 @@ async test "read_source: missing and oversized files are Skip, not errors" {
   }
   // A 4-byte file read with a 2-byte cap is TooLarge.
   let dir = ".tmp-read-limit"
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
-  @fs.mkdir(dir, recursive=true, allow_exist=true)
-  @fs.write_file(dir + "/big.js", "eval(1)\n")
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(dir, recursive=true, allow_existing=true)
+  @fs.write_text(dir + "/big.js", "eval(1)\n")
   let big = @source-file.read_source(dir + "/big.js", 2) catch {
     _ => abort("read_source must not raise")
   }
@@ -145,7 +163,7 @@ async test "read_source: missing and oversized files are Skip, not errors" {
     @source-file.Skip(reason) => assert_eq(reason, @source-file.TooLarge)
     @source-file.Text(_) => abort("expected TooLarge")
   }
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }
 
 ///|
@@ -166,13 +184,13 @@ test "skip reasons: every reason has a stable name" {
 ///|
 async test "discover: extra ignore patterns are honoured" {
   let dir = ".tmp-discover-extra"
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
-  @fs.mkdir(dir, recursive=true, allow_exist=true)
-  @fs.write_file(dir + "/keep.js", "eval(1)\n")
-  @fs.write_file(dir + "/drop.tmp.js", "eval(1)\n")
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(dir, recursive=true, allow_existing=true)
+  @fs.write_text(dir + "/keep.js", "eval(1)\n")
+  @fs.write_text(dir + "/drop.tmp.js", "eval(1)\n")
   let found = @source-file.discover(dir, ["js"], [], extra_patterns=["*.tmp.js"]) catch {
     _ => abort("discover must not raise")
   }
   assert_eq(found.files, ["keep.js"])
-  let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }

@@ -21,7 +21,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-EXE="_build/native/debug/build/sast/scan/scan.exe"
+EXE="_build/native/debug/build/apps/scan/scan.exe"
 PY="$(command -v python3 || command -v python)"
 DEFAULT_LANGS="javascript,typescript,tsx,python,java,json,moonbit,csharp,go,rust,php,c,cpp"
 

@@ -58,7 +58,7 @@ async fn validate_queries(
 
 ///|
 async fn read_text(path : String) -> String {
-  @fs.read_file(path).text()
+  @fs.read_text(path)
 }
 
 ///|

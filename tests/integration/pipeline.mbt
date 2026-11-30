@@ -11,7 +11,7 @@ pub const P0_FINGERPRINT : String = "cad6a9d402bd4d6c926a60f7d06d046c4fdf4b613da
 ///|
 /// Load the shipped official rule pack from the repository tree.
 pub async fn official_rules() -> Array[@rule.Rule] {
-  let text = @fs.read_file("../../rulepacks/official/rules.json").text()
+  let text = @fs.read_text("rulepacks/official/rules.json")
   @rule.parse_rules(@json.parse(text)) catch {
     e => abort("official rules failed to parse: \{e}")
   }
@@ -26,7 +26,7 @@ pub async fn scan_file(path : String) -> @core.ScanResult {
     Some(s) => s
     None => abort("no language registration for \{path}")
   }
-  let text = @fs.read_file(path).text()
+  let text = @fs.read_text(path)
   let parsed = @parser.parse(spec, text, path)
   let run = @query-engine.run_rules(parsed, rules)
   if run.failures.length() > 0 {

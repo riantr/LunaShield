@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 # Unified verification sequence for local dev and CI.
-# Usage: bash scripts/verify.sh [--js-test]
-# Note: from M1 on, `apps/rules-validate` uses async/fs whose generated API is
-# native-only, so `moon test --target js` no longer covers the whole workspace.
-# Native test is the primary path; pass --js-test only for a partial JS check.
+#
+# Usage: bash scripts/verify.sh
+#
+# FOURTEEN STEPS, AND THE ORDER IS THE CONTRACT. The steps are the gate, and
+# a step that moved is a gate that checks something else than it claims to.
+#
+# Step 4 and step 5 run ALL FOUR backends -- native, js, wasm and wasm-gc --
+# because the module declares four backends in `moon.mod`, and a backend that
+# does not compile is a backend the declaration is wrong about. The two
+# backends with a filesystem (native and wasm) run the whole suite; the two
+# without it (js and wasm-gc) run the packages that do not need one.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -23,14 +30,40 @@ $PY scripts/patch_grammars.py
 echo "==> [3/14] grammar compatibility gate (fails CI if any binding is unpatched)"
 $PY scripts/patch_grammars.py --check
 
-echo "==> [4/14] moon check (native, full workspace)"
-moon check --target native
+echo "==> [4/14] moon check (all four backends: native, js, wasm, wasm-gc)"
+# ALL FOUR, and not just native. The module declares four backends, and a
+# backend that does not compile is a backend the declaration is wrong about.
+# The count is four and the list is fixed: `supported_targets` in moon.mod
+# says "+native+wasm+js+wasm-gc", and this loop is the cross-check.
+for target in native js wasm wasm-gc; do
+  echo "--- moon check --target $target"
+  moon check --target "$target"
+done
 
-echo "==> [5/14] moon test (native, primary path; needs Clang/MSVC+SDK)"
-moon test --target native
+echo "==> [5/14] moon test (all four backends; native is the primary path)"
+for target in native js wasm wasm-gc; do
+  echo "--- moon test --target $target"
+  moon test --target "$target"
+done
 
-echo "==> [6/14] moon fmt check"
+echo "==> [6/14] moon fmt check + README diagram syntax"
 moon fmt --check
+
+# The README's mermaid diagrams are parsed with the OFFICIAL mermaid parser,
+# so a diagram that GitHub would not render is caught here.
+#
+# The parser is not vendored -- it is a 2 MB npm tarball -- so the check is
+# SKIPPED when it is not present, and it says so. A gate that cannot run says
+# so out loud rather than passing quietly: `scripts/qa/check_mermaid.mjs`
+# prints the reason, and this line repeats it in the gate's own log.
+MERMAID_PARSER="_build/qa/mermaid/pkg/package/dist/mermaid-parser.core.mjs"
+if [ -f "$MERMAID_PARSER" ]; then
+  node scripts/qa/check_mermaid.mjs README.md "$MERMAID_PARSER"
+else
+  echo "NOTE: the mermaid parser is not present at $MERMAID_PARSER;"
+  echo "      the diagram syntax check is SKIPPED. Install it with:"
+  echo "        npm install --prefix _build/qa/mermaid @mermaid-js/parser"
+fi
 
 echo "==> [7/14] rules-validate acceptance (exit codes 0 / 2 with line/column)"
 bash scripts/check_rules_validate.sh
@@ -44,6 +77,19 @@ $PY scripts/gen_rulepack.py --check
 $PY scripts/check_golden.py
 
 echo "==> [10/14] line coverage gate (libs/** aggregate >= 90%, per-file >= 75%)"
+# The coverage reporter reads the compiler-generated .trace.source files, and
+# it reads ALL of them under _build. Step 5 ran the suite on FOUR backends,
+# and each backend's trace file describes a DIFFERENT set of source files:
+# on `js` and `wasm-gc` the filesystem half of `libs/orchestrator` does not
+# compile, so its trace file covers fewer lines than the source has.
+#
+# MEASURED: with the other three backends' build directories present, the
+# reporter failed with "invalid source range in 'libs\orchestrator\scan.mbt'".
+# With only the native one it passes. So the non-native build directories go
+# before the reporter runs -- and step 12 builds the wasm artifact again.
+for target in js wasm wasm-gc; do
+  rm -rf "_build/$target"
+done
 $PY scripts/check_coverage.py
 
 echo "==> [11/14] sharded scan equivalence (merged report byte-identical)"
@@ -58,10 +104,5 @@ moon test libs/lang-c
 echo "==> [14/14] resident daemon (cache reuse, determinism, gate, baseline, shutdown)"
 moon build --target native apps/scan-daemon
 $PY scripts/check_daemon.py
-
-if [[ "${1:-}" == "--js-test" ]]; then
-  echo "==> EXTRA moon test (js backend, partial: async/fs packages are native-only)"
-  moon test --target js || echo "NOTE: js target is expected to fail for async/fs packages"
-fi
 
 echo "ALL CHECKS PASSED"
