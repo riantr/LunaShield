@@ -138,8 +138,7 @@ async fn setup_daemon_case() -> String {
 ///|
 async test "daemon: handle_request scans, renders and gates" {
   let dir = setup_daemon_case()
-  let request =
-    "{\"id\":\"r1\",\"root\":\"\{dir}/src\",\"rules\":\"\{dir}/rules.json\",\"langs\":[\"javascript\"],\"format\":[\"console\",\"json\"]}"
+  let request = "{\"id\":\"r1\",\"root\":\"\{dir}/src\",\"rules\":\"\{dir}/rules.json\",\"langs\":[\"javascript\"],\"format\":[\"console\",\"json\"]}"
   let response = handle_request(request)
   assert_true(response.ok)
   assert_eq(response.id, "r1")
@@ -152,17 +151,25 @@ async test "daemon: handle_request scans, renders and gates" {
   assert_true(response.reports[0].text.contains("JS001"))
   let baseline = response.reports[1].text
   // Same finding supplied as a baseline is removed, matching the CLI gate.
-  let with_baseline =
-    "{\"id\":\"r2\",\"root\":\"\{dir}/src\",\"rules\":\"\{dir}/rules.json\",\"langs\":[\"javascript\"],\"format\":[\"json\"],\"fail_on\":\"never\",\"baseline\":\{@json.Json::stringify(@json.to_json(baseline))}}"
+  let with_baseline = "{\"id\":\"r2\",\"root\":\"\{dir}/src\",\"rules\":\"\{dir}/rules.json\",\"langs\":[\"javascript\"],\"format\":[\"json\"],\"fail_on\":\"never\",\"baseline\":\{@json.Json::stringify(@json.to_json(baseline))}}"
   let gated = handle_request(with_baseline)
   assert_true(gated.ok)
   assert_eq(gated.exit_code, 0)
   assert_eq(gated.reports.length(), 1)
-  assert_eq(gated.reports[0].text, @report.render_json({
-    findings: [],
-    warnings: [],
-    skipped_files: [],
-    stats: { files_scanned: 1, files_skipped: 0, bytes_scanned: 17, raw_hits: 1, duration_ms: 0, },
-  }))
+  assert_eq(
+    gated.reports[0].text,
+    @report.render_json({
+      findings: [],
+      warnings: [],
+      skipped_files: [],
+      stats: {
+        files_scanned: 1,
+        files_skipped: 0,
+        bytes_scanned: 17,
+        raw_hits: 1,
+        duration_ms: 0,
+      },
+    }),
+  )
   let _ = @fs.rmdir(dir, recursive=true, allow_missing=true) catch { _ => () }
 }
