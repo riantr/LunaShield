@@ -36,6 +36,11 @@ import tempfile
 import time
 from pathlib import Path
 
+# Import the sibling module by path. Python only puts the script's own
+# directory on sys.path in its default mode; an isolated interpreter
+# (a python313._pth file, or PYTHONSAFEPATH=1) drops it, and the
+# `from merge_reports import ...` below would then fail.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from merge_reports import merge, write_report
 
 ROOT = Path(__file__).resolve().parent.parent
