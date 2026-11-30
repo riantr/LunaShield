@@ -23,7 +23,11 @@ LINE_RE = re.compile(r"^\s*(.+?):\s*(\d+)/(\d+)\s*$")
 
 
 def run(cmd: list[str]) -> subprocess.CompletedProcess:
-    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    # The MoonBit toolchain writes UTF-8 (its build log is Chinese). Decoding
+    # with the Windows locale codec (cp936) raises UnicodeDecodeError and
+    # takes the whole gate down, so pin UTF-8 and never fail on a stray byte.
+    return subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True,
+                          encoding="utf-8", errors="replace")
 
 
 def main() -> int:

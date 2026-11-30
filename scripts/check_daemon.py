@@ -116,6 +116,7 @@ def main() -> int:
             [str(SCAN), str(FIXTURES / "C001"), "--rules", str(PACK),
              "--format", "json", "--out", str(tmp), "--fail-on", "never"],
             capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
         )
         if cli.returncode != 0:
             print(f"  CLI baseline scan failed: {cli.stderr}")
