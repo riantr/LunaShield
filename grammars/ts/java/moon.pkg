@@ -1,0 +1,4 @@
+import {
+  "moonbit-community/treesitter",
+  "moonbit-community/treesitter/language",
+}

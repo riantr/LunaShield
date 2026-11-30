@@ -67,17 +67,31 @@ def cache_dirs(root: Path, manifests: list[Path]) -> list[Path]:
     return out
 
 
+def vendored_bindings(root: Path) -> list[Path]:
+    """The bindings that live in THIS repository.
+
+    The community grammars are VENDORED (see scripts/vendor_grammars.py), so
+    their bindings are committed, already patched. They are still checked
+    here: a re-vendoring that forgot the patch must not pass the gate.
+    """
+    out: list[Path] = []
+    for pattern in ("grammars/ts/*/binding.mbt", "grammars/moonbit/binding.mbt"):
+        out.extend(sorted(root.glob(pattern)))
+    return out
+
+
 def patch_binding(path: Path, root: Path, check_only: bool) -> tuple[int, int, list[str]]:
     if not path.is_file():
         return 0, 0, [f"missing: {path}"]
     lines = path.read_text(encoding="utf-8").splitlines()
-    applied = already = 0
+    applied = already = broken = 0
     problems: list[str] = []
     for i, line in enumerate(lines):
         if FIXED in line:
             already += 1
         if BROKEN not in line:
             continue
+        broken += 1
         if check_only:
             problems.append(f"{path.relative_to(root)}:{i + 1}: unpatched `{BROKEN}`")
         else:
@@ -85,7 +99,7 @@ def patch_binding(path: Path, root: Path, check_only: bool) -> tuple[int, int, l
             applied += 1
     if applied and not check_only:
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    if already == 0 and applied == 0 and not check_only:
+    if already == 0 and broken == 0:
         problems.append(
             f"{path.relative_to(root)}: neither `{BROKEN}` nor `{FIXED}`; "
             "upstream generator changed, re-verify"
@@ -102,8 +116,9 @@ def main() -> int:
 
     root = args.root.resolve()
     grammars, manifests = discover(root)
-    if not grammars:
-        print(f"ERROR: no moonbit-community grammars in {root}", file=sys.stderr)
+    vendored = vendored_bindings(root)
+    if not grammars and not vendored:
+        print(f"ERROR: no grammars in {root}", file=sys.stderr)
         return 1
 
     caches = cache_dirs(root, manifests)
@@ -129,6 +144,18 @@ def main() -> int:
         total_fixed += per_fixed
         if not args.quiet:
             print(f"[{mode}] {name}: fixed={per_fixed} pending/applied={per_applied}")
+
+    # The vendored bindings are committed, so the patch is normally a no-op
+    # here. It is still run and still checked: the gate is about what is
+    # COMMITTED, not about what is fetched.
+    for binding in vendored:
+        applied, already, issues = patch_binding(binding, root, args.check)
+        problems.extend(issues)
+        total_applied += applied
+        total_fixed += already
+        if not args.quiet:
+            print(f"[{mode}] {binding.relative_to(root)}: "
+                  f"fixed={already} pending/applied={applied}")
 
     if problems:
         print("\nFAILED:", file=sys.stderr)

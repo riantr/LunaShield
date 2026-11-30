@@ -20,14 +20,15 @@ cd "$ROOT"
 export PY="${PY:-$(command -v python3 || command -v python)}"
 
 echo "==> [1/14] resolve dependencies (best-effort check populates .mooncakes; strict check is step 4)"
-# Newly fetched grammars carry the old to_string() form and fail check until
-# step 2 patches them; that failure is expected on a cold cache.
+# The grammars are VENDORED (grammars/ts/), so a fresh dependency fetch no
+# longer brings an unpatched binding with it. The check below is still
+# best-effort: it populates .mooncakes for the strict check in step 4.
 moon check --target native >/dev/null 2>&1 || true
 
-echo "==> [2/14] apply grammar compatibility patch (idempotent, needed once after fetch)"
+echo "==> [2/14] apply grammar compatibility patch (idempotent; the vendored bindings are committed patched)"
 $PY scripts/patch_grammars.py
 
-echo "==> [3/14] grammar compatibility gate (fails CI if any binding is unpatched)"
+echo "==> [3/14] grammar compatibility gate (fails CI if any vendored binding is unpatched)"
 $PY scripts/patch_grammars.py --check
 
 echo "==> [4/14] moon check (all four backends: native, js, wasm, wasm-gc)"

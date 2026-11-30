@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "riantr/LunaShield/grammars/ts/typescript"
+
+import {
+  "moonbit-community/treesitter",
+}
+
+// Values
+pub fn language_tsx() -> @treesitter.Language
+
+pub fn language_typescript() -> @treesitter.Language
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

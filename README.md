@@ -336,6 +336,7 @@ apps/scan-daemon/        常驻 daemon 可执行入口
 apps/rules-validate/     规则验收工具
 grammars/mcil/           vendored MCIL（C IR）grammar
 grammars/moonbit/        vendored MoonBit tree-sitter 绑定
+grammars/ts/             vendored 11 个社区 tree-sitter 语法（裁剪+打补丁+带上游许可证）
 rulepacks/official/      84 条规则（生成物）+ 内嵌常量 + 自校验
 tests/fixtures/          84 个规则夹具目录（正例/反例/expected.json）
 tests/integration/       集成测试
@@ -347,6 +348,15 @@ scripts/                 门禁与工具脚本
 cram 端到端套件覆盖。`src/command` 之所以是一个**库包**而不是入口包，是因为模块有
 **两个**入口——`apps/scan` 和根包——而两个 main 包不能互相 import。两个入口都是薄转发器。
 
+**为什么语法包是 vendored 的**：注册表上的社区语法包**在钉住的工具链下编译不过**——
+它们的 `binding.mbt` 对只有 `Show` impl 的 `CompactError` 调 `e.to_string()`，而 moonc 0.10
+不再把 trait 方法提升成方法调用。平时只构建时，`scripts/patch_grammars.py` 能改掉那一行；
+但**发布不行**：注册表验收一个发布包时，是拿**依赖的发布版本**从源码重新构建的，那条路上
+没有补丁步骤（实测 2026-12-01：vendored 之前 `moon publish --dry-run` 报 10 个错误，每个语法包
+一个）。所以语法包被裁剪、打上补丁、连同上游许可证一起提交在 `grammars/ts/`，
+`scripts/vendor_grammars.py` 负责再生成——发布包因此只需要 tree-sitter **运行时**一个依赖，
+产物完全自包含。
+
 ---
 
 ## Verification
@@ -356,8 +366,8 @@ cram 端到端套件覆盖。`src/command` 之所以是一个**库包**而不是
 | 步 | 内容 |
 |---:|---|
 | 1 | 解析依赖（best-effort check 填充 `.mooncakes`） |
-| 2 | 打 grammar 兼容补丁（幂等，拉依赖后必跑一次） |
-| 3 | grammar 兼容门禁（有未打补丁的绑定就失败） |
+| 2 | grammar 兼容补丁（幂等；语法包已 vendored，这里是兜底） |
+| 3 | grammar 兼容门禁（有未打补丁的 vendored 绑定就失败） |
 | 4 | `moon check` —— **四个后端** |
 | 5 | `moon test` —— **四个后端** |
 | 6 | `moon fmt --check` + README 的 mermaid 图语法校验 |

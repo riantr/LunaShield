@@ -70,21 +70,26 @@ preferred_target = "wasm"
 
 supported_targets = "+native+wasm+js+wasm-gc"
 
-// The grammars and the hashing primitives come from the registry. They are
-// declared HERE, in the one manifest, because this module has one.
+// The tree-sitter RUNTIME and the hashing primitives come from the registry.
+//
+// The GRAMMARS do not, and that is deliberate. The grammar packages as
+// published in the registry do not compile with the pinned toolchain -- their
+// `binding.mbt` calls `e.to_string()` on a `CompactError` that carries only a
+// `Show` impl, and moonc 0.10 does not promote a trait method into a method
+// call. That is survivable while the project only BUILDS, because
+// `scripts/patch_grammars.py` rewrites the one line in the fetched copy. It
+// is not survivable while the project PUBLISHES: the registry verifies a
+// published package by building it from source with the dependencies AS
+// PUBLISHED, and that build has no patch step. MEASURED 2026-12-01,
+// `moon publish --dry-run`: 10 errors, one per grammar, and no publish.
+//
+// So the grammars are VENDORED under `grammars/ts/`, trimmed to the files the
+// scanner uses and patched once -- the same shape as `grammars/moonbit`, which
+// has always been vendored for the same reason. The published package then
+// needs the runtime from the registry and nothing else, which makes the
+// artifact self-contained. `scripts/vendor_grammars.py` regenerates them.
 import {
   "mizchi/bit_hash@0.50.0",
   "mizchi/bit_ignore@0.50.0",
   "moonbit-community/treesitter@0.1.1",
-  "moonbit-community/tree-sitter-c@0.24.2",
-  "moonbit-community/tree-sitter-c-sharp@0.23.5",
-  "moonbit-community/tree-sitter-cpp@0.23.4",
-  "moonbit-community/tree-sitter-go@0.25.0",
-  "moonbit-community/tree-sitter-java@0.23.5",
-  "moonbit-community/tree-sitter-javascript@0.25.0",
-  "moonbit-community/tree-sitter-json@0.24.8",
-  "moonbit-community/tree-sitter-php@0.24.2",
-  "moonbit-community/tree-sitter-python@0.23.6",
-  "moonbit-community/tree-sitter-rust@0.24.0",
-  "moonbit-community/tree-sitter-typescript@0.23.2",
 }
