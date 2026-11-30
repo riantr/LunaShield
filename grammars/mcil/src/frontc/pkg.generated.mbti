@@ -1,0 +1,589 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "sast/mcil/src/frontc"
+
+import {
+  "moonbitlang/core/ref",
+  "sast/mcil/src/cil",
+}
+
+// Values
+pub fn conv_exp(ConvEnv, CabsExpression) -> (Array[@cil.Instr], @cil.Exp, @cil.Typ)
+
+pub fn conv_exp_drop(ConvEnv, CabsExpression) -> Array[@cil.Instr]
+
+pub fn conv_file(CabsFile) -> @cil.File raise ConversionError
+
+pub fn conv_fundec(ConvEnv, SingleName, CabsBlock, CabsLoc) -> @cil.FunDec raise ConversionError
+
+pub fn conv_global(ConvEnv, Definition) -> Array[@cil.Global] raise ConversionError
+
+pub fn conv_loc(CabsLoc) -> @cil.Location
+
+pub fn conv_stmt(ConvEnv, CabsStatement) -> @cil.Stmt raise ConversionError
+
+pub fn diagnose_checkret(@cil.File) -> DiagnosticResult
+
+pub fn diagnose_cilreturn(@cil.File) -> DiagnosticResult
+
+pub fn diagnose_named(String, @cil.File) -> DiagnosticResult
+
+pub fn diagnose_seqalign_from_processed(String, String, @cil.File) -> DiagnosticResult
+
+pub fn diagnose_testbad_from_src(String, String) -> DiagnosticResult
+
+pub fn diagnose_union7_addr_of_and_host(String, @cil.File) -> DiagnosticResult
+
+pub fn diagnose_union7_exit_error(String, @cil.File) -> DiagnosticResult
+
+pub fn diagnose_union7_selectedwhen(String, @cil.File) -> DiagnosticResult
+
+pub fn diagnose_union7_wrongfield(String, @cil.File) -> DiagnosticResult
+
+pub fn diagnose_union8(@cil.File) -> DiagnosticResult
+
+pub fn err_diag(String) -> DiagnosticResult
+
+pub fn extract_testbad_expected_msg(String, Int32) -> String
+
+pub fn has_exit_code_in_main(@cil.File, Int32) -> Bool
+
+pub fn ok_diag() -> DiagnosticResult
+
+pub fn parse_and_convert(String, String) -> @cil.File raise ConversionError
+
+pub fn parse_c_source(String, String) -> CabsFile raise ParseError
+
+pub fn parse_int_opt(String) -> Int32?
+
+pub fn parse_test_def_like_runall(String, Map[String, RunallTestSpec], @ref.Ref[Int32]) -> String raise ConversionError
+
+pub async fn preprocess(PreprocessConfig, String) -> String raise PreprocessError
+
+pub async fn preprocess_and_parse(PreprocessConfig, String) -> @cil.File raise PreprocessError
+
+pub async fn preprocess_file(String) -> String raise PreprocessError
+
+pub fn process_runall_for_test(String, String) -> String
+
+pub fn process_testbad_for_error(String, Int32) -> String
+
+pub fn scan_runall_tests(String) -> Array[RunallTestSpec] raise ConversionError
+
+pub fn scan_testbad_numerrors(String) -> Int32?
+
+pub fn tokenize(String, String) -> Array[(Token, CabsLoc)]
+
+pub fn union8_endof_diag_from_cil(String, @cil.File) -> DiagnosticResult
+
+pub fn union8_kind_diag_from_cil(String, @cil.File) -> DiagnosticResult
+
+// Errors
+pub suberror ConversionError {
+  ConversionError(String)
+}
+
+pub suberror ParseError {
+  ParseError(String)
+}
+
+pub suberror PreprocessError {
+  PreprocessError(String)
+}
+
+// Types and methods
+#derive(Show)
+pub struct AsmDetails {
+  aoutputs : Array[(String?, String, CabsExpression)]
+  ainputs : Array[(String?, String, CabsExpression)]
+  aclobbers : Array[String]
+}
+
+#derive(Show)
+pub enum CVSpec {
+  CvConst
+  CvVolatile
+  CvRestrict
+}
+
+#derive(Show)
+pub struct CabsAttribute {
+  name : String
+  args : Array[CabsExpression]
+}
+
+#derive(Show)
+pub enum CabsBinaryOp {
+  Add
+  Sub
+  Mul
+  Div
+  Mod
+  And
+  Or
+  Band
+  Bor
+  Xor
+  Shl
+  Shr
+  Eq
+  Ne
+  Lt
+  Gt
+  Le
+  Ge
+  Assign
+  AddAssign
+  SubAssign
+  MulAssign
+  DivAssign
+  ModAssign
+  BandAssign
+  BorAssign
+  XorAssign
+  ShlAssign
+  ShrAssign
+}
+
+#derive(Show)
+pub struct CabsBlock {
+  blabels : Array[String]
+  battrs : Array[CabsAttribute]
+  bstmts : Array[CabsStatement]
+}
+
+#derive(Show)
+pub enum CabsConstant {
+  ConstInt(String)
+  ConstFloat(String)
+  ConstChar(Array[Int64])
+  ConstWchar(Array[Int64])
+  ConstString(String)
+  ConstWstring(Array[Int64])
+}
+
+#derive(Show)
+pub enum CabsExpression {
+  Nothing
+  Unary(CabsUnaryOp, CabsExpression)
+  LabelAddr(String)
+  Binary(CabsBinaryOp, CabsExpression, CabsExpression)
+  Question(CabsExpression, CabsExpression, CabsExpression)
+  Cast((Specifier, DeclType), InitExpression)
+  Call(CabsExpression, Array[CabsExpression])
+  Comma(Array[CabsExpression])
+  Constant(CabsConstant)
+  Paren(CabsExpression)
+  Variable(String)
+  ExprSizeof(CabsExpression)
+  TypeSizeof(Specifier, DeclType)
+  ExprAlignof(CabsExpression)
+  TypeAlignof(Specifier, DeclType)
+  Index(CabsExpression, CabsExpression)
+  MemberOf(CabsExpression, String)
+  MemberOfPtr(CabsExpression, String)
+  GnuBody(CabsBlock)
+  ExprPattern(String)
+}
+
+#derive(Show)
+pub struct CabsFile {
+  filename : String
+  definitions : Array[Definition]
+}
+
+#derive(Show)
+pub struct CabsLoc {
+  lineno : Int32
+  filename : String
+  byteno : Int32
+  ident : Int32
+}
+
+#derive(Show)
+pub enum CabsStatement {
+  Nop(CabsLoc)
+  Computation(CabsExpression, CabsLoc)
+  Block(CabsBlock, CabsLoc)
+  If(CabsExpression, CabsStatement, CabsStatement, CabsLoc)
+  While(CabsExpression, CabsStatement, CabsLoc)
+  DoWhile(CabsExpression, CabsStatement, CabsLoc)
+  For(ForClause, CabsExpression, CabsExpression, CabsStatement, CabsLoc)
+  Break(CabsLoc)
+  Continue(CabsLoc)
+  Return(CabsExpression, CabsLoc)
+  Switch(CabsExpression, CabsStatement, CabsLoc)
+  Case(CabsExpression, CabsStatement, CabsLoc)
+  CaseRange(CabsExpression, CabsExpression, CabsStatement, CabsLoc)
+  Default(CabsStatement, CabsLoc)
+  Label(String, CabsStatement, CabsLoc)
+  Goto(String, CabsLoc)
+  CompGoto(CabsExpression, CabsLoc)
+  StatDefinition(Definition)
+  Asm(Array[CabsAttribute], Array[String], AsmDetails?, CabsLoc)
+  TryExcept(CabsBlock, CabsExpression, CabsBlock, CabsLoc)
+  TryFinally(CabsBlock, CabsBlock, CabsLoc)
+}
+
+#derive(Show)
+pub enum CabsStorage {
+  Auto
+  Static
+  Extern
+  Register
+}
+
+#derive(Show)
+pub enum CabsUnaryOp {
+  Minus
+  Plus
+  Not
+  Bnot
+  Memof
+  Addrof
+  Preincr
+  Predecr
+  Posincr
+  Posdecr
+}
+
+pub struct ConvEnv {
+  env : Map[String, EnvEntry]
+  genv : Map[String, EnvEntry]
+  current_fun : @cil.FunDec?
+  locals : Array[@cil.VarInfo]
+  mut temp_counter : Int32
+  filename : String
+  labels : Map[String, @cil.Stmt]
+  gotos : Array[GotoInfo]
+  comps : Map[String, @cil.CompInfo]
+  emitted_comps : Map[Int32, Bool]
+  emitted_enums : Map[String, Bool]
+  emitted_vars : Map[String, Bool]
+}
+pub fn ConvEnv::new(String) -> Self
+
+#derive(Show)
+pub enum DeclType {
+  JustBase
+  ParenType(Array[CabsAttribute], DeclType, Array[CabsAttribute])
+  Array(DeclType, Array[CabsAttribute], CabsExpression)
+  Ptr(Array[CabsAttribute], DeclType)
+  Proto(DeclType, Array[SingleName], Bool)
+}
+
+#derive(Show)
+pub enum Definition {
+  FunDef(SingleName, CabsBlock, CabsLoc, CabsLoc)
+  DecDef(InitNameGroup, CabsLoc)
+  TypeDef(NameGroup, CabsLoc)
+  OnlyTypeDef(Specifier, CabsLoc)
+  GlobAsm(String, CabsLoc)
+  Pragma(CabsExpression, CabsLoc)
+  Linkage(String, CabsLoc, Array[Definition])
+  Transformer(Definition, Array[Definition], CabsLoc)
+  ExprTransformer(CabsExpression, CabsExpression, CabsLoc)
+}
+
+pub struct DiagnosticResult {
+  has_error : Bool
+  output : String
+}
+
+#derive(Show)
+pub struct EnumItem {
+  name : String
+  value : CabsExpression
+  loc : CabsLoc
+}
+
+pub enum EnvEntry {
+  EnvVar(@cil.VarInfo)
+  EnvTypeDef(@cil.TypeInfo)
+  EnvEnum(@cil.Exp, @cil.Typ)
+}
+
+#derive(Show)
+pub struct FieldGroup {
+  spec : Specifier
+  fields : Array[(Name, CabsExpression?)]
+}
+
+#derive(Show)
+pub enum ForClause {
+  FcExp(CabsExpression)
+  FcDecl(Definition)
+}
+
+type GotoInfo
+
+#derive(Show)
+pub enum InitExpression {
+  NoInit
+  SingleInit(CabsExpression)
+  CompoundInit(Array[(InitWhat, InitExpression)])
+}
+
+#derive(Show)
+pub struct InitName {
+  name : Name
+  init : InitExpression
+}
+
+#derive(Show)
+pub struct InitNameGroup {
+  spec : Specifier
+  init_names : Array[InitName]
+}
+
+#derive(Show)
+pub enum InitWhat {
+  NextInit
+  InfieldInit(String, InitWhat)
+  AtindexInit(CabsExpression, InitWhat)
+  AtindexRangeInit(CabsExpression, CabsExpression)
+}
+
+pub struct Lexer {
+  source : String
+  mut pos : Int32
+  mut line : Int32
+  mut col : Int32
+  filename : String
+  context : LexerContext
+}
+pub fn Lexer::location(Self) -> CabsLoc
+pub fn Lexer::new(String, String) -> Self
+pub fn Lexer::next_token(Self) -> Token
+pub fn Lexer::with_context(String, String, LexerContext) -> Self
+
+pub struct LexerContext {
+  lexicon : Map[String, NameKind]
+  scope_stack : Array[Array[(String, NameKind?)]]
+}
+pub fn LexerContext::add_identifier(Self, String) -> Unit
+pub fn LexerContext::add_type(Self, String) -> Unit
+pub fn LexerContext::is_type_name(Self, String) -> Bool
+pub fn LexerContext::new() -> Self
+pub fn LexerContext::pop_context(Self) -> Unit
+pub fn LexerContext::push_context(Self) -> Unit
+
+#derive(Show)
+pub struct Name {
+  name : String
+  decl_type : DeclType
+  attrs : Array[CabsAttribute]
+  loc : CabsLoc
+}
+
+#derive(Show)
+pub struct NameGroup {
+  spec : Specifier
+  names : Array[Name]
+}
+
+type NameKind
+
+pub struct Parser {
+  lexer : Lexer
+  buffer : Array[(Token, CabsLoc)]
+  mut pos : Int32
+}
+pub fn Parser::from_lexer(Lexer) -> Self
+pub fn Parser::new(Array[(Token, CabsLoc)]) -> Self
+pub fn Parser::parse_definition(Self) -> Definition raise ParseError
+pub fn Parser::parse_expression(Self) -> CabsExpression raise ParseError
+pub fn Parser::parse_file(Self) -> CabsFile raise ParseError
+pub fn Parser::parse_statement(Self) -> CabsStatement raise ParseError
+
+pub struct PreprocessConfig {
+  compiler : String
+  include_paths : Array[String]
+  defines : Array[(String, String)]
+  extra_args : Array[String]
+}
+pub fn PreprocessConfig::build_args(Self, String) -> Array[String]
+pub fn PreprocessConfig::default() -> Self
+
+pub struct RunallTestSpec {
+  name : String
+  expect_success : Bool
+  msg : String
+  msg_is_regex : Bool
+}
+
+#derive(Show)
+pub struct SingleName {
+  spec : Specifier
+  name : Name
+}
+
+#derive(Show)
+pub enum SpecElem {
+  SpecTypedef
+  SpecCV(CVSpec)
+  SpecAttr(CabsAttribute)
+  SpecStorage(CabsStorage)
+  SpecInline
+  SpecType(TypeSpecifier)
+  SpecPattern(String)
+}
+
+#derive(Show)
+pub struct Specifier(Array[SpecElem])
+
+#derive(Show)
+pub enum Token {
+  Ident(String)
+  NamedType(String)
+  IntConst(String)
+  FloatConst(String)
+  StringConst(String)
+  CharConst(String)
+  WideStringConst(String)
+  WideCharConst(String)
+  KwAuto
+  KwBreak
+  KwCase
+  KwChar
+  KwConst
+  KwContinue
+  KwDefault
+  KwDo
+  KwDouble
+  KwElse
+  KwEnum
+  KwExtern
+  KwFloat
+  KwFor
+  KwGoto
+  KwIf
+  KwInline
+  KwInt
+  KwLong
+  KwRegister
+  KwRestrict
+  KwReturn
+  KwShort
+  KwSigned
+  KwSizeof
+  KwStatic
+  KwStruct
+  KwSwitch
+  KwTypedef
+  KwUnion
+  KwUnsigned
+  KwVoid
+  KwVolatile
+  KwWhile
+  KwBool
+  KwComplex
+  KwImaginary
+  KwAlignof
+  KwAlignAs
+  KwAtomic
+  KwGeneric
+  KwNoreturn
+  KwStaticAssert
+  KwAsm
+  KwPragma
+  KwAttribute
+  KwTypeof
+  KwExtension
+  KwBuiltinVaArg
+  KwBuiltinVaList
+  KwBuiltinOffsetof
+  KwBuiltinTypesCompat
+  KwFunctionName
+  KwPrettyFunctionName
+  KwLabel
+  KwThread
+  KwInt128(String)
+  KwDeclspec
+  KwInt64
+  KwMsAttr(String)
+  KwTry
+  KwExcept
+  KwFinally
+  KwBlockAttribute
+  KwNullability(String)
+  KwCcuredAttr(String)
+  AtTransform
+  AtTransformExpr
+  AtSpecifier
+  AtExpr
+  AtName
+  Plus
+  Minus
+  Star
+  Slash
+  Percent
+  Amp
+  Pipe
+  Caret
+  Tilde
+  Bang
+  Eq
+  Lt
+  Gt
+  Question
+  Colon
+  Dot
+  Comma
+  Semi
+  PlusPlus
+  MinusMinus
+  Arrow
+  LtLt
+  GtGt
+  LtEq
+  GtEq
+  EqEq
+  BangEq
+  AmpAmp
+  PipePipe
+  PlusEq
+  MinusEq
+  StarEq
+  SlashEq
+  PercentEq
+  AmpEq
+  PipeEq
+  CaretEq
+  LtLtEq
+  GtGtEq
+  Ellipsis
+  LParen
+  RParen
+  LBracket
+  RBracket
+  LBrace
+  RBrace
+  Eof
+  Hash
+  HashHash
+}
+
+#derive(Show)
+pub enum TypeSpecifier {
+  Tvoid
+  Tchar
+  Tbool
+  Tshort
+  Tint
+  Tlong
+  Tint64
+  Tfloat
+  Tdouble
+  Tsigned
+  Tunsigned
+  Tnamed(String)
+  Tstruct(String, Array[FieldGroup]?, Array[CabsAttribute])
+  Tunion(String, Array[FieldGroup]?, Array[CabsAttribute])
+  Tenum(String, Array[EnumItem]?, Array[CabsAttribute])
+  TtypeofE(CabsExpression)
+  TtypeofT(Specifier, DeclType)
+}
+
+// Type aliases
+
+// Traits

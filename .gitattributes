@@ -1,0 +1,8 @@
+# Byte-sensitive toolchain.
+#
+# `moon fmt` and the rule pack checksums are byte-exact: manifest.json holds
+# SHA-256 over the exact bytes of rules.json / taint.json, and
+# `gen_rulepack.py --check` compares raw bytes. A CRLF checkout would make
+# that gate fail on Windows, so normalize on commit and check out LF on every
+# platform. `text=auto` still detects and passes binary files through.
+* text=auto eol=lf

@@ -1,0 +1,9 @@
+import {
+  "sast/mcil/src/cil",
+  "moonbitlang/async/process",
+}
+
+import {
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+} for "wbtest"

@@ -1,0 +1,6 @@
+import {
+  "sast/core-model" @core,
+  "sast/mcil/src/cil",
+  "sast/mcil/src/frontc",
+  "sast/rule",
+}

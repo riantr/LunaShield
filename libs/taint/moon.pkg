@@ -1,0 +1,8 @@
+import {
+  "moonbit-community/treesitter",
+  "moonbitlang/async",
+  "moonbitlang/async/fs",
+  "moonbitlang/core/json",
+  "sast/core-model" @core,
+  "sast/parser",
+}

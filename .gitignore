@@ -1,0 +1,23 @@
+# Build outputs
+_build/
+target/
+
+# MoonBit dependency cache. Grammar compatibility patches are applied to
+# .mooncakes at build time by scripts/patch_grammars.py; never commit them.
+.mooncakes/
+.repos/
+
+# Scratch output written into the repo root by scripts/ and demos:
+# .tmp-bench*/ (benchmarks), .tmp-rules-validate-bad / .tmp-rv-taint-*
+# (check_rules_validate.sh), .tmp-fastcache-demo, .tmp-sharded-demo.
+.tmp-*/
+
+# Default cache directory of the scan CLI (--cache-dir).
+.lunashield-cache/
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
