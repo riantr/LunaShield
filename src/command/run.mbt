@@ -100,7 +100,10 @@ async fn run_scan(opts : Opts) -> (@orchestrator.ScanOutcome, String) {
     }
     let target = resolve_target(opts.config.root, cwd)
     let outcome = scan_tree({ ..opts.config, root: target, })
-    (outcome, target)
+    // The report names the tree it read. A coordinate is fetched into an
+    // ABSOLUTE path under the working directory, and an absolute path in the
+    // report would make it differ from machine to machine.
+    (outcome, @report.relativize_path(target, cwd))
   }
 }
 

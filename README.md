@@ -129,7 +129,7 @@ FNV-1a over UTF-8（跨平台一致）、规则包版本写进缓存键。
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4
-LunaShield 0.2.0
+LunaShield 0.2.1
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 ...
@@ -162,6 +162,10 @@ flowchart LR
 阅读器里变成活的 HTML。所以表格单元与 Mermaid 标签**各自**转义——这也是为什么
 报告里从来不会出现未经转义的源码片段。
 
+**路径是相对的**：扫描器自己解析出来的路径（坐标被取到工作目录下的绝对路径）在报告里
+一律相对工作目录——同一棵树在两台机器上扫出来的报告必须逐字节相同，绝对路径会把它
+钉死在某台机器上。不在工作目录下的路径保持原样：它没有「相对形式」可言。
+
 ### 门禁友好
 
 - **退出码**：0 干净 / 1 命中 `--fail-on` 门禁 / 2 配置或规则错误 / 3 不可恢复错误
@@ -174,7 +178,7 @@ flowchart LR
 ### 污点分析
 
 `--taint off|report|strict` 三档。`taint.json` 是**手写的**规范（格式版本 `1.0.0`，
-与包版本 `0.2.0` 是两回事），声明每种语言的 source、sink 和传播规则。
+与包版本 `0.2.1` 是两回事），声明每种语言的 source、sink 和传播规则。
 
 ---
 
@@ -206,14 +210,14 @@ sequenceDiagram
 ### 作为依赖装进自己的项目
 
 ```sh
-moon add riantr/LunaShield@0.2.0
+moon add riantr/LunaShield@0.2.1
 ```
 
 `moon.mod` 里会出现：
 
 ```toml
 import {
-  "riantr/LunaShield@0.2.0",
+  "riantr/LunaShield@0.2.1",
 }
 ```
 
@@ -301,7 +305,7 @@ scan --source 'app.py=eval(user_input)' --format console
 实测（`wasm-gc` 后端）：
 
 ```text
-LunaShield 0.2.0
+LunaShield 0.2.1
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -316,7 +320,7 @@ warnings: 0
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.2.0
+LunaShield 0.2.1
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -329,7 +333,7 @@ warnings: 0
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.2.0
+LunaShield 0.2.1
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -357,14 +361,14 @@ MCIL 那条路径读不了它们——**告警不中断扫描**，规则照常�
 | Source root | `.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.2.0 |
+| Analyzer | LunaShield 0.2.1 |
 ```
 
 SARIF 里的那条结果长这样：
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.2.0",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.2.1",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}}]}},
  "results":[{"ruleId":"JS003","level":"error",

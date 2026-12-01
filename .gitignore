@@ -15,6 +15,11 @@ target/
 # Default cache directory of the scan CLI (--cache-dir).
 .lunashield-cache/
 
+# The Markdown report the scan CLI writes into the CURRENT directory when no
+# --out is given. It is a report about the tree, not a source file, and it is
+# regenerated on every run.
+findings.md
+
 # Coverage data the MoonBit coverage tooling writes into the workspace root
 # (`bisect.coverage`): the covered line ranges of every instrumented package.
 # It is regenerated on every instrumented run and was never tracked.

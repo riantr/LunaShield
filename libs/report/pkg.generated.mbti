@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub const ANALYZER_VERSION : String = "0.2.0"
+pub const ANALYZER_VERSION : String = "0.2.1"
 
 pub const PRODUCT_NAME : String = "LunaShield"
 
@@ -20,6 +20,8 @@ pub const SARIF_VERSION : String = "2.1.0"
 pub fn empty_context() -> ReportContext
 
 pub fn language_of(ReportContext, String) -> String
+
+pub fn relativize_path(String, String) -> String
 
 pub fn render_console(@core-model.ScanResult) -> String
 

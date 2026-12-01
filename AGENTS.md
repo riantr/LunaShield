@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.2.0`. The registry requires the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.2.1`. The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
   be published; and the registry serves **one artifact per version**, so what it serves is the
   scanner itself, with the rule pack **embedded** in it.
@@ -149,6 +149,16 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   `#quot;`/`#lt;`/`#35;`). Never put raw finding text into either.
 - The Markdown report is **deterministic**: no timestamps (`duration_ms` is deliberately not
   reported), no absolute paths, and every table is in the canonical order of the result.
+- A path in a report is **relative to the working directory**. `relativize_path` in
+  `libs/report/context.mbt` does it, and it strips the working directory only when the
+  BOUNDARY is a separator -- both `/` and `\` count, because on Windows the working
+  directory comes back with backslashes and the tree fetched under it is joined with
+  forward slashes. A path that is not under the working directory is left alone: it has
+  no relative form that would mean anything. The CLI applies it to the tree it
+  RESOLVED -- a coordinate is fetched into an absolute path under the working directory,
+  and the user never named that absolute path, so printing it would pin the report to
+  one machine. The daemon resolves nothing: it reports the root the CLIENT named, and
+  there is nothing of its own to relativize.
 - The Mermaid diagrams in the report are parsed by the **official** parser in gate step 9,
   the same one the README diagrams use. A diagram that would not render would otherwise ship.
 
@@ -221,7 +231,7 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   tag. The tag must equal the `version` in the **root** `moon.mod`; the workflow refuses to publish
   otherwise, and it re-runs the full gate on the tagged commit first
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.2.0`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.2.1`
 
 ## PR & commit conventions
 
