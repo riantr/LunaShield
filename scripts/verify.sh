@@ -59,7 +59,7 @@ moon fmt --check
 # prints the reason, and this line repeats it in the gate's own log.
 MERMAID_PARSER="_build/qa/mermaid/pkg/package/dist/mermaid-parser.core.mjs"
 if [ -f "$MERMAID_PARSER" ]; then
-  node scripts/qa/check_mermaid.mjs README.md "$MERMAID_PARSER"
+  node scripts/qa/check_mermaid.mjs --parser "$MERMAID_PARSER" README.md
 else
   echo "NOTE: the mermaid parser is not present at $MERMAID_PARSER;"
   echo "      the diagram syntax check is SKIPPED. Install it with:"
@@ -76,6 +76,19 @@ moon cram test tests/cram/
 echo "==> [9/14] golden rulepack check (84 rules, detection/FP thresholds)"
 $PY scripts/gen_rulepack.py --check
 $PY scripts/check_golden.py
+
+# The Markdown report is part of the PRODUCT, so the gate renders one and
+# parses the Mermaid diagrams in it with the same OFFICIAL parser the README
+# diagrams use. A diagram that would not render would otherwise ship.
+REPORT_DIR="_build/qa/report"
+rm -rf "$REPORT_DIR"
+_build/native/debug/build/apps/scan/scan.exe tests/fixtures --rules rulepacks/official --format markdown --out "$REPORT_DIR" --fail-on never
+if [ -f "$MERMAID_PARSER" ]; then
+  node scripts/qa/check_mermaid.mjs --parser "$MERMAID_PARSER" "$REPORT_DIR/findings.md"
+else
+  echo "NOTE: the mermaid parser is not present at $MERMAID_PARSER;"
+  echo "      the REPORT diagram check is SKIPPED."
+fi
 
 echo "==> [10/14] line coverage gate (libs/** aggregate >= 90%, per-file >= 75%)"
 # The coverage reporter reads the compiler-generated .trace.source files, and

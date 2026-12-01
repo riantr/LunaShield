@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.1.1`. The registry requires the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.2.0`. The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
   be published; and the registry serves **one artifact per version**, so what it serves is the
   scanner itself, with the rule pack **embedded** in it.
@@ -129,6 +129,29 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   `native` and `wasm`, 11 on `js` and `wasm-gc`.
 - Rule knowledge lives in data (`rulepacks/official/rules.json`, `taint.json`), never hardcoded in source
 
+### The reports
+
+- Six formats: `console`, `json`, `junit`, `sarif`, `html`, `markdown`. The **default** is
+  `console,markdown`. The reporters live in `libs/report/`; the registry of them is
+  `supported_formats()` / `reporter_for()` and the CLI iterates THAT list, so a new format
+  is one renderer plus one registry entry.
+- `Reporter::render` takes a `ReportContext` (what was asked for, what was read, with which
+  rules). It is a PARAMETER and not reporter state: the same reporter renders two runs
+  without carrying anything between them. The renderers that do not need it name it `_ctx`.
+- The **Markdown report is always a FILE**. It carries the Mermaid diagrams, and a diagram
+  is worth nothing in a terminal, so with no `--out` it lands in the current directory and
+  stdout says `report: ./findings.md`. The other file formats go to stdout without `--out`.
+  The backends with no filesystem (`js`, `wasm-gc`) are the exception: there the report
+  goes to stdout, because there is nowhere else for it to go.
+- Finding text is **untrusted input**. A `|` in a snippet breaks a table row and a `<script>`
+  in a snippet becomes live HTML in a Markdown viewer, so the table cells and the Mermaid
+  labels are escaped SEPARATELY (they have different rules: `&#96;`/`&lt;` versus
+  `#quot;`/`#lt;`/`#35;`). Never put raw finding text into either.
+- The Markdown report is **deterministic**: no timestamps (`duration_ms` is deliberately not
+  reported), no absolute paths, and every table is in the canonical order of the result.
+- The Mermaid diagrams in the report are parsed by the **official** parser in gate step 9,
+  the same one the README diagrams use. A diagram that would not render would otherwise ship.
+
 ## Testing instructions
 
 - Unit: `moon test --target native` (needs Clang/MSVC + SDK). The JS backend is partial — `async`/`fs`
@@ -187,6 +210,10 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   CI installs it with the official `chawyehsu/setup-moonup@v2` action — do **not** re-add
   `scripts/ci/install_moonbit.py` to the workflow; it measured 1,339 seconds on a warm cache
 - `scripts/verify.sh` is the gate: 14 steps, and steps 4 and 5 run **all four backends**
+- A release bumps the version in every site that carries it: `python scripts/bump_version.py`
+  rewrites them all (byte level, so the rule pack checksums survive) and reports the ones
+  that are already there. It is a CHECKLIST, not a magic command: if a site has drifted it
+  says `STALE` and stops.
 - `.github/workflows/ci.yml` runs `bash scripts/verify.sh` on a
   windows-latest + ubuntu-latest matrix. `verify.sh` is the authority on the gate — the workflow only
   provides the toolchain and calls it
@@ -194,7 +221,7 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   tag. The tag must equal the `version` in the **root** `moon.mod`; the workflow refuses to publish
   otherwise, and it re-runs the full gate on the tagged commit first
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.1.1`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.2.0`
 
 ## PR & commit conventions
 

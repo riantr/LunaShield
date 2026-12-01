@@ -47,7 +47,11 @@ test "html: reporter is registered with the canonical file name" {
     Some(rep) => {
       assert_eq(rep.name(), "html")
       assert_eq(rep.file_name(), Some("findings.html"))
-      assert_true(rep.render(hostile_result()).contains("LunaShield findings"))
+      assert_true(
+        rep
+        .render(hostile_result(), @report.empty_context())
+        .contains("LunaShield findings"),
+      )
     }
   }
   assert_true(@report.supported_formats().contains("html"))

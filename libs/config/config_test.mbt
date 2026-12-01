@@ -11,7 +11,7 @@ test "default config matches MVP CLI contract" {
   assert_true(c.langs.contains("rust"))
   assert_true(c.langs.contains("php"))
   assert_eq(c.rules_path, "rulepacks/official")
-  assert_eq(c.formats, ["console", "json"])
+  assert_eq(c.formats, ["console", "markdown"])
   assert_eq(c.shard_index, 0)
   assert_eq(c.shard_total, 1)
   assert_eq(c.incremental, false)

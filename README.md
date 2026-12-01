@@ -17,7 +17,7 @@ flowchart LR
   C --> T2
   T2 --> S["评分与抑制<br/>sast-ignore"]
   S --> A["聚合与去重<br/>Fingerprint"]
-  A --> R["报告<br/>console / json / junit / sarif / html"]
+  A --> R["报告<br/>console / json / junit / sarif / html / markdown"]
 ```
 
 **一句话**：一个坐标进去，一份可进 CI 的报告出来，退出码告诉你该不该拦。
@@ -105,7 +105,7 @@ FNV-1a over UTF-8（跨平台一致）、规则包版本写进缓存键。
 
 ### 报告
 
-五种格式，同一份分析：
+六种格式，同一份分析：
 
 | 格式 | 产物 | 说明 |
 |---|---|---|
@@ -114,9 +114,53 @@ FNV-1a over UTF-8（跨平台一致）、规则包版本写进缓存键。
 | `junit` | `junit.xml` | CI 测试报告 |
 | `sarif` | `findings.sarif` | SARIF 2.1.0，带 `partialFingerprints` |
 | `html` | `findings.html` | 单文件页面 |
+| `markdown` | `findings.md` | **一份带 Mermaid 图的 Markdown 报告**：编号章节 + 表格 + 图 |
 
-实测一次四格式并出的产物大小：`findings.json` 3,114 B、`junit.xml` 323 B、
-`findings.sarif` 651 B、`findings.html` 429 B。
+在下面 Example 的 `tests/fixtures` 树（252 个文件、85 条发现）上实测一次六格式并出的
+产物大小：`findings.json` 28,101 B、`findings.sarif` 36,567 B、`findings.md` 20,640 B、
+`junit.xml` 15,000 B、`findings.html` 10,251 B。
+
+### Markdown 报告
+
+`--format markdown` 产出**一份** Markdown 文件（`findings.md`），和 `riantr/LunaFlow`
+的形状一样：编号章节讲事实，表格给数字，Mermaid 图给结构。它是**默认格式**的一部分，
+而且**永远是文件**——图在终端里没有意义，所以没有 `--out` 时它落在当前目录，
+标准输出只告诉你落在哪：
+
+```sh
+$ scan riantr/moonbit_markdown@0.1.4
+LunaShield 0.2.0
+files: 56 scanned, 17 skipped, 8 raw hits
+findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
+...
+report: ./findings.md
+```
+
+十个章节：获取与版本固定 / 摄入统计 / 漏斗 / 严重度分布 / 发现落在哪 / 发现明细 /
+触发的规则 / 被跳过的文件 / 方法说明 / 复现命令。里面三张图：
+
+```mermaid
+flowchart LR
+  classDef stage fill:#fff9c4,stroke:#f9a825
+  classDef result fill:#c8e6c9,stroke:#1b5e20,stroke-width:2px
+  f0["discovered 73"]:::stage --> f1["scanned 56"]:::stage --> f2["raw hits 8"]:::stage --> f3["findings 2"]:::result
+```
+
+```mermaid
+pie title Findings by severity
+  "high" : 2
+```
+
+```mermaid
+flowchart LR
+  classDef rule fill:#e1bee7,stroke:#4a148c
+  classDef high fill:#ffcdd2,stroke:#b71c1c,stroke-width:2px
+  r0["MB001"]:::rule --> n0["src/mdcli/io_native.mbt:134:13"]:::high
+```
+
+**发现文本是不可信输入**：片段里带 `|` 会撑破表格行，带 `<script>` 会在 Markdown
+阅读器里变成活的 HTML。所以表格单元与 Mermaid 标签**各自**转义——这也是为什么
+报告里从来不会出现未经转义的源码片段。
 
 ### 门禁友好
 
@@ -130,7 +174,7 @@ FNV-1a over UTF-8（跨平台一致）、规则包版本写进缓存键。
 ### 污点分析
 
 `--taint off|report|strict` 三档。`taint.json` 是**手写的**规范（格式版本 `1.0.0`，
-与包版本 `0.1.1` 是两回事），声明每种语言的 source、sink 和传播规则。
+与包版本 `0.2.0` 是两回事），声明每种语言的 source、sink 和传播规则。
 
 ---
 
@@ -162,14 +206,14 @@ sequenceDiagram
 ### 作为依赖装进自己的项目
 
 ```sh
-moon add riantr/LunaShield@0.1.1
+moon add riantr/LunaShield@0.2.0
 ```
 
 `moon.mod` 里会出现：
 
 ```toml
 import {
-  "riantr/LunaShield@0.1.1",
+  "riantr/LunaShield@0.2.0",
 }
 ```
 
@@ -231,7 +275,9 @@ usage: scan [<root>] [options]
   --source <path>=<txt> scan an inline source; repeatable. A source given
                         this way needs no filesystem, so it works on every
                         backend
-  --format <csv>        console,json,junit,sarif,html (default: console,json)
+  --format <csv>        console,json,junit,sarif,html,markdown
+                        (default: console,markdown; the markdown report is
+                        always written as a FILE, never to stdout)
   --out <dir>           write reports into dir instead of stdout
   --fail-on <severity>  critical|high|medium|low|info|never (default: high)
   --shard <i>/<n>       scan only shard i of n
@@ -255,7 +301,7 @@ scan --source 'app.py=eval(user_input)' --format console
 实测（`wasm-gc` 后端）：
 
 ```text
-LunaShield 0.1.1
+LunaShield 0.2.0
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -270,7 +316,7 @@ warnings: 0
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.1.1
+LunaShield 0.2.0
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -283,7 +329,7 @@ warnings: 0
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.1.1
+LunaShield 0.2.0
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -295,11 +341,30 @@ warnings: 9
 那 9 条 warning 是 MCIL 解析告警：C 规则的夹具是 C 源码，不是 C IR，
 MCIL 那条路径读不了它们——**告警不中断扫描**，规则照常出结果。
 
+同一个目标，Markdown 报告的头几行（实测产出，`--format markdown --out out`）：
+
+```markdown
+# LunaShield security report - riantr/moonbit_markdown@0.1.4
+
+> Multi-language static application security testing: tree-sitter parsing,
+> data-driven rules with CWE and OWASP mapping, and optional taint analysis.
+
+## 1. Acquisition and version pinning
+
+| Item | Value |
+| --- | --- |
+| Requested target | `riantr/moonbit_markdown@0.1.4` |
+| Source root | `.repos/riantr/moonbit_markdown/0.1.4` |
+| Rule pack | embedded in the artifact |
+| Taint mode | off |
+| Analyzer | LunaShield 0.2.0 |
+```
+
 SARIF 里的那条结果长这样：
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.1.1",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.2.0",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}}]}},
  "results":[{"ruleId":"JS003","level":"error",

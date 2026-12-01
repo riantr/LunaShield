@@ -98,6 +98,22 @@ pub(all) struct ScanOutcome {
   rule_count : Int32
   cache_hits : Int32
   cache_misses : Int32
+  /// The rule id -> language map of the pack that ran.
+  ///
+  /// A report that says WHICH LANGUAGE a rule belongs to needs the pack's own
+  /// answer, not a guess from the rule id: the id prefixes are not injective
+  /// (`TS` is both `typescript` and `tsx`), so the prefix cannot be inverted.
+  rule_languages : Map[String, String]
+}
+
+///|
+/// The rule id -> language map of a rule pack.
+pub fn language_map(rules : Array[@rule.Rule]) -> Map[String, String] {
+  let map : Map[String, String] = Map([])
+  for r in rules {
+    map.set(r.id, r.language)
+  }
+  map
 }
 
 ///|
@@ -367,7 +383,7 @@ pub fn scan_sources(
       ),
     )
   }
-  aggregate(results, [], rules.length(), false)
+  aggregate(results, [], rules.length(), false, language_map(rules))
 }
 
 ///|
@@ -410,6 +426,7 @@ fn aggregate(
   skipped : Array[String],
   rule_count : Int32,
   cache : Bool,
+  rule_languages : Map[String, String],
 ) -> ScanOutcome {
   let findings : Array[@core.Finding] = []
   let warnings : Array[@core.ParseWarning] = []
@@ -458,5 +475,5 @@ fn aggregate(
       duration_ms: 0,
     },
   }
-  { result, rule_count, cache_hits, cache_misses, }
+  { result, rule_count, cache_hits, cache_misses, rule_languages, }
 }

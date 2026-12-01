@@ -68,8 +68,11 @@ pub fn run_sync(args : Array[String]) -> Unit {
       @env.exit(2)
     }
   }
-  for entry in render(opts, outcome) {
-    println(entry.1)
+  // This backend has no filesystem, so there is no directory to report and the
+  // Markdown report goes to STDOUT like every other format here.
+  let ctx = report_context(opts, "", outcome.rule_languages)
+  for entry in render(opts, outcome, ctx) {
+    println(entry.text)
   }
   if gated(opts, outcome.result) {
     @env.exit(1)

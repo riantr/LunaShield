@@ -77,7 +77,7 @@ pub fn default_config(root : String) -> ScanConfig {
     root,
     langs: all_languages(),
     rules_path: "rulepacks/official",
-    formats: ["console", "json"],
+    formats: ["console", "markdown"],
     out_dir: "",
     fail_on: Threshold(@core.High),
     shard_index: 0,

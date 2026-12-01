@@ -62,10 +62,14 @@ async fn load_taint(
 ///   * A DIRECTORY OR A COORDINATE. A coordinate is fetched first and the
 ///     directory it lands in is walked; a directory is walked where it
 ///     stands. Either way it needs a filesystem.
-async fn run_scan(opts : Opts) -> @orchestrator.ScanOutcome {
+///
+/// The second value is the directory that was actually read, which is empty
+/// for an inline scan. The report names it, and it is not the same as the
+/// target the user typed when the target was a coordinate.
+async fn run_scan(opts : Opts) -> (@orchestrator.ScanOutcome, String) {
   if opts.sources.length() > 0 {
     if opts.rules_path.length() == 0 {
-      return scan_inline(opts)
+      return (scan_inline(opts), "")
     }
     let pack = load_pack(opts.rules_path)
     let taint = load_taint(
@@ -73,12 +77,13 @@ async fn run_scan(opts : Opts) -> @orchestrator.ScanOutcome {
       pack.rules.map(fn(r) { r.id }),
       opts.config.taint_mode,
     )
-    @orchestrator.scan_sources(
+    let outcome = @orchestrator.scan_sources(
       opts.config,
       pack.rules,
       taint.spec,
       opts.sources,
     )
+    (outcome, "")
   } else {
     guard HAS_FILESYSTEM else {
       fail(
@@ -94,23 +99,37 @@ async fn run_scan(opts : Opts) -> @orchestrator.ScanOutcome {
       None => "."
     }
     let target = resolve_target(opts.config.root, cwd)
-    scan_tree({ ..opts.config, root: target, })
+    let outcome = scan_tree({ ..opts.config, root: target, })
+    (outcome, target)
   }
 }
 
 ///|
 /// Write the reports: to files when `--out` named a directory, to STDOUT
 /// otherwise.
-async fn emit(opts : Opts, outcome : @orchestrator.ScanOutcome) -> Unit {
-  for entry in render(opts, outcome) {
-    match entry.0 {
+///
+/// The MARKDOWN report is the exception: it is always a FILE. It carries the
+/// Mermaid diagrams, and a diagram is worth nothing in a terminal, so with no
+/// `--out` it lands in the current directory and STDOUT says where.
+async fn emit(
+  opts : Opts,
+  outcome : @orchestrator.ScanOutcome,
+  ctx : @report.ReportContext,
+) -> Unit {
+  for entry in render(opts, outcome, ctx) {
+    match entry.file_name {
+      None => println(entry.text)
       Some(name) =>
         if opts.out_dir.length() > 0 {
-          write_report_file(opts.out_dir, name, entry.1 + "\n")
+          let _ = write_report_file(opts.out_dir, name, entry.text + "\n")
+        } else if entry.format == "markdown" {
+          let path = write_report_file(".", name, entry.text + "\n")
+          if path.length() > 0 {
+            println("report: " + path)
+          }
         } else {
-          println(entry.1)
+          println(entry.text)
         }
-      None => println(entry.1)
     }
   }
 }
@@ -125,7 +144,7 @@ async fn emit(opts : Opts, outcome : @orchestrator.ScanOutcome) -> Unit {
 /// where `moonx` puts it.
 pub async fn run(args : Array[String]) -> Unit {
   let opts = parse_args(args)
-  let outcome = run_scan(opts) catch {
+  let (outcome, source_root) = run_scan(opts) catch {
     @orchestrator.ScanError(message~) => {
       println("error: \{message}")
       @env.exit(2)
@@ -151,7 +170,8 @@ pub async fn run(args : Array[String]) -> Unit {
     }
     result = @core.keep_new(@core.mark_baseline(result, known))
   }
-  emit(opts, { ..outcome, result, })
+  let ctx = report_context(opts, source_root, outcome.rule_languages)
+  emit(opts, { ..outcome, result, }, ctx)
   if gated(opts, result) {
     @env.exit(1)
   }

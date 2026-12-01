@@ -309,7 +309,7 @@ pub async fn scan(
   }
   let analyzer = match analyzer_version {
     Some(v) => v
-    None => "0.1.1"
+    None => "0.2.0"
   }
   let taint = load_taint(
     config.rules_path,
@@ -370,5 +370,5 @@ pub async fn scan(
     Some(_) => true
     None => false
   }
-  aggregate(results, skipped, rules.length(), has_cache)
+  aggregate(results, skipped, rules.length(), has_cache, language_map(rules))
 }

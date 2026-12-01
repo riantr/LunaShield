@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Bump the module version in every place that carries it.
+
+BYTE-LEVEL on purpose. The rule pack checksums are computed over exact bytes,
+and a read/modify/write through a text mode would rewrite the line endings of
+a whole file. Every replacement here is inside one line, so the bytes outside
+the replaced span are untouched.
+
+The sites that carry the version:
+  * the MODULE version in the root moon.mod
+  * the rule pack snapshot version (pack.mbt) and the generated manifest
+  * the ANALYZER version in libs/report/render.mbt (it is printed in every
+    console report and written into the JSON/SARIF output)
+  * the analyzer version the orchestrator falls back to
+  * the cram snapshots and the unit tests that assert on it
+  * the documentation
+
+NOT the version:
+  * the DEPENDENCY versions in moon.mod (treesitter@0.1.1 is a dependency)
+  * the historical note in AGENTS.md that says when the `.mb` extension was
+    fixed -- that sentence is about the past and stays true
+"""
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+OLD = "0.1.1"
+NEW = "0.2.0"
+
+# (path, old, new, expected occurrences)
+EDITS = [
+    ("moon.mod", 'version = "0.1.1"', 'version = "0.2.0"', 1),
+    ("README.md", "0.1.1", "0.2.0", 9),
+    ("AGENTS.md", "and its version is `0.1.1`", "and its version is `0.2.0`", 1),
+    (
+        "AGENTS.md",
+        "hence `riantr/LunaShield@0.1.1`",
+        "hence `riantr/LunaShield@0.2.0`",
+        1,
+    ),
+    ("libs/orchestrator/tree.mbt", 'None => "0.1.1"', 'None => "0.2.0"', 1),
+    (
+        "libs/report/markdown_test.mbt",
+        "| Analyzer | LunaShield 0.1.1 |",
+        "| Analyzer | LunaShield 0.2.0 |",
+        1,
+    ),
+    (
+        "libs/report/render.mbt",
+        'pub const ANALYZER_VERSION : String = "0.1.1"',
+        'pub const ANALYZER_VERSION : String = "0.2.0"',
+        1,
+    ),
+    (
+        "libs/report/render_test.mbt",
+        'text.has_prefix("LunaShield 0.1.1\\n")',
+        'text.has_prefix("LunaShield 0.2.0\\n")',
+        1,
+    ),
+    (
+        "libs/report/render_test.mbt",
+        'text.has_prefix("{\\"version\\":\\"0.1.1\\",\\"stats\\":{")',
+        'text.has_prefix("{\\"version\\":\\"0.2.0\\",\\"stats\\":{")',
+        1,
+    ),
+    ("tests/cram/gate.md", "LunaShield 0.1.1", "LunaShield 0.2.0", 1),
+    ("tests/cram/scan.md", "LunaShield 0.1.1", "LunaShield 0.2.0", 8),
+    ("tests/cram/scan.md", '"version":"0.1.1"', '"version":"0.2.0"', 1),
+    ("scripts/gen_rulepack.py", '"version": "0.1.1"', '"version": "0.2.0"', 1),
+    (
+        "scripts/gen_rulepack.py",
+        '"analyzer_min_version": "0.1.1"',
+        '"analyzer_min_version": "0.2.0"',
+        1,
+    ),
+    (
+        "rulepacks/official/README.md",
+        "moon add riantr/LunaShield@0.1.1",
+        "moon add riantr/LunaShield@0.2.0",
+        1,
+    ),
+    (
+        "rulepacks/official/pack.mbt",
+        'pub const PACK_VERSION : String = "0.1.1"',
+        'pub const PACK_VERSION : String = "0.2.0"',
+        1,
+    ),
+    (
+        "rulepacks/official/pack.mbt",
+        'pub const MANIFEST_VERSION : String = "0.1.1"',
+        'pub const MANIFEST_VERSION : String = "0.2.0"',
+        1,
+    ),
+]
+
+
+def main() -> int:
+    problems = []
+    done = 0
+    already = 0
+    for rel, old, new, expected in EDITS:
+        path = ROOT / rel
+        data = path.read_bytes()
+        old_bytes = old.encode("utf-8")
+        new_bytes = new.encode("utf-8")
+        count = data.count(old_bytes)
+        if count == 0 and data.count(new_bytes) >= expected:
+            # Already bumped: the script is idempotent, so a second run is not
+            # a failure. It says so instead of pretending to have done work.
+            already += 1
+            continue
+        if count != expected:
+            problems.append(
+                "%s: expected %d occurrence(s) of %r, found %d"
+                % (rel, expected, old, count)
+            )
+            continue
+        path.write_bytes(data.replace(old_bytes, new_bytes))
+        done += 1
+    for p in problems:
+        print("STALE:", p)
+    if problems:
+        return 1
+    print(
+        "bumped %s -> %s in %d site(s); %d already at %s"
+        % (OLD, NEW, done, already, NEW)
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

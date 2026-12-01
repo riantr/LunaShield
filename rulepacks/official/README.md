@@ -17,7 +17,7 @@
 # 发布的是模块根，注册表每个版本只服务一个产物
 moon publish
 # 消费方
-moon add riantr/LunaShield@0.1.1
+moon add riantr/LunaShield@0.2.0
 ```
 
 发布由 CI 执行（见 `.github/workflows/release.yml`）：推送 `v*` 标签触发，

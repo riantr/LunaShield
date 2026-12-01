@@ -270,6 +270,20 @@ pub async fn handle_request(text : String) -> DaemonResponse {
       return error_response(id, "baseline is not a LunaShield JSON report")
   }
   let reports : Array[ReportPayload] = []
+  // The daemon knows the root it was asked to scan, so its Markdown report
+  // names the same target the CLI's would.
+  let ctx : @report.ReportContext = {
+    target: cfg.root,
+    source_root: cfg.root,
+    rule_pack: if cfg.rules_path.length() > 0 {
+      cfg.rules_path
+    } else {
+      "embedded in the artifact"
+    },
+    taint_mode: @config.taint_mode_name(cfg.taint_mode),
+    rule_languages: outcome.rule_languages,
+    reproduce: "scan " + cfg.root + " --format markdown --out <dir>",
+  }
   // Same canonical order as the CLI, independent of the request's CSV order.
   for fmt in @report.supported_formats() {
     let mut selected = false
@@ -286,7 +300,7 @@ pub async fn handle_request(text : String) -> DaemonResponse {
       Some(rep) => {
         let payload = ReportPayload::{
           format: fmt,
-          text: rep.render(result),
+          text: rep.render(result, ctx),
           file_name: rep.file_name(),
         }
         reports.push(payload)

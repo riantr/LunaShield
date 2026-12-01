@@ -20,13 +20,18 @@ pub async fn read_text_file(path : String) -> String? {
 
 ///|
 /// Write a report file into `dir`, creating the directory if needed.
+///
+/// Returns the path that was written, so the caller can say WHERE the report
+/// landed instead of assuming.
 pub async fn write_report_file(
   dir : String,
   name : String,
   content : String,
-) -> Unit {
+) -> String {
   @fs.mkdir(dir, recursive=true, allow_existing=true)
-  @fs.write_text(dir + "/" + name, content)
+  let path = dir + "/" + name
+  @fs.write_text(path, content)
+  path
 }
 
 ///|

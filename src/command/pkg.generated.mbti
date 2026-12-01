@@ -31,7 +31,7 @@ pub async fn run(Array[String]) -> Unit
 
 pub async fn scan_tree(@config.ScanConfig) -> @orchestrator.ScanOutcome
 
-pub async fn write_report_file(String, String, String) -> Unit
+pub async fn write_report_file(String, String, String) -> String
 
 // Errors
 
@@ -55,6 +55,12 @@ pub(all) struct Opts {
   baseline_path : String
   rules_path : String
   sources : Array[@orchestrator.Source]
+}
+
+pub(all) struct ReportEntry {
+  format : String
+  file_name : String?
+  text : String
 }
 
 // Type aliases

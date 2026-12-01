@@ -39,7 +39,9 @@ fn usage() -> String {
   "  --source <path>=<txt> scan an inline source; repeatable. A source given\n" +
   "                        this way needs no filesystem, so it works on every\n" +
   "                        backend\n" +
-  "  --format <csv>        console,json,junit,sarif,html (default: console,json)\n" +
+  "  --format <csv>        console,json,junit,sarif,html,markdown\n" +
+  "                        (default: console,markdown; the markdown report is\n" +
+  "                        always written as a FILE, never to stdout)\n" +
   "  --out <dir>           write reports into dir instead of stdout\n" +
   "  --fail-on <severity>  critical|high|medium|low|info|never (default: high)\n" +
   "  --shard <i>/<n>       scan only shard i of n\n" +
@@ -309,6 +311,14 @@ fn scan_inline(
 }
 
 ///|
+/// One rendered report, on its way out.
+pub(all) struct ReportEntry {
+  format : String
+  file_name : String?
+  text : String
+}
+
+///|
 /// The reports to emit, in the canonical order from `supported_formats`.
 ///
 /// Never in user CSV order: mixed `--format` invocations must stay
@@ -316,8 +326,9 @@ fn scan_inline(
 fn render(
   opts : Opts,
   outcome : @orchestrator.ScanOutcome,
-) -> Array[(String?, String)] {
-  let out : Array[(String?, String)] = []
+  ctx : @report.ReportContext,
+) -> Array[ReportEntry] {
+  let out : Array[ReportEntry] = []
   for fmt in @report.supported_formats() {
     if !one_of(fmt, opts.config.formats) {
       continue
@@ -325,25 +336,62 @@ fn render(
     match @report.reporter_for(fmt) {
       None => ()
       Some(rep) => {
-        let text = rep.render(outcome.result)
+        let text = rep.render(outcome.result, ctx)
         match rep.file_name() {
           None => {
-            out.push((None, text))
+            out.push({ format: fmt, file_name: None, text, })
             if opts.config.incremental && fmt == "console" {
-              out.push(
-                (
-                  None,
-                  "cache: \{outcome.cache_hits} hit, \{outcome.cache_misses} miss",
-                ),
-              )
+              out.push({
+                format: fmt,
+                file_name: None,
+                text: "cache: \{outcome.cache_hits} hit, \{outcome.cache_misses} miss",
+              })
             }
           }
-          Some(name) => out.push((Some(name), text))
+          Some(name) => out.push({ format: fmt, file_name: Some(name), text, })
         }
       }
     }
   }
   out
+}
+
+///|
+/// The context the Markdown report carries: what was asked for, what was
+/// actually read, and with which rules.
+fn report_context(
+  opts : Opts,
+  source_root : String,
+  rule_languages : Map[String, String],
+) -> @report.ReportContext {
+  let target = if opts.config.root.length() > 0 {
+    opts.config.root
+  } else {
+    "(inline sources)"
+  }
+  let pack = if opts.rules_path.length() > 0 {
+    opts.rules_path
+  } else {
+    "embedded in the artifact"
+  }
+  // A coordinate is fetched by the scanner itself, so the command that
+  // reproduces the run is the published one; a directory is reproduced by the
+  // CLI directly.
+  let reproduce = if source_root.length() > 0 && source_root != opts.config.root {
+    "moonx riantr/LunaShield@latest " + opts.config.root
+  } else if opts.config.root.length() > 0 {
+    "scan " + opts.config.root + " --format markdown --out <dir>"
+  } else {
+    "scan --source <path>=<source> --format markdown --out <dir>"
+  }
+  {
+    target,
+    source_root,
+    rule_pack: pack,
+    taint_mode: @config.taint_mode_name(opts.config.taint_mode),
+    rule_languages,
+    reproduce,
+  }
 }
 
 ///|

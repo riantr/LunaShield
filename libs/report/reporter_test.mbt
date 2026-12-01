@@ -1,7 +1,7 @@
 ///|
 test "reporter: registry covers every supported format in order" {
   assert_eq(@report.supported_formats(), [
-    "console", "json", "junit", "sarif", "html",
+    "console", "json", "junit", "sarif", "html", "markdown",
   ])
   for f in @report.supported_formats() {
     assert_true(@report.reporter_for(f) is Some(_))
@@ -13,21 +13,24 @@ test "reporter: unknown format is rejected" {
   assert_true(@report.reporter_for("HTML") is None)
   assert_true(@report.reporter_for("") is None)
   assert_true(@report.reporter_for("JSON") is None)
+  assert_true(@report.reporter_for("md") is None)
 }
 
 ///|
 test "reporter: each reporter renders exactly like its function twin" {
   let result = sample_result()
+  let ctx = @report.empty_context()
   let pairs : Array[(String, String)] = [
     ("console", @report.render_console(result)),
     ("json", @report.render_json(result)),
     ("junit", @report.render_junit(result)),
     ("sarif", @report.render_sarif(result)),
     ("html", @report.render_html(result)),
+    ("markdown", @report.render_markdown(result, ctx)),
   ]
   for pair in pairs {
     match @report.reporter_for(pair.0) {
-      Some(rep) => assert_eq(rep.render(result), pair.1)
+      Some(rep) => assert_eq(rep.render(result, ctx), pair.1)
       None => abort("missing reporter for \{pair.0}")
     }
   }
@@ -41,6 +44,7 @@ test "reporter: file names are fixed and console has none" {
     ("junit", Some("junit.xml")),
     ("sarif", Some("findings.sarif")),
     ("html", Some("findings.html")),
+    ("markdown", Some("findings.md")),
   ]
   for pair in cases {
     match @report.reporter_for(pair.0) {

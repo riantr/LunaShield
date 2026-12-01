@@ -67,7 +67,7 @@ pub impl Reporter for HtmlReporter with fn name(_self) {
 }
 
 ///|
-pub impl Reporter for HtmlReporter with fn render(_self, result) {
+pub impl Reporter for HtmlReporter with fn render(_self, result, _ctx) {
   render_html(result)
 }
 

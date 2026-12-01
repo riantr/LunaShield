@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub const ANALYZER_VERSION : String = "0.1.1"
+pub const ANALYZER_VERSION : String = "0.2.0"
 
 pub const PRODUCT_NAME : String = "LunaShield"
 
@@ -17,6 +17,10 @@ pub const SARIF_SCHEMA : String = "https://json.schemastore.org/sarif-2.1.0.json
 
 pub const SARIF_VERSION : String = "2.1.0"
 
+pub fn empty_context() -> ReportContext
+
+pub fn language_of(ReportContext, String) -> String
+
 pub fn render_console(@core-model.ScanResult) -> String
 
 pub fn render_html(@core-model.ScanResult) -> String
@@ -24,6 +28,8 @@ pub fn render_html(@core-model.ScanResult) -> String
 pub fn render_json(@core-model.ScanResult) -> String
 
 pub fn render_junit(@core-model.ScanResult) -> String
+
+pub fn render_markdown(@core-model.ScanResult, ReportContext) -> String
 
 pub fn render_sarif(@core-model.ScanResult) -> String
 
@@ -75,6 +81,19 @@ pub(all) struct LocDto {
   byte_offset : Int32
 }
 
+pub struct MarkdownReporter {
+}
+pub impl Reporter for MarkdownReporter
+
+pub(all) struct ReportContext {
+  target : String
+  source_root : String
+  rule_pack : String
+  taint_mode : String
+  rule_languages : Map[String, String]
+  reproduce : String
+}
+
 #derive(@json.ToJson)
 pub(all) struct ReportDto {
   version : String
@@ -109,6 +128,6 @@ pub(all) struct WarningDto {
 // Traits
 pub(open) trait Reporter {
   fn name(Self) -> String
-  fn render(Self, @core-model.ScanResult) -> String
+  fn render(Self, @core-model.ScanResult, ReportContext) -> String
   fn file_name(Self) -> String?
 }

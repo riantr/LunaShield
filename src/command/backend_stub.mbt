@@ -26,10 +26,18 @@ pub fn read_text_file(path : String) -> String? {
 ///|
 /// There is no filesystem, so the report goes to STDOUT instead of a file.
 /// The content is unchanged, so the report is the same report.
-pub fn write_report_file(dir : String, name : String, content : String) -> Unit {
+///
+/// The returned path is EMPTY: nothing was written, and the caller must not
+/// claim a file exists.
+pub fn write_report_file(
+  dir : String,
+  name : String,
+  content : String,
+) -> String {
   let _ = dir
   let _ = name
   println(content)
+  ""
 }
 
 ///|

@@ -8,7 +8,7 @@ test "daemon: parse_request defaults mirror the CLI" {
   assert_eq(id, "")
   assert_eq(cfg.root, "src")
   assert_eq(cfg.rules_path, "rulepacks/official")
-  assert_eq(formats, ["console", "json"])
+  assert_eq(formats, ["console", "markdown"])
   assert_eq(baseline, "")
   assert_eq(cfg.fail_on, @config.Threshold(@core.High))
   assert_eq(cfg.taint_mode, @config.Off)
@@ -62,7 +62,7 @@ test "daemon: malformed requests fall back to defaults" {
   assert_eq(cfg.taint_mode, @config.Off)
   assert_eq(cfg.shard_total, 1)
   assert_eq(cfg.max_concurrency, 0)
-  assert_eq(formats, ["console", "json"])
+  assert_eq(formats, ["console", "markdown"])
 }
 
 ///|
