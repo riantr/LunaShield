@@ -7,7 +7,7 @@ import {
 }
 
 // Values
-pub const ANALYZER_VERSION : String = "0.2.2"
+pub const ANALYZER_VERSION : String = "0.3.0"
 
 pub const PRODUCT_NAME : String = "LunaShield"
 

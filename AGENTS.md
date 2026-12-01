@@ -6,10 +6,14 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.2.2`. The registry requires the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.3.0`, and its license is **MIT** (the
+  `LICENSE` file, and `license = "MIT"` in `moon.mod` — the registry shows that field next to the
+  package, so the two have to agree). The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
   be published; and the registry serves **one artifact per version**, so what it serves is the
   scanner itself, with the rule pack **embedded** in it.
+- The **README is English** (it is the registry's documentation page, and it is read by people who
+  did not ask for this repository); `AGENTS.md` and the code comments stay as they are.
 - `moon.mod` carries `preferred_target = "wasm"` — `moonx --target` accepts no other value, and a
   module whose preferred target is native fails with "Prebuilt wasm asset does not exist".
 - `supported_targets = "+native+wasm+js+wasm-gc"`: **all four backends compile and pass tests.**
@@ -126,7 +130,7 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
 - Warnings do not fail the build in this toolchain: `moon check` and `moon test` exit 0 on
   `deprecated`, `deprecated_syntax` and `unused_package` warnings. The tree carries many of them today —
   read the warning output and do not add new ones. The baseline is **331 warnings / 0 errors** on
-  `native` and `wasm`, 11 on `js` and `wasm-gc`.
+  `native` and `wasm`, **11 on `js` and 10 on `wasm-gc`** (measured, not assumed).
 - Rule knowledge lives in data (`rulepacks/official/rules.json`, `taint.json`), never hardcoded in source
 
 ### The reports
@@ -231,7 +235,7 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   tag. The tag must equal the `version` in the **root** `moon.mod`; the workflow refuses to publish
   otherwise, and it re-runs the full gate on the tagged commit first
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.2.2`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.3.0`
 
 ## PR & commit conventions
 

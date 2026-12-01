@@ -21,7 +21,7 @@
 
 name = "riantr/LunaShield"
 
-version = "0.2.2"
+version = "0.3.0"
 
 // The file with the real content. The registry publishes this file as the
 // module's documentation page.
@@ -35,7 +35,7 @@ readme = "README.md"
 
 repository = "https://github.com/riantr/LunaShield"
 
-license = "Apache-2.0"
+license = "MIT"
 
 keywords = [
   "sast",

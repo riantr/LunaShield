@@ -1,231 +1,301 @@
 # LunaShield
 
 [![mooncakes](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmooncakes.io%2Fapi%2Fv0%2Fmodules%2Friantr%2FLunaShield&query=%24.version&label=mooncakes&prefix=v)](https://mooncakes.io/docs/riantr/LunaShield)
+[![release](https://img.shields.io/github/v/release/riantr/LunaShield)](https://github.com/riantr/LunaShield/releases)
 [![license](https://img.shields.io/github/license/riantr/LunaShield)](LICENSE)
 
-用 MoonBit 写的**多语言静态应用安全测试（SAST）QA 工具**。它是一个**扫描器**，
-不是一份规则清单：tree-sitter 解析器、查询引擎、污点分析、报告生成全部随包发布，
-84 条规则以数据形式**内嵌在产物里**。拿到一个坐标就能扫，不用装依赖、不改被扫项目。
+Multi-language static application security testing (SAST) for MoonBit modules
+published on [mooncakes.io](https://mooncakes.io/), written in MoonBit. The
+output is one Markdown report with embedded Mermaid diagrams — no server, no
+HTML dashboard, no images.
+
+This is a **scanner**, not a list of rules: the tree-sitter parsers, the query
+engine, the taint engine and the reporters all ship inside the artifact, and
+the 84 rules travel with it as **data**. Point it at a coordinate and it
+scans — no dependency to install, nothing to change in the target project.
 
 ```mermaid
 flowchart LR
-  T["目标<br/>坐标 / 目录 / 内联源码"] --> D["文件发现<br/>语言路由"]
-  D --> P["tree-sitter 解析<br/>13 种语言"]
-  P --> Q["查询匹配<br/>84 条规则"]
+  T["target<br/>coordinate / directory / inline source"] --> D["file discovery<br/>language routing"]
+  D --> P["tree-sitter parse<br/>13 languages"]
+  P --> Q["query match<br/>84 rules"]
   P --> C["C IR / CFG<br/>MCIL"]
-  Q --> T2["污点分析<br/>taint.json"]
+  Q --> T2["taint analysis<br/>taint.json"]
   C --> T2
-  T2 --> S["评分与抑制<br/>sast-ignore"]
-  S --> A["聚合与去重<br/>Fingerprint"]
-  A --> R["报告<br/>console / json / junit / sarif / html / markdown"]
+  T2 --> S["scoring and suppression<br/>sast-ignore"]
+  S --> A["aggregation and dedup<br/>fingerprint"]
+  A --> R["report<br/>console / json / junit / sarif / html / markdown"]
 ```
 
-**一句话**：一个坐标进去，一份可进 CI 的报告出来，退出码告诉你该不该拦。
+**In one line**: one coordinate in, one CI-ready report out, and an exit code
+that says whether the build should be blocked.
 
 ---
 
 ## Features
 
-### 一个扫描器，不是一份规则
+* A scanner, not a rule list
 
-发布物是**模块本体**：解析器、查询引擎、污点引擎、报告器、以及内嵌的规则包。
-注册表每个版本只服务一个产物，`moonx` 跑的就是它。规则是数据，随包走，
-所以「装上就能扫」不需要用户再下载任何东西。
+  The published artifact is the **module itself**: the parsers, the query
+  engine, the taint engine, the reporters, and the embedded rule pack. The
+  registry serves one artifact per version and `moonx` runs exactly that one.
+  The rules are data and they travel with the artifact, so "install it and
+  scan" never asks the user to download anything else.
 
-规则包是**生成物**：`scripts/gen_rulepack.py` 持有 84 条规则定义，生成
-`rules.json`、`manifest.json` 和全部 84 个夹具目录。`manifest.json` 的 SHA-256
-算在**精确字节**上，所以发布物里的规则和仓库里的规则可核对。
+  The rule pack is a **generated artifact**: `scripts/gen_rulepack.py` holds
+  the 84 rule definitions and generates `rules.json`, `manifest.json` and all
+  84 fixture directories. The SHA-256 digests in `manifest.json` are computed
+  over the **exact bytes**, so the rules inside the published artifact and the
+  rules in this repository can be checked against each other.
 
-### 13 种语言，84 条规则
+* 13 languages, 84 rules
 
-| 语言 | 规则数 | 语言 | 规则数 |
-|---|---:|---|---:|
-| C | 10 | Python | 10 |
-| C++ | 10 | Java | 10 |
-| JavaScript | 10 | JSON | 10 |
-| TypeScript | 5 | MoonBit | 10 |
-| TSX | 5 | C# | 1 |
-| Go | 1 | Rust | 1 |
-| PHP | 1 | — | — |
+  | Language | Rules | Language | Rules |
+  |---|---:|---|---:|
+  | C | 10 | Python | 10 |
+  | C++ | 10 | Java | 10 |
+  | JavaScript | 10 | JSON | 10 |
+  | TypeScript | 5 | MoonBit | 10 |
+  | TSX | 5 | C# | 1 |
+  | Go | 1 | Rust | 1 |
+  | PHP | 1 | — | — |
 
-严重度分布（实测）：**high 60 / medium 21 / low 3**。
-每条规则带 CWE 编号与 OWASP 映射，报告里一并输出。
+  The severity mix of the pack, measured: **high 60 / medium 21 / low 3**.
+  Every rule carries a CWE number and an OWASP mapping, and both are printed
+  in the report.
 
-### 四种后端都能用
+* Four backends, all of them usable
 
-模块声明 `supported_targets = "+native+wasm+js+wasm-gc"`，四端**实测**全部
-`moon check` 0 error、`moon test` 全绿：
+  The module declares `supported_targets = "+native+wasm+js+wasm-gc"`, and all
+  four were **measured** to `moon check` with 0 errors and `moon test` fully
+  green:
 
-| 后端 | `moon check` | `moon test` | 能做什么 |
-|---|---|---|---|
-| `native` | 331 warnings / **0 errors** | **216 / 216** | 全部：目录扫描、`moon fetch`、报告落盘 |
-| `wasm` | 331 warnings / **0 errors** | **216 / 216** | 全部：同上，产物即注册表发布的那个 |
-| `js` | 11 warnings / **0 errors** | **162 / 162** | 只有 `--source` 内联源码 |
-| `wasm-gc` | 11 warnings / **0 errors** | **161 / 161** | 只有 `--source` 内联源码 |
+  | Backend | `moon check` | `moon test` | What it can do |
+  |---|---|---|---|
+  | `native` | 331 warnings / **0 errors** | **255 / 255** | everything: directory scans, `moon fetch`, report files |
+  | `wasm` | 331 warnings / **0 errors** | **255 / 255** | everything, and this is the artifact the registry serves |
+  | `js` | 11 warnings / **0 errors** | **201 / 201** | inline sources only (`--source`) |
+  | `wasm-gc` | 10 warnings / **0 errors** | **200 / 200** | inline sources only (`--source`) |
 
-差异来自**上游**：`moonbitlang/core/async/fs` 与 `.../process` 只在 `native` 和
-`wasm` 存在（工具链给每个文件声明的是 `["native", "wasm"]`）。所以扫描器被拆成
-两层——纯分析核编译到所有后端，文件系统层只编译到有文件系统的两个：
+  The difference comes from **upstream**: `moonbitlang/core/async/fs` and
+  `.../process` exist on `native` and `wasm` only (the toolchain declares
+  every file of those packages as `["native", "wasm"]`). So the scanner is
+  split in two — a pure analysis core that compiles for every backend, and a
+  filesystem layer that compiles only for the two that have one:
 
-```mermaid
-flowchart TB
-  subgraph PURE["纯分析核 · 四端全可用"]
-    SC["scan.mbt<br/>解析 / 查询 / 污点 / 聚合"]
-    CO["coord.mbt<br/>坐标与路径的判定"]
-    EM["内嵌规则包<br/>rules_json / taint_json"]
-  end
-  subgraph FS["文件系统层 · 仅 native + wasm"]
-    TR["tree.mbt<br/>发现 / 读取 / 缓存"]
-    LB["langc_bridge.mbt<br/>C 预处理器进程"]
-    CM["src/command/backend.mbt<br/>读写文件 / moon fetch"]
-  end
-  SC --> TR
-  SC --> LB
-  SC --> CM
-  CO --> CM
-  EM --> SC
-```
+  ```mermaid
+  flowchart TB
+    subgraph PURE["pure analysis core · every backend"]
+      SC["scan.mbt<br/>parse / query / taint / aggregate"]
+      CO["coord.mbt<br/>coordinate or path"]
+      EM["embedded rule pack<br/>rules_json / taint_json"]
+    end
+    subgraph FS["filesystem layer · native + wasm only"]
+      TR["tree.mbt<br/>discover / read / cache"]
+      LB["langc_bridge.mbt<br/>C preprocessor process"]
+      CM["src/command/backend.mbt<br/>read and write files / moon fetch"]
+    end
+    SC --> TR
+    SC --> LB
+    SC --> CM
+    CO --> CM
+    EM --> SC
+  ```
 
-`wasm-gc` 还有一个**上游**限制：`moonbitlang/core/async` 在 `native`/`js`/`wasm`
-提供 `run_async_main`，**在 `wasm-gc` 没有**。所以 `wasm-gc` 走同步入口
-`run_sync.mbt`——它照样能扫给定源码、打印报告，只是不能等待异步 I/O。
+  `wasm-gc` has one more **upstream** limit: `moonbitlang/core/async` provides
+  `run_async_main` on `native`, `js` and `wasm`, and **not** on `wasm-gc`. So
+  `wasm-gc` gets the synchronous entry point `run_sync.mbt` — it still scans
+  the sources it is given and prints the report, it just cannot await
+  asynchronous I/O.
 
-### 确定性
+* Deterministic output
 
-同一个输入，两次运行，**输出逐字节相同**。实测：同一目标连续扫两次，
-`findings.json` 的 SHA-256 都是 `208C6686630A31E3FAF425182C77C63F248996B98E3A83DD0F6A1EA488A33B8F`。
+  The same input twice produces **byte-identical** output. Measured: two
+  consecutive scans of the same target give the same SHA-256 for
+  `findings.json` —
+  `096640E53305588405CE4B9EAB9F3F640D5273E3088FAAEA1DBE8DE674C83637`.
 
-做法是：排序键覆盖全部字段、无时间戳、路径统一相对 POSIX、分片哈希用
-FNV-1a over UTF-8（跨平台一致）、规则包版本写进缓存键。
+  The means are: a sort key that covers every field, no timestamps, paths
+  normalized relative and POSIX, shard hashes computed with FNV-1a over UTF-8
+  (so they agree across platforms), and the rule pack version written into the
+  cache key.
 
-### 宿主谓词白名单
+* A host-side predicate whitelist
 
-规则里的条件不是可执行代码。谓词是**固定集合**：8 种基础谓词 + 8 种
-`*_ignore_case` 变体，共 16 种。规则作者只能选，不能写代码。
+  The conditions inside a rule are not executable code. The predicates are a
+  **fixed set**: 8 base predicates plus 8 `*_ignore_case` variants, 16 in
+  total. A rule author can choose one; they cannot write code.
 
-### 报告
+* Six report formats over one analysis
 
-六种格式，同一份分析：
+  | Format | Artifact | What it is for |
+  |---|---|---|
+  | `console` | stdout | human reading, with `file:line:col` |
+  | `json` | `findings.json` | machines, with fingerprints |
+  | `junit` | `junit.xml` | CI test reports |
+  | `sarif` | `findings.sarif` | SARIF 2.1.0, with `partialFingerprints` |
+  | `html` | `findings.html` | a single-file page |
+  | `markdown` | `findings.md` | **one Markdown report with Mermaid diagrams**: numbered sections, tables, diagrams |
 
-| 格式 | 产物 | 说明 |
+  Measured on the `tests/fixtures` tree of the Example below (252 files, 85
+  findings), with all six formats produced in one run: `findings.json`
+  28,101 B, `findings.sarif` 36,567 B, `findings.md` 20,640 B, `junit.xml`
+  15,000 B, `findings.html` 10,251 B.
+
+* The Markdown report
+
+  `--format markdown` produces **one** Markdown file (`findings.md`), with the
+  same shape as `riantr/LunaFlow`'s: numbered sections state the facts, tables
+  give the numbers, Mermaid diagrams give the structure. It is part of the
+  **default format set** and it is **always a file** — a diagram is worth
+  nothing in a terminal, so with no `--out` it lands in the current directory
+  and stdout says where:
+
+  ```sh
+  $ scan riantr/moonbit_markdown@0.1.4
+  LunaShield 0.3.0
+  files: 56 scanned, 17 skipped, 8 raw hits
+  findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
+  ...
+  report: ./findings.md
+  ```
+
+  Ten sections: acquisition and version pinning / ingestion statistics / the
+  funnel / severity distribution / where the findings are / the findings /
+  the rules that fired / the skipped files / method summary / reproduction
+  command. Three diagrams inside:
+
+  ```mermaid
+  flowchart LR
+    classDef stage fill:#fff9c4,stroke:#f9a825
+    classDef result fill:#c8e6c9,stroke:#1b5e20,stroke-width:2px
+    f0["discovered 73"]:::stage --> f1["scanned 56"]:::stage --> f2["raw hits 8"]:::stage --> f3["findings 2"]:::result
+  ```
+
+  ```mermaid
+  pie title Findings by severity
+    "high" : 2
+  ```
+
+  ```mermaid
+  flowchart LR
+    classDef rule fill:#e1bee7,stroke:#4a148c
+    classDef high fill:#ffcdd2,stroke:#b71c1c
+    r0["MB001"]:::rule --> n0["src/mdcli/io_native.mbt:134:13"]:::high
+  ```
+
+  **Finding text is untrusted input.** A `|` in a snippet breaks a table row
+  and a `<script>` in a snippet becomes live HTML in a Markdown viewer, so the
+  table cells and the Mermaid labels are escaped **separately** — which is why
+  raw source snippets never appear unescaped in the report.
+
+  **Paths are relative.** The paths the scanner resolves itself (a coordinate
+  is fetched into an absolute path under the working directory) are written
+  relative to the working directory: the same tree scanned on two machines has
+  to produce the same bytes, and an absolute path pins the report to one
+  machine. A path that is not under the working directory is left alone — it
+  has no relative form that would mean anything.
+
+* Gate-friendly
+
+  - **Exit codes**: 0 clean / 1 the `--fail-on` gate fired / 2 configuration
+    or rule error / 3 unrecoverable error
+  - **Suppression**: `// sast-ignore`, `// sast-ignore-next-line`,
+    `// sast-ignore: JS001,JS003`
+  - **Sharding**: `--shard i/n` (0-based, `0 <= i < n`)
+  - **Incremental**: `--incremental --cache-dir <dir>`; `--fast-cache` trusts
+    `(size, mtime)`
+  - **Baseline**: `--baseline <report.json>` reports only what is new and
+    writes `baselineState` into SARIF
+  - **Fault tolerance**: a syntax error produces a ParseWarning instead of
+    stopping the scan; binary, oversized and invalid-UTF-8 files are skipped
+    by category and named in the report
+
+* Taint analysis
+
+  `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
+  specification (format version `1.0.0`, which is a different thing from the
+  package version `0.3.0`) that declares the sources, sinks and propagation
+  rules per language.
+
+---
+
+## What you get
+
+The module is a library plus an executable, so "what you get" is a set of
+**data structures and reports**, not a running service:
+
+| You call | You get back | Shape |
 |---|---|---|
-| `console` | 标准输出 | 人读，带 `file:line:col` |
-| `json` | `findings.json` | 机读，含 fingerprint |
-| `junit` | `junit.xml` | CI 测试报告 |
-| `sarif` | `findings.sarif` | SARIF 2.1.0，带 `partialFingerprints` |
-| `html` | `findings.html` | 单文件页面 |
-| `markdown` | `findings.md` | **一份带 Mermaid 图的 Markdown 报告**：编号章节 + 表格 + 图 |
+| `scan <coord>` | the console report and the Markdown report | stdout + `findings.md` |
+| `scan --format json` | machine-readable findings with fingerprints | `findings.json` |
+| `scan --format sarif` | SARIF 2.1.0 with `partialFingerprints` | `findings.sarif` |
+| `scan --format junit` | a CI test report | `junit.xml` |
+| `scan --format html` | a single-file page | `findings.html` |
+| `scan --format markdown` | **one Markdown report with Mermaid diagrams** | `findings.md` |
+| `scan --source <path>=<text>` | the same analysis, with no filesystem at all | stdout |
+| `scan --shard i/n` | the shard's findings; the merged report is byte-identical to a single run | `findings.json` |
+| `scan --incremental` | per-file results reused from the cache | cache directory |
+| `scan --baseline <report.json>` | only the findings that are new | `baselineState` in SARIF |
+| `moonx riantr/LunaShield@latest <coord>` | the same, from the published wasm artifact | stdout + `findings.md` |
 
-在下面 Example 的 `tests/fixtures` 树（252 个文件、85 条发现）上实测一次六格式并出的
-产物大小：`findings.json` 28,101 B、`findings.sarif` 36,567 B、`findings.md` 20,640 B、
-`junit.xml` 15,000 B、`findings.html` 10,251 B。
+Every one of those is a **pure function or an explicit data value**. There is
+no hidden global state and no network: the same inputs give the same bytes,
+which is why `moon test` can assert on them and why the gate can check the
+repository's own claims.
 
-### Markdown 报告
-
-`--format markdown` 产出**一份** Markdown 文件（`findings.md`），和 `riantr/LunaFlow`
-的形状一样：编号章节讲事实，表格给数字，Mermaid 图给结构。它是**默认格式**的一部分，
-而且**永远是文件**——图在终端里没有意义，所以没有 `--out` 时它落在当前目录，
-标准输出只告诉你落在哪：
-
-```sh
-$ scan riantr/moonbit_markdown@0.1.4
-LunaShield 0.2.2
-files: 56 scanned, 17 skipped, 8 raw hits
-findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
-...
-report: ./findings.md
-```
-
-十个章节：获取与版本固定 / 摄入统计 / 漏斗 / 严重度分布 / 发现落在哪 / 发现明细 /
-触发的规则 / 被跳过的文件 / 方法说明 / 复现命令。里面三张图：
-
-```mermaid
-flowchart LR
-  classDef stage fill:#fff9c4,stroke:#f9a825
-  classDef result fill:#c8e6c9,stroke:#1b5e20,stroke-width:2px
-  f0["discovered 73"]:::stage --> f1["scanned 56"]:::stage --> f2["raw hits 8"]:::stage --> f3["findings 2"]:::result
-```
-
-```mermaid
-pie title Findings by severity
-  "high" : 2
-```
-
-```mermaid
-flowchart LR
-  classDef rule fill:#e1bee7,stroke:#4a148c
-  classDef high fill:#ffcdd2,stroke:#b71c1c,stroke-width:2px
-  r0["MB001"]:::rule --> n0["src/mdcli/io_native.mbt:134:13"]:::high
-```
-
-**发现文本是不可信输入**：片段里带 `|` 会撑破表格行，带 `<script>` 会在 Markdown
-阅读器里变成活的 HTML。所以表格单元与 Mermaid 标签**各自**转义——这也是为什么
-报告里从来不会出现未经转义的源码片段。
-
-**路径是相对的**：扫描器自己解析出来的路径（坐标被取到工作目录下的绝对路径）在报告里
-一律相对工作目录——同一棵树在两台机器上扫出来的报告必须逐字节相同，绝对路径会把它
-钉死在某台机器上。不在工作目录下的路径保持原样：它没有「相对形式」可言。
-
-### 门禁友好
-
-- **退出码**：0 干净 / 1 命中 `--fail-on` 门禁 / 2 配置或规则错误 / 3 不可恢复错误
-- **抑制**：`// sast-ignore`、`// sast-ignore-next-line`、`// sast-ignore: JS001,JS003`
-- **分片**：`--shard i/n`（0 基，`0 <= i < n`）
-- **增量**：`--incremental --cache-dir <dir>`；`--fast-cache` 信任 `(size, mtime)`
-- **baseline**：`--baseline <report.json>` 只报新增，SARIF 里写 `baselineState`
-- **容错**：语法错误产出 ParseWarning 不中断；二进制/超大/非法 UTF-8 文件分类跳过
-
-### 污点分析
-
-`--taint off|report|strict` 三档。`taint.json` 是**手写的**规范（格式版本 `1.0.0`，
-与包版本 `0.2.2` 是两回事），声明每种语言的 source、sink 和传播规则。
+The report is the human artefact — ten sections, Mermaid diagrams, `file:line`
+on every claim. The JSON is the machine artefact: fingerprints, and counters a
+CI gate can read without parsing prose.
 
 ---
 
 ## Install
 
-### 用 `moonx` 扫一个 registry 模块（推荐）
+### Scan a registry module with `moonx` (recommended)
 
 ```sh
 moonx riantr/LunaShield@latest <author>/<module>@<version>
 ```
 
-`moonx` 把**目标坐标**作为 argv[1] 交给程序；程序自己 `moon fetch`，源码落在
-`./.repos/<author>/<module>/<version>/`，然后扫描。
+`moonx` hands the **target coordinate** to the program as argv[1]; the
+program runs `moon fetch` itself, the sources land in
+`./.repos/<author>/<module>/<version>/`, and the scan runs there.
 
 ```mermaid
 sequenceDiagram
-  participant U as 用户
+  participant U as user
   participant X as moonx
   participant S as LunaShield(wasm)
   participant M as moon
   U->>X: moonx riantr/LunaShield@latest riantr/target@0.1.0
-  X->>S: 拉取并实例化 wasm 产物
+  X->>S: fetch and instantiate the wasm artifact
   S->>M: moon fetch riantr/target@0.1.0
   M-->>S: .repos/riantr/target/0.1.0/
-  S->>S: 发现 → 解析 → 查询 → 污点 → 聚合
-  S-->>U: 报告 + 退出码
+  S->>S: discover → parse → query → taint → aggregate
+  S-->>U: report + exit code
 ```
 
-### 作为依赖装进自己的项目
+### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.2.2
+moon add riantr/LunaShield@0.3.0
 ```
 
-`moon.mod` 里会出现：
+`moon.mod` then carries:
 
 ```toml
 import {
-  "riantr/LunaShield@0.2.2",
+  "riantr/LunaShield@0.3.0",
 }
 ```
 
-可执行的包是 `riantr/LunaShield/apps/scan`，根包是 `riantr/LunaShield`
-（`moonx` 解析的就是根包）。`moon.pkg` 里的 import **不带版本号**——
-版本是模块的事，包的事。
+The executable package is `riantr/LunaShield/apps/scan` and the root package
+is `riantr/LunaShield` (the one `moonx` resolves). The imports in `moon.pkg`
+carry **no version number** — a version is the module's business, not a
+package's.
 
-### 从源码目录直接跑
+### Run it from a checkout
 
 ```sh
 moon run apps/scan -- <target> [options]
@@ -233,39 +303,48 @@ moon run apps/scan -- <target> [options]
 
 ---
 
-## 目标解析：坐标还是路径
+## Target resolution: coordinate or path
 
-`moonx` 传进来的是**坐标**，本地用户给的是**路径**，两者必须分开。
-判定分两步，**顺序有意义**：
+`moonx` passes a **coordinate**; a local user passes a **path**. The two have
+to be told apart, and they are told apart in **two steps, and the order
+matters**:
 
 ```mermaid
 flowchart TD
-  A["目标字符串"] --> B{"cwd 下存在<br/>这个路径？"}
-  B -- 是 --> P["按目录扫描<br/>原样使用"]
-  B -- 否 --> C{"像坐标吗<br/>author/module@version"}
-  C -- 否 --> P2["报错<br/>既不是目录也不是坐标"]
-  C -- 是 --> D["moon fetch<br/>取到 .repos/…"]
-  D --> E{"取到了？"}
-  E -- 是 --> P
-  E -- 否 --> F["报错<br/>cannot fetch …"]
+  A["target string"] --> B{"does this path<br/>exist under cwd?"}
+  B -- yes --> P["scan as a directory<br/>used as given"]
+  B -- no --> C{"does it look like a coordinate<br/>author/module@version?"}
+  C -- no --> P2["error<br/>neither a directory nor a coordinate"]
+  C -- yes --> D["moon fetch<br/>into .repos/…"]
+  D --> E{"did it arrive?"}
+  E -- yes --> P
+  E -- no --> F["error<br/>cannot fetch …"]
 ```
 
-**为什么先问文件系统**：相对路径 `w/src` 和坐标 `riantr/LunaShield` 在字符上
-没法区分——两段都是合法的注册表名。只有文件系统能分：目录在那儿，就是目录。
+**Why the filesystem comes first**: a relative path like `w/src` and a
+coordinate like `riantr/LunaShield` are indistinguishable by characters — both
+are two segments a registry name accepts. Only the filesystem can tell: a
+directory that is *there* is a directory.
 
-**再问字符**：注册表名只允许字母、数字、`-`、`_`。所以 `C:\src`（含 `:`）、
-`a/b/c`（两个 `/`）、`./x`（`.` 开头）**永远不会**被当成坐标，
-`@latest` 和 `MAJOR.MINOR.PATCH[+build]` 之外的版本串也不会。
+**Then the characters**: a registry name allows letters, digits, `-` and `_`.
+So `C:\src` (it carries `:`), `a/b/c` (two `/`) and `./x` (it starts with `.`)
+are **never** treated as coordinates, and neither is a version string that is
+not `@latest` and not `MAJOR.MINOR.PATCH[+build]`.
 
-**版本串带 build metadata 是常态**，不是特例：注册表发布的每个
-`moonbitlang/core` 版本都是 `0.1.20261126+3c0520448` 这种形状。漏掉 `+` 之后的
-那一段，坐标就会被当成**路径**——目录不存在，扫了 0 个文件，然后报告一份
-「没有发现」的干净报告。**一个没读过目标的扫描器，不该说目标干净。**
-所以既不是目录、也不是坐标的目标，一律**报错**（退出码 2），而不是扫个空。
+**A version string with build metadata is the normal case**, not an
+exception: every `moonbitlang/core` release the registry serves has a shape
+like `0.1.20261126+3c0520448`. Dropping the part after the `+` turns the
+coordinate into a **path** — the directory does not exist, zero files are
+scanned, and the tool reports a clean bill of health for a target it never
+read. **A scanner that never read the target must not say the target is
+clean.** So a target that is neither a directory nor a coordinate is an
+**error** (exit code 2), not an empty scan.
 
-版本从**文件系统**得出，不解析 fetch 的日志：`.repos/<author>/<module>/` 下的
-目录就是实际取到的版本，最新的那个就是 `@latest` 解析的结果。fetch 是静默的，
-没有日志可解析——**要解析的日志就是可能出错的日志**。
+The version comes from the **filesystem**, not from parsing the fetch log: the
+directories under `.repos/<author>/<module>/` are the versions that were
+actually fetched, and the newest one is what `@latest` resolved to. The fetch
+is quiet and there is no log to parse — **a log that gets parsed is a log that
+can be wrong**.
 
 ---
 
@@ -295,17 +374,18 @@ usage: scan [<root>] [options]
   --baseline <path>     JSON report from an earlier scan; report only new findings
 ```
 
-`--source` 可以重复。**路径与 `--source` 不能同时给**——一个是目录，一个是内联源码。
-`--source` 是让 `js` / `wasm-gc` 这类没有文件系统的后端也能做真实分析的那条路：
+`--source` may be repeated. **A path and `--source` cannot be combined** —
+one is a directory, the other is inline source. `--source` is the route that
+lets a backend without a filesystem (`js`, `wasm-gc`) do a real analysis:
 
 ```sh
 scan --source 'app.py=eval(user_input)' --format console
 ```
 
-实测（`wasm-gc` 后端）：
+Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.2.2
+LunaShield 0.3.0
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -316,11 +396,11 @@ warnings: 0
 
 ## Example
 
-扫一个 registry 模块：
+A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.2.2
+LunaShield 0.3.0
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -328,24 +408,28 @@ src/mdcli/io_native.mbt:134:13 MB001 [high] Command injection: process.run with 
 warnings: 0
 ```
 
-扫一棵本地树。这里用 `tests/fixtures/`——它由规则生成器产出、**在版本控制之内**，
-所以下面的数字谁都能复现出来（扫仓库根目录则不行：`skipped` 会随本地构建产物漂移）：
+A local tree. This one uses `tests/fixtures/` — it is produced by the rule
+generator and it is **under version control**, so anybody can reproduce the
+numbers below (scanning the repository root does not work: `skipped` drifts
+with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.2.2
+LunaShield 0.3.0
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
 C002/positive.c:1:1 C002 [high] Format string from external input
-...（85 条 findings，覆盖 13 种语言）
+... (85 findings, covering 13 languages)
 warnings: 9
 ```
 
-那 9 条 warning 是 MCIL 解析告警：C 规则的夹具是 C 源码，不是 C IR，
-MCIL 那条路径读不了它们——**告警不中断扫描**，规则照常出结果。
+Those 9 warnings are MCIL parse warnings: the C fixtures are C source, not C
+IR, so the MCIL path cannot read them — **a warning does not stop the
+scan**, and the rules still produce their findings.
 
-同一个目标，Markdown 报告的头几行（实测产出，`--format markdown --out out`）：
+The same target, the first lines of the Markdown report (measured output,
+`--format markdown --out out`):
 
 ```markdown
 # LunaShield security report - riantr/moonbit_markdown@0.1.4
@@ -361,14 +445,14 @@ MCIL 那条路径读不了它们——**告警不中断扫描**，规则照常�
 | Source root | `.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.2.2 |
+| Analyzer | LunaShield 0.3.0 |
 ```
 
-SARIF 里的那条结果长这样：
+The one SARIF result for that run looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.2.2",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.3.0",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}}]}},
  "results":[{"ruleId":"JS003","level":"error",
@@ -382,131 +466,245 @@ SARIF 里的那条结果长这样：
 
 ## Layout
 
-本仓库是**单一 MoonBit 模块** `riantr/LunaShield`。注册表要求模块命名空间等于
-认证用户名，所以历史上那 21 个 `sast/*` 模块已经合并成一个——**注册表每个版本
-只服务一个产物**，而那个产物必须是扫描器本身。
+This repository is a **single MoonBit module**, `riantr/LunaShield`. The
+registry requires the module namespace to equal the authenticated username, so
+the 21 historical `sast/*` modules were merged into one — the registry serves
+**one artifact per version**, and that artifact has to be the scanner itself.
 
 ```
-main.mbt                 根可执行包（moonx 解析的就是它）
-moon.mod / moon.pkg      模块清单与根包
-src/command/             CLI 实现：scan.mbt（参数解析）/ coord.mbt（坐标判定）/
-                         args.mbt（argv）/ run.mbt（异步入口）/ run_sync.mbt（同步入口）/
-                         backend.mbt 与 backend_stub.mbt（文件系统层）
-libs/core-model/         共享类型：Finding / RawHit / Severity
-libs/rule/               规则模型与解析
-libs/config/             配置与命令行默认值
-libs/source-file/        文件发现与读取（text.mbt 纯，read/discover 需 fs）
-libs/lang-registry/      13 种语言的注册表
-libs/lang-c/             C IR / CFG 后端
-libs/parser/             tree-sitter 封装
-libs/query-engine/       查询编译与匹配
-libs/scoring/            严重度与评分
-libs/cache/              增量缓存
-libs/taint/              污点分析
-libs/dataflow/           CFG + worklist 引擎（尚未接入流水线）
-libs/report/             Console/JSON/JUnit/SARIF/HTML
-libs/orchestrator/       流水线编排（scan.mbt 纯核 + tree.mbt 文件系统层）
-libs/daemon/             常驻 daemon 协议
-apps/scan/               CLI 可执行入口
-apps/scan-daemon/        常驻 daemon 可执行入口
-apps/rules-validate/     规则验收工具
-grammars/mcil/           vendored MCIL（C IR）grammar
-grammars/moonbit/        vendored MoonBit tree-sitter 绑定
-grammars/ts/             vendored 11 个社区 tree-sitter 语法（裁剪+打补丁+带上游许可证）
-rulepacks/official/      84 条规则（生成物）+ 内嵌常量 + 自校验
-tests/fixtures/          84 个规则夹具目录（正例/反例/expected.json）
-tests/integration/       集成测试
-tests/cram/              CLI 端到端测试（23 个用例）
-scripts/                 门禁与工具脚本
+main.mbt                 root executable package (the one moonx resolves)
+moon.mod / moon.pkg      module manifest and root package
+src/command/             CLI implementation: scan.mbt (argument parsing) / coord.mbt
+                         (coordinate vs path) / args.mbt (argv) / run.mbt (async entry) /
+                         run_sync.mbt (sync entry) / backend.mbt and backend_stub.mbt
+                         (the filesystem layer)
+libs/core-model/         shared types: Finding / RawHit / Severity
+libs/rule/               the rule model and its parser
+libs/config/             configuration and command-line defaults
+libs/source-file/        file discovery and reading (text.mbt is pure, read/discover need fs)
+libs/lang-registry/      the registry of 13 languages
+libs/lang-c/             the C IR / CFG backend
+libs/parser/             the tree-sitter wrapper
+libs/query-engine/       query compilation and matching
+libs/scoring/            severity and scoring
+libs/cache/              the incremental cache
+libs/taint/              taint analysis
+libs/dataflow/           the CFG + worklist engine (not wired into the scan yet)
+libs/report/             Console/JSON/JUnit/SARIF/HTML/Markdown
+libs/orchestrator/       pipeline orchestration (scan.mbt is the pure core, tree.mbt the
+                         filesystem layer)
+libs/daemon/             the resident daemon protocol
+apps/scan/               the CLI executable entry
+apps/scan-daemon/        the resident daemon executable entry
+apps/rules-validate/     the rule pack acceptance tool
+grammars/mcil/           the vendored MCIL (C IR) grammar
+grammars/moonbit/        the vendored MoonBit tree-sitter binding
+grammars/ts/             11 vendored community tree-sitter grammars (trimmed, patched, with
+                         their upstream licences)
+rulepacks/official/      the 84 rules (generated) + the embedded constants + the self-check
+tests/fixtures/          84 rule fixture directories (positive / negative / expected.json)
+tests/integration/       integration tests
+tests/cram/              CLI end-to-end tests (26 cases)
+scripts/                 the acceptance gates and the tooling
 ```
 
-`src/command` 是**应用层**，不在 `libs/` 下：覆盖率门禁衡量的是库代码，CLI 的行为由
-cram 端到端套件覆盖。`src/command` 之所以是一个**库包**而不是入口包，是因为模块有
-**两个**入口——`apps/scan` 和根包——而两个 main 包不能互相 import。两个入口都是薄转发器。
+`src/command` is the **application layer** and it does not live under `libs/`:
+the coverage gate measures library code, and the CLI's behaviour is covered
+by the cram end-to-end suite. `src/command` is a **library** package rather
+than an entry point because the module has **two** entry points — `apps/scan`
+and the root package — and two main packages cannot import each other. Both
+entries are thin forwarders.
 
-**为什么语法包是 vendored 的**：注册表上的社区语法包**在钉住的工具链下编译不过**——
-它们的 `binding.mbt` 对只有 `Show` impl 的 `CompactError` 调 `e.to_string()`，而 moonc 0.10
-不再把 trait 方法提升成方法调用。平时只构建时，`scripts/patch_grammars.py` 能改掉那一行；
-但**发布不行**：注册表验收一个发布包时，是拿**依赖的发布版本**从源码重新构建的，那条路上
-没有补丁步骤（实测 2026-12-01：vendored 之前 `moon publish --dry-run` 报 10 个错误，每个语法包
-一个）。所以语法包被裁剪、打上补丁、连同上游许可证一起提交在 `grammars/ts/`，
-`scripts/vendor_grammars.py` 负责再生成——发布包因此只需要 tree-sitter **运行时**一个依赖，
-产物完全自包含。
+**Why the grammars are vendored**: the community grammars on the registry
+**do not compile under the pinned toolchain** — their `binding.mbt` calls
+`e.to_string()` on a `CompactError` that only has a `Show` impl, and moonc
+0.10 no longer promotes a trait method into a method call. During an ordinary
+build `scripts/patch_grammars.py` fixes that one line; **publishing does
+not**: when the registry verifies a published package it rebuilds it from
+source against the **published** dependencies, and that path has no patch step
+(measured on 2026-12-01: before the vendoring, `moon publish --dry-run`
+reported 10 errors, one per grammar). So the grammars are trimmed, patched
+and committed with their upstream licences under `grammars/ts/`, and
+`scripts/vendor_grammars.py` regenerates them — the published package then
+needs the tree-sitter **runtime** as its only dependency, and the artifact is
+self-contained.
 
 ---
 
 ## Verification
 
-`scripts/verify.sh` 是**唯一的门禁权威**：14 步，顺序固定，CI 和本地跑的是同一个脚本。
+`scripts/verify.sh` is the **single authority of the gate**: 14 steps, a
+fixed order, and CI runs the very same script.
 
-| 步 | 内容 |
+| Step | What it does |
 |---:|---|
-| 1 | 解析依赖（best-effort check 填充 `.mooncakes`） |
-| 2 | grammar 兼容补丁（幂等；语法包已 vendored，这里是兜底） |
-| 3 | grammar 兼容门禁（有未打补丁的 vendored 绑定就失败） |
-| 4 | `moon check` —— **四个后端** |
-| 5 | `moon test` —— **四个后端** |
-| 6 | `moon fmt --check` + README 的 mermaid 图语法校验 |
-| 7 | rules-validate 验收（退出码 0 / 2，带行列诊断） |
-| 8 | cram 端到端（**23 个用例**） |
-| 9 | 黄金规则包检查（84 条规则，检出率 ≥ 90%，误报率 ≤ 10%） |
-| 10 | 行覆盖率门禁（`libs/**` 汇总 ≥ 90%，单文件 ≥ 75%） |
-| 11 | 分片等价性（合并后的报告与单次扫描**逐字节相同**） |
-| 12 | WASM 目标构建（产出 `scan.wasm`） |
-| 13 | C IR 回归（MCIL CFG 基线与 IR 专属规则） |
-| 14 | 常驻 daemon（缓存复用、确定性、门禁、baseline、关闭） |
+| 1 | resolve dependencies (a best-effort check populates `.mooncakes`) |
+| 2 | apply the grammar compatibility patch (idempotent; the grammars are vendored, this is the backstop) |
+| 3 | grammar compatibility gate (fails if any vendored binding is unpatched) |
+| 4 | `moon check` — **all four backends** |
+| 5 | `moon test` — **all four backends** |
+| 6 | `moon fmt --check` + the Mermaid syntax of this README's diagrams |
+| 7 | rules-validate acceptance (exit codes 0 / 2, with line and column diagnostics) |
+| 8 | cram end-to-end (**26 cases**) |
+| 9 | the golden rule pack check (84 rules, detection ≥ 90 %, false positives ≤ 10 %) |
+| 10 | the line coverage gate (`libs/**` aggregate ≥ 90 %, every file ≥ 75 %) |
+| 11 | shard equivalence (the merged report is **byte-identical** to a single run) |
+| 12 | the WASM target build (produces `scan.wasm`) |
+| 13 | the C IR regression (MCIL CFG baseline and the IR-only rules) |
+| 14 | the resident daemon (cache reuse, determinism, the gate, the baseline, shutdown) |
 
-实测：`scripts/check_golden.py` 给出**检出率 100%（84/84）、反例误报率 0%**。
-覆盖率门禁：`libs/**` 汇总 **90.7%**（下限 90%），每个文件 ≥ 75%（下限 75%）。
+Measured: `scripts/check_golden.py` reports a **detection rate of 100 %
+(84/84) and a false-positive rate of 0 %** on the negative cases. The coverage
+gate: `libs/**` aggregates **91.8 %** (floor 90 %) and every file is ≥ 75 %
+(floor 75 %).
 
-第 4、5 步跑四个后端，是因为模块在 `moon.mod` 里声明了四个后端——
-**一个编不过的后端，就是一个声明错了的后端**。
+Steps 4 and 5 run all four backends because the module declares four backends
+in `moon.mod` — **a backend that does not compile is a backend the
+declaration is wrong about**.
 
-第 10 步的覆盖率分析前会删掉**陈旧的 `.trace.source`**：覆盖率工具读的是编译期
-生成的插桩元数据，而一份描述着**已经不存在的源码树**的元数据，会让它去找一个
-由绝对路径拼出来的路径。实测踩过两个形态：
-
-```
-OSError("@fs.exists(): \".\\libs\\D:\...\libs\\command\\args.mbt\"")   # 合并前的布局
-error: invalid source range in 'libs\orchestrator\scan.mbt'            # 改名后的布局
-```
-
-同一个门禁也只在 **native** 后端插桩：另外三个后端的 `.trace.source` 描述的是
-**另一个文件集合**（`js` 和 `wasm-gc` 上 orchestrator 的文件系统那一半根本不编译）。
+Step 6 parses this README's diagrams with the **official** Mermaid parser, so
+a diagram that would not render is caught before it is pushed. The parser is
+not vendored (it is a 2 MB npm tarball); the gate **says so and skips** the
+check when it is absent, because a gate that cannot run says so out loud
+rather than passing quietly. Step 9 renders a report and parses the diagrams
+in it with the same parser.
 
 ---
 
 ## The host contract
 
-发布的 wasm 产物**不是自包含**的。它向宿主要 **109 个符号**，宿主必须全部提供：
+The published wasm artifact is **not self-contained**. It asks the host for
+**109 symbols**, and the host has to provide every one of them:
 
-| 导入模块 | 符号数 | 由谁提供 |
+| Import module | Symbols | Provided by |
 |---|---:|---|
-| `moonbitlang/async` | 94 | 使用者工具链自带的 core |
-| `__moonbit_fs_unstable` | 13 | 使用者工具链自带的 core |
-| `wasi_snapshot_preview1` | 2 | 宿主运行时的 WASI |
+| `moonbitlang/async` | 94 | the user's own toolchain, its core |
+| `__moonbit_fs_unstable` | 13 | the user's own toolchain, its core |
+| `wasi_snapshot_preview1` | 2 | the host runtime's WASI |
 
-产物大小 8,775,148 B。符号清单由 `scripts/qa/wasm_imports.mjs` 从产物自己的
-import 段读出来，不是从源码推的。
+Artifact size: 8,830,486 B. The symbol list is read from the artifact's own
+import section by `scripts/qa/wasm_imports.mjs` — it is not inferred from
+the source.
 
-宿主提供的是**使用者的工具链**，不是这个模块的 pin——所以地板是**工具链版本**，
-不是依赖版本。
+What the host provides is the **user's** toolchain, not this module's pin, so
+the floor is the **toolchain version** and not a dependency version.
 
 ---
 
 ## What this is not
 
-- **不是规则清单**。发布物是扫描器本体，规则只是它的一部分。
-- **不是编译器**。它不编译被扫项目，只解析源码。
-- **不是全语言覆盖**。13 种语言、84 条规则，覆盖的是常见注入/XSS/密钥/反序列化/
-  弱加密/配置缺陷类，不是形式化验证。
-- **不是零误报承诺**。黄金夹具给出的是**当前规则集下**的检出率与误报率，
-  换了规则集数字会变。
-- **`wasm-gc` / `js` 不是完整 CLI**。它们能扫 `--source` 给的源码，
-  目录扫描和 `moon fetch` 需要文件系统，只有 `native` 和 `wasm` 有。
+- **Not a rule list.** The published artifact is the scanner; the rules are
+  part of it.
+- **Not a compiler.** It does not compile the project it scans, it parses the
+  source.
+- **Not complete language coverage.** 13 languages and 84 rules cover the
+  common injection, XSS, secret, deserialization, weak-crypto and
+  configuration defect families — not formal verification.
+- **Not a zero-false-positive promise.** The golden fixtures give the
+  detection and false-positive rates **for the current rule set**; change the
+  rules and the numbers move.
+- **Not a complete CLI on `wasm-gc` / `js`.** They scan the sources given
+  with `--source`; a directory scan and `moon fetch` need a filesystem, and
+  only `native` and `wasm` have one.
+- **Not a proof.** A file without a finding is not a proof that the file is
+  safe. The report says so in its own method section.
 
 ---
 
-## License
+## Quick Start
 
-Apache-2.0
+### Scan a published module — no dependency, no changes
+
+```sh
+moonx riantr/LunaShield@latest riantr/moonbit_markdown@latest
+```
+
+`moonx` downloads the **prebuilt wasm** that mooncakes built for the published
+version, caches it, and runs it — no clone, no local build, and no install
+step. The target is a registry coordinate (`author/module[@version]`) or a
+path; omit it to scan the current directory.
+
+### Run it from a checkout
+
+```sh
+# scan a published module; @latest is resolved once and pinned
+moon run apps/scan --target native -- riantr/moonbit_markdown@latest
+
+# a local tree, with the Markdown report written next to it
+moon run apps/scan --target native -- tests/fixtures --format markdown --out out
+
+# an inline source: no filesystem, so it works on every backend
+moon run apps/scan --target wasm-gc -- --source 'app.py=eval(user_input)' --format console
+```
+
+The binary is `_build/native/debug/build/apps/scan/scan.exe`, and the root
+package's is `_build/native/debug/build/LunaShield.exe`.
+
+### The self-check
+
+The target slot pointed at this module itself:
+
+```sh
+moonx riantr/LunaShield@latest riantr/LunaShield@latest
+```
+
+The flags are in [CLI reference](#cli-reference).
+
+---
+
+## Gates and drift detectors
+
+- `moon test` pins the fixture's findings: the C, Python, JavaScript and
+  MoonBit rule families, the fingerprint of a finding, and the suppression
+  comments.
+- `scripts/verify.sh` fails on a formatter drift, an unpatched vendored
+  grammar, a failing backend, a coverage drop below 90 %, a shard mismatch, a
+  golden regression or a Mermaid diagram that does not parse.
+- `scripts/check_golden.py` measures every rule against its own fixture
+  directory: detection ≥ 90 % and false positives ≤ 10 %, with the positive
+  and the negative case matched against `expected.json`.
+- `scripts/check_sharded.py` proves that the merged shard report is
+  byte-identical to a single run.
+- `scripts/check_daemon.py` covers the resident daemon: cache reuse,
+  determinism, the exit-code gate, the baseline and the shutdown.
+- `scripts/gen_rulepack.py --check` fails if any generated file has drifted —
+  the rules, the manifest, the embedded constants and every fixture. The
+  manifest's digests are computed over the exact bytes, so an editor that
+  rewrites the line endings breaks the check.
+- `scripts/vendor_grammars.py --check` verifies what is committed under
+  `grammars/ts/`.
+- `scripts/qa/wasm_imports.mjs` reads the **published** artifact's import
+  section, so the host contract above is measured rather than asserted.
+- `scripts/qa/check_mermaid.mjs` parses this README's diagrams and a
+  rendered report's diagrams with the official Mermaid parser.
+- Determinism: two runs produce byte-identical `findings.json` and
+  `findings.md`.
+
+---
+
+## Used By
+
+- `apps/scan` — the executable in this module, the command line over the same
+  library.
+- `src/command` — the CLI implementation, shared by `apps/scan` and the root
+  package that `moonx` resolves.
+- `scripts/` — the acceptance gates, the rule pack generator and the QA
+  helpers.
+- `tests/` — the unit tests, the cram end-to-end suite and the 84 golden
+  fixture directories.
+
+Outside this repository: **none that the registry knows about.** The registry
+lists 0 dependents for `riantr/LunaShield`, and nothing is claimed here that
+cannot be named.
+
+---
+
+## Attribution
+
+- License: MIT (see `LICENSE`).
+- The 11 community tree-sitter grammars under `grammars/ts/` are vendored
+  from `moonbit-community` with their **upstream licences** kept beside
+  them, and each carries the patch that makes it compile under the pinned
+  toolchain.
+- The vendored MCIL grammar under `grammars/mcil/` is MoonBit's own C IR
+  grammar.
