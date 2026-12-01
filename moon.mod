@@ -21,7 +21,7 @@
 
 name = "riantr/LunaShield"
 
-version = "0.2.1"
+version = "0.2.2"
 
 // The file with the real content. The registry publishes this file as the
 // module's documentation page.
@@ -48,9 +48,16 @@ keywords = [
   "owasp",
   "tree-sitter",
   "mooncakes",
+  "markdown",
+  "mermaid",
 ]
 
-description = "Multi-language static application security testing (SAST) scanner for MoonBit, C/C++, JavaScript/TypeScript, Python, Java, Go, Rust, PHP and more: 84 built-in data-driven rules with CWE/OWASP mapping, taint analysis, and console/JSON/JUnit/SARIF/HTML reporting"
+// The one-line summary the registry shows next to the package. It has to
+// name what the package ACTUALLY does: the Markdown report with Mermaid
+// diagrams is the product's headline output, and a listing that stops at
+// "HTML reporting" describes a scanner that this one no longer is.
+
+description = "Multi-language static application security testing (SAST) scanner for MoonBit, C/C++, JavaScript/TypeScript, Python, Java, Go, Rust, PHP and more: 84 built-in data-driven rules with CWE/OWASP mapping, taint analysis, console/JSON/JUnit/SARIF/HTML reporting, and a Markdown report with Mermaid diagrams"
 
 // WASM, not native: the registry publishes ONE artifact per version and
 // `moonx --target` accepts no other value. A module whose preferred target

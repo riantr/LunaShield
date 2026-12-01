@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.2.1`. The registry requires the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.2.2`. The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
   be published; and the registry serves **one artifact per version**, so what it serves is the
   scanner itself, with the rule pack **embedded** in it.
@@ -231,7 +231,7 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   tag. The tag must equal the `version` in the **root** `moon.mod`; the workflow refuses to publish
   otherwise, and it re-runs the full gate on the tagged commit first
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.2.1`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.2.2`
 
 ## PR & commit conventions
 
