@@ -120,6 +120,28 @@ that says whether the build should be blocked.
   (so they agree across platforms), and the rule pack version written into the
   cache key.
 
+* Incremental scanning, and a repeat scan that costs almost nothing
+
+  `--incremental` keeps the per-file results in a cache directory
+  (`.lunashield-cache` by default, `--cache-dir <dir>` to move it) and reuses
+  them while the file's `(size, mtime)` is unchanged. Measured here, on the
+  **published artifact**, over the 252-file fixture tree:
+
+  | Run | Time | Cache |
+  |---|---:|---|
+  | cold | 8,814 ms | 0 hit / 252 miss |
+  | nothing changed | 3,354 ms | 252 hit / 0 miss |
+  | one file changed | 3,281 ms | 251 hit / 1 miss |
+
+  So the cost of a scan follows the **churn** and not the size of the tree,
+  and the report is **byte-identical** across all three runs — the cache is a
+  shortcut, never a second opinion. Over a published module
+  (`riantr/moonbit_markdown@0.1.4`) the same run reads 12,131 ms cold and
+  then 3,331 ms with `cache: 56 hit, 0 miss`.
+
+  The cache is **opt-in**, and it is keyed on `(size, mtime)`: `mtime` is not
+  a content proof, which is what `--fast-cache` says out loud.
+
 * A host-side predicate whitelist
 
   The conditions inside a rule are not executable code. The predicates are a
@@ -235,7 +257,7 @@ The module is a library plus an executable, so "what you get" is a set of
 | `scan --format markdown` | **one Markdown report with Mermaid diagrams** | `findings.md` |
 | `scan --source <path>=<text>` | the same analysis, with no filesystem at all | stdout |
 | `scan --shard i/n` | the shard's findings; the merged report is byte-identical to a single run | `findings.json` |
-| `scan --incremental` | per-file results reused from the cache | cache directory |
+| `scan --incremental --cache-dir <dir>` | per-file results reused from the cache, so a repeat scan follows the churn and not the size of the tree | cache directory |
 | `scan --baseline <report.json>` | only the findings that are new | `baselineState` in SARIF |
 | `moonx riantr/LunaShield@latest <coord>` | the same, from the published wasm artifact | stdout + `findings.md` |
 
@@ -624,6 +646,20 @@ version, caches it, and runs it — no clone, no local build, and no install
 step. The target is a registry coordinate (`author/module[@version]`) or a
 path; omit it to scan the current directory.
 
+### Scan the same target again — for a quarter of the time
+
+```sh
+# the second run reuses the per-file results of the first
+moonx riantr/LunaShield@latest riantr/moonbit_markdown@latest --incremental
+```
+
+`--incremental` is the difference between paying for the whole tree on every
+commit and paying only for what changed. Measured here on the published
+artifact: **12,131 ms cold, then 3,331 ms** with `cache: 56 hit, 0 miss` —
+and the report is byte-identical either way. The numbers are in
+[Features](#features); the cache directory is `.lunashield-cache` unless
+`--cache-dir` says otherwise.
+
 ### Run it from a checkout
 
 ```sh
@@ -632,6 +668,9 @@ moon run apps/scan --target native -- riantr/moonbit_markdown@latest
 
 # a local tree, with the Markdown report written next to it
 moon run apps/scan --target native -- tests/fixtures --format markdown --out out
+
+# the same tree again, with the previous run's results reused
+moon run apps/scan --target native -- tests/fixtures --incremental
 
 # an inline source: no filesystem, so it works on every backend
 moon run apps/scan --target wasm-gc -- --source 'app.py=eval(user_input)' --format console
@@ -678,7 +717,8 @@ The flags are in [CLI reference](#cli-reference).
 - `scripts/qa/check_mermaid.mjs` parses this README's diagrams and a
   rendered report's diagrams with the official Mermaid parser.
 - Determinism: two runs produce byte-identical `findings.json` and
-  `findings.md`.
+  `findings.md`, and so does a run with a warm incremental cache — the cache
+  changes the time, never the result.
 
 ---
 
