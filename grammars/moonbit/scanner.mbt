@@ -432,7 +432,13 @@ fn moonbit_scan(
   }
 
   if valid_symbols[AUTOMATIC_SEMICOLON] {
-    while iswblank(lexer.lookahead) {
+    // A CRLF checkout puts '\r' between the last token and the newline.
+    // '\r' is whitespace to `iswspace` but not to `iswblank`, so without
+    // skipping it here the automatic semicolon is never inserted, the next
+    // line is glued to this one, and the file reports a syntax error that
+    // is not in the source. Skip it, exactly like the LF path skips the
+    // indentation before the newline.
+    while iswblank(lexer.lookahead) || lexer.lookahead == '\r' {
       skip(lexer)
     }
     if lexer.lookahead != '\n' {
