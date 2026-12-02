@@ -26,71 +26,71 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-OLD = "0.2.2"
-NEW = "0.3.0"
+OLD = "0.3.0"
+NEW = "0.3.1"
 
 # (path, old, new, expected occurrences)
 EDITS = [
-    ("moon.mod", 'version = "0.2.2"', 'version = "0.3.0"', 1),
-    ("README.md", "0.2.2", "0.3.0", 9),
-    ("AGENTS.md", "and its version is `0.2.2`", "and its version is `0.3.0`", 1),
+    ("moon.mod", 'version = "0.3.0"', 'version = "0.3.1"', 1),
+    ("README.md", "0.3.0", "0.3.1", 9),
+    ("AGENTS.md", "and its version is `0.3.0`", "and its version is `0.3.1`", 1),
     (
         "AGENTS.md",
-        "hence `riantr/LunaShield@0.2.2`",
         "hence `riantr/LunaShield@0.3.0`",
+        "hence `riantr/LunaShield@0.3.1`",
         1,
     ),
-    ("libs/orchestrator/tree.mbt", 'None => "0.2.2"', 'None => "0.3.0"', 1),
+    ("libs/orchestrator/tree.mbt", 'None => "0.3.0"', 'None => "0.3.1"', 1),
     (
         "libs/report/markdown_test.mbt",
-        "| Analyzer | LunaShield 0.2.2 |",
         "| Analyzer | LunaShield 0.3.0 |",
+        "| Analyzer | LunaShield 0.3.1 |",
         1,
     ),
     (
         "libs/report/render.mbt",
-        'pub const ANALYZER_VERSION : String = "0.2.2"',
         'pub const ANALYZER_VERSION : String = "0.3.0"',
+        'pub const ANALYZER_VERSION : String = "0.3.1"',
         1,
     ),
     (
         "libs/report/render_test.mbt",
-        'text.has_prefix("LunaShield 0.2.2\\n")',
         'text.has_prefix("LunaShield 0.3.0\\n")',
+        'text.has_prefix("LunaShield 0.3.1\\n")',
         1,
     ),
     (
         "libs/report/render_test.mbt",
-        'text.has_prefix("{\\"version\\":\\"0.2.2\\",\\"stats\\":{")',
         'text.has_prefix("{\\"version\\":\\"0.3.0\\",\\"stats\\":{")',
+        'text.has_prefix("{\\"version\\":\\"0.3.1\\",\\"stats\\":{")',
         1,
     ),
-    ("tests/cram/gate.md", "LunaShield 0.2.2", "LunaShield 0.3.0", 1),
-    ("tests/cram/scan.md", "LunaShield 0.2.2", "LunaShield 0.3.0", 8),
-    ("tests/cram/scan.md", '"version":"0.2.2"', '"version":"0.3.0"', 1),
-    ("scripts/gen_rulepack.py", '"version": "0.2.2"', '"version": "0.3.0"', 1),
+    ("tests/cram/gate.md", "LunaShield 0.3.0", "LunaShield 0.3.1", 1),
+    ("tests/cram/scan.md", "LunaShield 0.3.0", "LunaShield 0.3.1", 8),
+    ("tests/cram/scan.md", '"version":"0.3.0"', '"version":"0.3.1"', 1),
+    ("scripts/gen_rulepack.py", '"version": "0.3.0"', '"version": "0.3.1"', 1),
     (
         "scripts/gen_rulepack.py",
-        '"analyzer_min_version": "0.2.2"',
         '"analyzer_min_version": "0.3.0"',
+        '"analyzer_min_version": "0.3.1"',
         1,
     ),
     (
         "rulepacks/official/README.md",
-        "moon add riantr/LunaShield@0.2.2",
         "moon add riantr/LunaShield@0.3.0",
+        "moon add riantr/LunaShield@0.3.1",
         1,
     ),
     (
         "rulepacks/official/pack.mbt",
-        'pub const PACK_VERSION : String = "0.2.2"',
         'pub const PACK_VERSION : String = "0.3.0"',
+        'pub const PACK_VERSION : String = "0.3.1"',
         1,
     ),
     (
         "rulepacks/official/pack.mbt",
-        'pub const MANIFEST_VERSION : String = "0.2.2"',
         'pub const MANIFEST_VERSION : String = "0.3.0"',
+        'pub const MANIFEST_VERSION : String = "0.3.1"',
         1,
     ),
 ]

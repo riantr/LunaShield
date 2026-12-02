@@ -309,7 +309,7 @@ pub async fn scan(
   }
   let analyzer = match analyzer_version {
     Some(v) => v
-    None => "0.3.0"
+    None => "0.3.1"
   }
   let taint = load_taint(
     config.rules_path,
