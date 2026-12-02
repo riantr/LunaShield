@@ -6,13 +6,23 @@
 
 Multi-language static application security testing (SAST) for MoonBit modules
 published on [mooncakes.io](https://mooncakes.io/), written in MoonBit. The
-output is one Markdown report with embedded Mermaid diagrams — no server, no
-HTML dashboard, no images.
+headline output is one Markdown report with embedded Mermaid diagrams — a file
+you can read in a pull request, not a server and not a dashboard.
+
+It is for the CI step that has to say something about a tree it did not write:
+a published module, a pull request, a vendored dependency. Point it at a
+coordinate and it fetches the sources, parses them, matches the rule pack
+against the parse trees and writes one report — no dependency to install in
+the target project, nothing to change there.
 
 This is a **scanner**, not a list of rules: the tree-sitter parsers, the query
 engine, the taint engine and the reporters all ship inside the artifact, and
-the 84 rules travel with it as **data**. Point it at a coordinate and it
-scans — no dependency to install, nothing to change in the target project.
+the 84 rules travel with it as **data**.
+
+**Requirements**: MoonBit 0.10.21 or newer. CI verifies exactly
+`0.10.21+06da1ed44` (the `moonbit-version` file in the repository root), and
+the published artifact is the `wasm` one — the registry serves **one** artifact
+per version and `moonx` runs that one.
 
 ```mermaid
 flowchart LR
@@ -27,7 +37,7 @@ flowchart LR
   A --> R["report<br/>console / json / junit / sarif / html / markdown"]
 ```
 
-**In one line**: one coordinate in, one CI-ready report out, and an exit code
+**In one line**: one target in, one CI-ready report out, and an exit code
 that says whether the build should be blocked.
 
 ---
@@ -111,9 +121,11 @@ that says whether the build should be blocked.
 * Deterministic output
 
   The same input twice produces **byte-identical** output. Measured: two
-  consecutive scans of the same target give the same SHA-256 for
+  consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
   `findings.json` —
-  `096640E53305588405CE4B9EAB9F3F640D5273E3088FAAEA1DBE8DE674C83637`.
+  `88B3F18E6F1FEE0E87FD63EDA2B67A8AADD0FE6F6026C73F70B297FC07985F5C` — and so
+  does a run of the **published** wasm artifact over the same tree, because
+  the native build and the wasm build compute the same bytes.
 
   The means are: a sort key that covers every field, no timestamps, paths
   normalized relative and POSIX, shard hashes computed with FNV-1a over UTF-8
@@ -124,20 +136,27 @@ that says whether the build should be blocked.
 
   `--incremental` keeps the per-file results in a cache directory
   (`.lunashield-cache` by default, `--cache-dir <dir>` to move it) and reuses
-  them while the file's `(size, mtime)` is unchanged. Measured here, on the
-  **published artifact**, over the 252-file fixture tree:
+  them while the file's `(size, mtime)` is unchanged. Measured here with the
+  native binary over the 252-file fixture tree, on this machine:
 
   | Run | Time | Cache |
   |---|---:|---|
-  | cold | 8,814 ms | 0 hit / 252 miss |
-  | nothing changed | 3,354 ms | 252 hit / 0 miss |
-  | one file changed | 3,281 ms | 251 hit / 1 miss |
+  | cold (empty cache) | 4,882 ms | 0 hit / 252 miss |
+  | nothing changed | 528 ms | 252 hit / 0 miss |
+  | one file changed | 738 ms | 251 hit / 1 miss |
 
-  So the cost of a scan follows the **churn** and not the size of the tree,
-  and the report is **byte-identical** across all three runs — the cache is a
-  shortcut, never a second opinion. Over a published module
-  (`riantr/moonbit_markdown@0.1.4`) the same run reads 12,131 ms cold and
-  then 3,331 ms with `cache: 56 hit, 0 miss`.
+  So the cost of a scan follows the **churn** and not the size of the tree.
+  Over a published module (`riantr/moonbit_markdown@0.1.4`, 56 files scanned
+  and 17 skipped) the same run reads 15,972 ms cold and 191 ms warm, with
+  `cache: 56 hit, 0 miss`.
+
+  **The cache is a shortcut, never a second opinion.** Measured over the same
+  four runs — cold, nothing changed, one file changed, restored — the
+  **findings** are identical every time (the same 85 findings, the same
+  fingerprints, SHA-256 `F4809407BC7C4B7C…` over the finding tuples). What
+  moves is `bytes_scanned`, because a file whose size moved has a different
+  size. The same tree twice is byte-identical; a changed tree is not, and it
+  should not be.
 
   The cache is **opt-in**, and it is keyed on `(size, mtime)`: `mtime` is not
   a content proof, which is what `--fast-cache` says out loud.
@@ -160,8 +179,9 @@ that says whether the build should be blocked.
   | `markdown` | `findings.md` | **one Markdown report with Mermaid diagrams**: numbered sections, tables, diagrams |
 
   Measured on the `tests/fixtures` tree of the Example below (252 files, 85
-  findings), with all six formats produced in one run: `findings.json`
-  28,101 B, `findings.sarif` 36,567 B, `findings.md` 22,160 B, `junit.xml`
+  findings), with all six formats produced in one run (`--format
+  console,json,junit,sarif,html,markdown --out out`): `findings.json`
+  28,101 B, `findings.sarif` 36,567 B, `findings.md` 22,007 B, `junit.xml`
   15,000 B, `findings.html` 10,251 B.
 
 * The Markdown report
@@ -249,8 +269,8 @@ The module is a library plus an executable, so "what you get" is a set of
 
 | You call | You get back | Shape |
 |---|---|---|
-| `scan <coord>` | the console report and the Markdown report | stdout + `findings.md` |
-| `scan analyze <coord>` | the same scan — the verb is optional | stdout + `findings.md` |
+| `scan <target>` | the console report and the Markdown report | stdout + `findings.md` |
+| `scan analyze <target>` | the same scan — the verb is optional | stdout + `findings.md` |
 | `scan --dir <dir>` | the same scan — `--dir` is the other spelling of the target slot | stdout + `findings.md` |
 | `scan --format json` | machine-readable findings with fingerprints | `findings.json` |
 | `scan --format sarif` | SARIF 2.1.0 with `partialFingerprints` | `findings.sarif` |
@@ -261,7 +281,7 @@ The module is a library plus an executable, so "what you get" is a set of
 | `scan --shard i/n` | the shard's findings; the merged report is byte-identical to a single run | `findings.json` |
 | `scan --incremental --cache-dir <dir>` | per-file results reused from the cache, so a repeat scan follows the churn and not the size of the tree | cache directory |
 | `scan --baseline <report.json>` | only the findings that are new | `baselineState` in SARIF |
-| `moonx riantr/LunaShield@latest <coord>` | the same, from the published wasm artifact | stdout + `findings.md` |
+| `moonx riantr/LunaShield@latest <target>` | the same, from the published wasm artifact | stdout + `findings.md` |
 
 Every one of those is a **pure function or an explicit data value**. There is
 no hidden global state and no network: the same inputs give the same bytes,
@@ -306,7 +326,7 @@ sequenceDiagram
 moon add riantr/LunaShield@0.4.0
 ```
 
-`moon.mod` then carries:
+`moon.mod` then carries the dependency:
 
 ```toml
 import {
@@ -314,10 +334,17 @@ import {
 }
 ```
 
-The executable package is `riantr/LunaShield/apps/scan` and the root package
-is `riantr/LunaShield` (the one `moonx` resolves). The imports in `moon.pkg`
-carry **no version number** — a version is the module's business, not a
-package's.
+and a package that uses it imports it **without** a version — a version is the
+module's business, not a package's:
+
+```toml
+import {
+  "riantr/LunaShield/libs/report",
+}
+```
+
+The executable package is `riantr/LunaShield/apps/scan`; the root package
+`riantr/LunaShield` is the one `moonx` resolves.
 
 ### Run it from a checkout
 
@@ -335,7 +362,7 @@ matters**:
 
 ```mermaid
 flowchart TD
-  A["target string"] --> B{"does this path<br/>exist under cwd?"}
+  A["the target slot"] --> B{"does this path<br/>exist under cwd?"}
   B -- yes --> P["scan as a directory<br/>used as given"]
   B -- no --> C{"does it look like a coordinate<br/>author/module@version?"}
   C -- no --> P2["error<br/>neither a directory nor a coordinate"]
@@ -434,7 +461,7 @@ the same vocabulary. The table says what is shared and what is not.
 | | `riantr/LunaFlow` | `riantr/LunaShield` |
 |---|---|---|
 | invocation | `moonx riantr/LunaFlow@latest <target> [flags]` | `moonx riantr/LunaShield@latest <target> [flags]` |
-| the verb | `LunaFlow analyze <coord>` | `scan analyze <coord>` — optional, and the same scan without it |
+| the verb | `LunaFlow analyze <coord>` | `scan analyze <target>` — optional, and the same scan without it |
 | the target slot | a coordinate or a path | a coordinate or a path |
 | `--dir <dir>` | the older spelling of the target slot | the same, and it takes the same coordinate or path |
 | `--exclude <dir>` | a directory to skip, repeatable | the same (`--ignore` is the other spelling) |
@@ -544,7 +571,7 @@ moonx riantr/LunaShield@latest riantr/moonbit_markdown@0.1.4
 ```
 ````
 
-The one SARIF result for that run looks like this:
+A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
@@ -558,14 +585,21 @@ The one SARIF result for that run looks like this:
  "partialFingerprints":{"primaryLocationLineHash":"1907bee0b..."}}]}]}
 ```
 
+That run finds **two** things — a DOM XSS in `build_pdf.js` and a command
+injection in `src/mdcli/io_native.mbt` — and the excerpt above shows the
+first. The full SARIF carries both, and each result has its own
+`partialFingerprints` entry.
+
 ---
 
 ## Layout
 
 This repository is a **single MoonBit module**, `riantr/LunaShield`. The
 registry requires the module namespace to equal the authenticated username, so
-the 21 historical `sast/*` modules were merged into one — the registry serves
-**one artifact per version**, and that artifact has to be the scanner itself.
+the twenty-one `sast/*` coordinates of the pre-merge layout could never be
+published (`moon.mod` says so at the top) — they were merged into one module,
+and the registry serves **one artifact per version**, which has to be the
+scanner itself.
 
 ```
 main.mbt                 root executable package (the one moonx resolves)
@@ -627,6 +661,29 @@ self-contained.
 
 ---
 
+## Capabilities and boundaries
+
+A tool that does not say where its evidence stops is a tool whose silence is
+worth nothing. This is where this one stops — the limits are the ones the
+code enforces, not aspirations.
+
+| Capability | Current scope |
+|---|---|
+| Languages | 13 — C, C++, C#, Go, Java, JavaScript, JSON, MoonBit, PHP, Python, Rust, TypeScript, TSX. A file whose extension no grammar claims is **skipped and reported**, never counted as clean. |
+| Rules | 84, all enabled, each with a CWE number and an OWASP mapping, all carried as **data** inside the artifact. Severity mix: **high 60 / medium 21 / low 3**. |
+| Rule conditions | a fixed whitelist of **16** host-side predicates (8 base plus 8 `*_ignore_case` variants). A rule author chooses one; they cannot write code. |
+| Taint | intra-function confirmation only: a source-to-sink path is looked for **inside one function**, by variable name, in source order. No CFG, no path sensitivity, no inter-procedural reasoning. Off by default; `report` annotates the confidence, `strict` prunes what the analysis refutes. |
+| File reading | a file larger than **8 MiB** is skipped, and so is a binary (a NUL byte) or an invalid-UTF-8 file — each with its own reason in report §8. A syntax error produces a parse warning and the scan continues; at most **20** parse warnings are kept per file. |
+| C rules (MCIL) | the IR-level rules need a file the MCIL front end can read; a plain C source is still scanned by the tree-sitter C grammar, and the IR pass reports a warning instead of a finding. The IR pass exists on `native` and `wasm` only. |
+| Reports | six formats, one analysis. The findings table is **never truncated** — every finding is rendered. The Markdown report's diagrams draw the first **12** findings and say so; the skipped-files table names **8** examples per reason. |
+| Sharding | `--shard i/n` splits by a FNV-1a hash of the relative path, so the shards agree across platforms. The merged shard report is **byte-identical** to a single run. |
+| Baselines | `--baseline <report.json>` matches on the finding fingerprint, so a formatting-only edit does not count as a new finding. |
+| Dataflow | the CFG + worklist engine (`libs/dataflow`) is **not wired into the scan** — it is in the tree, and nothing calls it. |
+| Backends | `native` and `wasm` do everything. `js` and `wasm-gc` have no filesystem and no process, so they scan only the sources handed to them with `--source`. |
+| Not implemented | it is **not** a compiler (it parses source, it does not build it), **not** a proof (a file without a finding is not a proof that the file is safe), and **not** a claim of zero false positives — the fixture rates in [Verification](#verification) are for the current rule set, and they move when the rules move. |
+
+---
+
 ## Verification
 
 `scripts/verify.sh` is the **single authority of the gate**: 14 steps, a
@@ -649,10 +706,12 @@ fixed order, and CI runs the very same script.
 | 13 | the C IR regression (MCIL CFG baseline and the IR-only rules) |
 | 14 | the resident daemon (cache reuse, determinism, the gate, the baseline, shutdown) |
 
-Measured: `scripts/check_golden.py` reports a **detection rate of 100 %
-(84/84) and a false-positive rate of 0 %** on the negative cases. The coverage
-gate: `libs/**` aggregates **91.9 %** (floor 90 %) and every file is ≥ 75 %
-(floor 75 %).
+Measured on the current tree: `scripts/check_golden.py` reports a **detection
+rate of 100 % (84/84) and a false-positive rate of 0 %** on the negative
+cases. The coverage gate: `libs/**` aggregates **91.9 %** (floor 90 %) and
+every file is ≥ 75 % (floor 75 %). The unit suite is **273 / 273** on `native`
+and `wasm`, **219 / 219** on `js` and **218 / 218** on `wasm-gc`; `moon check`
+is **331 / 331 / 11 / 10 warnings and 0 errors** on the four backends.
 
 Steps 4 and 5 run all four backends because the module declares four backends
 in `moon.mod` — **a backend that does not compile is a backend the
@@ -664,6 +723,32 @@ not vendored (it is a 2 MB npm tarball); the gate **says so and skips** the
 check when it is absent, because a gate that cannot run says so out loud
 rather than passing quietly. Step 9 renders a report and parses the diagrams
 in it with the same parser.
+
+**What the CI actually runs**: `windows-latest` and `ubuntu-latest`, with the
+toolchain pinned to `0.10.21+06da1ed44` and `moon` to `0.1.20261117` — the
+workflow installs the pinned toolchain, checks that the installed version
+matches, and then calls `bash scripts/verify.sh`. One failing platform does
+not hide the other's result (`fail-fast: false`).
+
+**What is NOT verified, stated plainly**:
+
+- **No production-load claim.** The numbers in this README are measurements of
+  *this* tree and *this* machine. They are not a benchmark, and no comparison
+  against another scanner is claimed.
+- **The fixture rates are the current rule set's rates.** 100 % detection and
+  0 % false positives are measured over 84 synthetic fixture directories, one
+  positive and one negative case each. They are not a sample of real code, and
+  they say nothing about a rule the pack does not have.
+- **The gate covers the module, not the world.** It proves that this tree
+  compiles on four backends, that its own rules fire on its own fixtures and
+  that its reports are deterministic. It does not prove that the scanner
+  finds a vulnerability in a module it has never seen.
+- **The `js` and `wasm-gc` backends are only partly exercised end to end.**
+  Their unit suites run, and `--source` works, but a directory scan and
+  `moon fetch` need a filesystem those two do not have.
+- **The Mermaid check is skipped when the parser is absent.** The gate says
+  so rather than passing quietly, but a green run without the parser is not
+  the same as a green run with it.
 
 ---
 
@@ -678,32 +763,14 @@ The published wasm artifact is **not self-contained**. It asks the host for
 | `__moonbit_fs_unstable` | 13 | the user's own toolchain, its core |
 | `wasi_snapshot_preview1` | 2 | the host runtime's WASI |
 
-Artifact size: 8,844,474 B. The symbol list is read from the artifact's own
-import section by `scripts/qa/wasm_imports.mjs` — it is not inferred from
-the source.
+Measured on **this tree's** `wasm` build — `_build/wasm/debug/build/apps/scan/scan.wasm`,
+**8,844,474 B** — by `scripts/qa/wasm_imports.mjs`, which reads the artifact's
+own import section; it is not inferred from the source. The release workflow
+builds the published artifact from the same commit with the same pinned
+toolchain, so it is the same contract.
 
 What the host provides is the **user's** toolchain, not this module's pin, so
 the floor is the **toolchain version** and not a dependency version.
-
----
-
-## What this is not
-
-- **Not a rule list.** The published artifact is the scanner; the rules are
-  part of it.
-- **Not a compiler.** It does not compile the project it scans, it parses the
-  source.
-- **Not complete language coverage.** 13 languages and 84 rules cover the
-  common injection, XSS, secret, deserialization, weak-crypto and
-  configuration defect families — not formal verification.
-- **Not a zero-false-positive promise.** The golden fixtures give the
-  detection and false-positive rates **for the current rule set**; change the
-  rules and the numbers move.
-- **Not a complete CLI on `wasm-gc` / `js`.** They scan the sources given
-  with `--source`; a directory scan and `moon fetch` need a filesystem, and
-  only `native` and `wasm` have one.
-- **Not a proof.** A file without a finding is not a proof that the file is
-  safe. The report says so in its own method section.
 
 ---
 
@@ -718,9 +785,11 @@ moonx riantr/LunaShield@latest riantr/moonbit_markdown@latest
 `moonx` downloads the **prebuilt wasm** that mooncakes built for the published
 version, caches it, and runs it — no clone, no local build, and no install
 step. The target is a registry coordinate (`author/module[@version]`) or a
-path; omit it to scan the current directory.
+path, and it is **required**: an empty target slot is an argument error
+(exit code 2), not a scan of the current directory. `--dir .` is the explicit
+spelling of "the current directory".
 
-### Scan the same target again — for a quarter of the time
+### Scan the same target again — for a fraction of the time
 
 ```sh
 # the second run reuses the per-file results of the first
@@ -728,11 +797,11 @@ moonx riantr/LunaShield@latest riantr/moonbit_markdown@latest --incremental
 ```
 
 `--incremental` is the difference between paying for the whole tree on every
-commit and paying only for what changed. Measured here on the published
-artifact: **12,131 ms cold, then 3,331 ms** with `cache: 56 hit, 0 miss` —
-and the report is byte-identical either way. The numbers are in
-[Features](#features); the cache directory is `.lunashield-cache` unless
-`--cache-dir` says otherwise.
+commit and paying only for what changed. Measured here with the native binary
+on the same published module: **15,972 ms cold, then 191 ms** with
+`cache: 56 hit, 0 miss` — and the findings are identical either way. The
+numbers are in [Features](#features); the cache directory is
+`.lunashield-cache` unless `--cache-dir` says otherwise.
 
 ### Run it from a checkout
 
@@ -761,7 +830,17 @@ The target slot pointed at this module itself:
 moonx riantr/LunaShield@latest riantr/LunaShield@latest
 ```
 
-The flags are in [CLI reference](#cli-reference).
+Measured on the published 0.4.0 artifact:
+
+```text
+LunaShield 0.4.0
+files: 416 scanned, 112 skipped, 91 raw hits
+findings: 88 (critical 0, high 64, medium 21, low 3, info 0)
+warnings: 9
+```
+
+The 9 warnings are MCIL parse warnings on the C fixtures, the same as in the
+Example above. The flags are in [CLI reference](#cli-reference).
 
 ---
 
@@ -786,8 +865,10 @@ The flags are in [CLI reference](#cli-reference).
   rewrites the line endings breaks the check.
 - `scripts/vendor_grammars.py --check` verifies what is committed under
   `grammars/ts/`.
-- `scripts/qa/wasm_imports.mjs` reads the **published** artifact's import
-  section, so the host contract above is measured rather than asserted.
+- `scripts/qa/wasm_imports.mjs` reads a wasm artifact's import section and
+  prints the host contract above. It is a **QA helper, not a gate step**: point
+  it at `_build/wasm/debug/build/apps/scan/scan.wasm` and it prints the table
+  from the artifact's own bytes.
 - `scripts/qa/check_mermaid.mjs` parses this README's diagrams and a
   rendered report's diagrams with the official Mermaid parser.
 - Determinism: two runs produce byte-identical `findings.json` and
@@ -813,12 +894,22 @@ cannot be named.
 
 ---
 
-## Attribution
+## Attribution and licence
 
-- License: MIT (see `LICENSE`).
+- Licence: MIT (see `LICENSE`).
 - The 11 community tree-sitter grammars under `grammars/ts/` are vendored
   from `moonbit-community` with their **upstream licences** kept beside
   them, and each carries the patch that makes it compile under the pinned
   toolchain.
 - The vendored MCIL grammar under `grammars/mcil/` is MoonBit's own C IR
   grammar.
+- The vendored MoonBit tree-sitter binding under `grammars/moonbit/` carries
+  the same one-line compatibility patch.
+- The rule pack is **generated**, not hand-written: `scripts/gen_rulepack.py`
+  is the source of truth for `rules.json`, `manifest.json`, the embedded
+  constants and every fixture, and `manifest.json` holds SHA-256 digests over
+  the exact file bytes.
+- `scripts/vendor_grammars.py --check` verifies what is committed under
+  `grammars/ts/`. Each vendored grammar directory carries its own `README.md`
+  naming the upstream package and version, the files that were kept, the
+  patch that was applied, and the upstream licence beside it.
