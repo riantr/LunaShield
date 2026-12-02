@@ -8,7 +8,7 @@ expression. `[N]` marks a non-zero exit code.
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && scan.exe src --rules rules.json --format console
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.js:1:1 JS001 [high] Dynamic code execution via eval()
@@ -20,7 +20,7 @@ warnings: 0
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > rules.json && printf 'console.log(1);\n' > src/a.js && scan.exe src --rules rules.json --format console
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 1 scanned, 0 skipped, 0 raw hits
 findings: 0 (critical 0, high 0, medium 0, low 0, info 0)
 warnings: 0
@@ -30,7 +30,7 @@ warnings: 0
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > rules.json && printf 'eval("console.log(1)");\n' > src/a.js && scan.exe src --rules rules.json --format console
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 1 scanned, 0 skipped, 0 raw hits
 findings: 0 (critical 0, high 0, medium 0, low 0, info 0)
 warnings: 0
@@ -40,7 +40,7 @@ warnings: 0
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && (scan.exe src --rules rules.json --format json --out out > /dev/null; cat out/findings.json)
-{"version":"0.3.1","stats":{"files_scanned":1,"files_skipped":0,"bytes_scanned":17,"raw_hits":1},"warnings":[],"skipped_files":[],"findings":[{"rule_id":"JS001","severity":"high","confidence":"high","cwe":[95],"owasp":["A03:2021"],"primary":{"path":"a.js","line":1,"column":1,"byte_offset":0},"message":"Dynamic code execution via eval()","snippet":"eval","fingerprint":"cad6a9d402bd4d6c926a60f7d06d046c4fdf4b613dab5be32c2189e45cd3da31"}]}
+{"version":"0.4.0","stats":{"files_scanned":1,"files_skipped":0,"bytes_scanned":17,"raw_hits":1},"warnings":[],"skipped_files":[],"findings":[{"rule_id":"JS001","severity":"high","confidence":"high","cwe":[95],"owasp":["A03:2021"],"primary":{"path":"a.js","line":1,"column":1,"byte_offset":0},"message":"Dynamic code execution via eval()","snippet":"eval","fingerprint":"cad6a9d402bd4d6c926a60f7d06d046c4fdf4b613dab5be32c2189e45cd3da31"}]}
 ```
 
 ## HTML report is written to --out with escaped finding text
@@ -55,7 +55,7 @@ Dynamic code execution
 
 ```mooncram
 $ rm -rf base out src && mkdir -p src && printf '%s' '[{"id":"CFG001","language":"json","severity":"high","cwe":[798],"owasp":["A02:2021"],"query":"(pair key: (string) @key value: (string) @val) @pair","predicates":[{"kind":"contains","capture":"key","value":"password"}],"message":"Plaintext password in configuration","enabled":true}]' > rules.json && printf '{"password":"one"}\n' > src/a.json && (scan.exe src --rules rules.json --format json --out base > /dev/null; printf '{"password":"one","db_password":"two"}\n' > src/a.json; scan.exe src --rules rules.json --format console,sarif --out out --baseline base/findings.json --fail-on never; grep -o '"baselineState":"new"' out/findings.sarif; rm -rf base out src)
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 1 scanned, 0 skipped, 2 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.json:1:19 CFG001 [high] Plaintext password in configuration
@@ -67,7 +67,7 @@ warnings: 0
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[],"owasp":[],"query":"(class_declaration name: (identifier) @x)","predicates":[],"message":"class found","enabled":true}]' > rules.json && printf 'function f( {\n' > src/a.js && scan.exe src --rules rules.json --format console
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 1 scanned, 0 skipped, 0 raw hits
 findings: 0 (critical 0, high 0, medium 0, low 0, info 0)
 warnings: 1
@@ -95,7 +95,7 @@ $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity"
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf '%s' '{"version":"1.0.0","languages":[{"language":"javascript","sources":[{"name":"q","node_kind":"member_expression","text_contains":"req.query"}],"sanitizers":[{"name":"esc","callee_contains":"escapeHtml"}],"sinks":[{"rule_id":"JS001","capture":"arg"}]}]}' > taint.json && printf 'function f(req) { eval(req.query.x); }\n' > src/a.js && printf 'function f(req) { eval(escapeHtml(req.query.x)); }\n' > src/b.js && scan.exe src --rules rules.json --taint strict --format console --fail-on never
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 2 scanned, 0 skipped, 2 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.js:1:19 JS001 [high] eval
@@ -106,7 +106,7 @@ warnings: 0
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf '%s' '{"version":"1.0.0","languages":[{"language":"javascript","sources":[{"name":"q","node_kind":"member_expression","text_contains":"req.query"}],"sanitizers":[{"name":"esc","callee_contains":"escapeHtml"}],"sinks":[{"rule_id":"JS001","capture":"arg"}]}]}' > taint.json && printf 'function f(req) { eval(req.query.x); }\n' > src/a.js && printf 'function f(req) { eval(escapeHtml(req.query.x)); }\n' > src/b.js && scan.exe src --rules rules.json --taint off --format console --fail-on never
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 2 scanned, 0 skipped, 2 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 a.js:1:19 JS001 [high] eval
@@ -118,7 +118,7 @@ warnings: 0
 
 ```mooncram
 $ mkdir -p mbt && printf '%s' '[{"id":"MB001","language":"moonbit","severity":"high","cwe":[78],"owasp":["A03:2021"],"query":"(apply_expression (qualified_identifier (package_identifier) @pkg (dot_lowercase_identifier) @fn) (arguments . (argument) @arg)) @call","predicates":[{"kind":"text_equals","capture":"pkg","value":"@process"},{"kind":"text_equals","capture":"fn","value":".run"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Command injection: process.run with untrusted command","enabled":true}]' > rules.json && printf 'fn main {\n  @process.run(cmd, args)\n}\n' > mbt/a.mbt && scan.exe mbt --rules rules.json --format console
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.mbt:2:3 MB001 [high] Command injection: process.run with untrusted command
@@ -137,8 +137,8 @@ error: unknown taint mode 'bogus', expected off|report|strict
 ## Markdown report is a file with Mermaid diagrams
 
 ```mooncram
-$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && (scan.exe src --rules rules.json --format markdown --out out > /dev/null; grep -o '# LunaShield security report - src' out/findings.md; grep -c 'flowchart LR' out/findings.md; grep -o '| `JS001` | high | high |' out/findings.md)
-# LunaShield security report - src
+$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && (scan.exe src --rules rules.json --format markdown --out out > /dev/null; grep -o '# LunaShield security report — src' out/findings.md; grep -c 'flowchart LR' out/findings.md; grep -o '| `JS001` | high | high |' out/findings.md)
+# LunaShield security report — src
 2
 | `JS001` | high | high |
 ```
@@ -155,5 +155,66 @@ findings.md
 
 ```mooncram
 $ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && (scan.exe "$(cd . && pwd -W 2>/dev/null || pwd)/src" --rules rules.json --format markdown --out out > /dev/null; grep -o '| Source root | .* |' out/findings.md)
-| Source root | `src` |
+| Source root | `./src` |
+```
+
+## The report states the version and the pinning strategy
+
+```mooncram
+$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && (scan.exe src --rules rules.json --format markdown --out out > /dev/null; grep -o '| Resolved version | .* |' out/findings.md; grep -o '| Pinning strategy | .* |' out/findings.md)
+| Resolved version | (none) |
+| Pinning strategy | a local path; no version to pin |
+```
+
+## The method summary is a table and the reproduction block is text
+
+```mooncram
+$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && (scan.exe src --rules rules.json --format markdown --out out > /dev/null; grep -o '| Capability | Engine | Precision statement |' out/findings.md; grep -c '^.\{3\}text$' out/findings.md; grep -o 'scan src --rules rules.json --format markdown --out <dir>' out/findings.md)
+| Capability | Engine | Precision statement |
+1
+scan src --rules rules.json --format markdown --out <dir>
+```
+
+## The optional `analyze` verb scans the same target
+
+```mooncram
+$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && scan.exe analyze src --rules rules.json --format console
+LunaShield 0.4.0
+files: 1 scanned, 0 skipped, 1 raw hits
+findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
+a.js:1:1 JS001 [high] Dynamic code execution via eval()
+warnings: 0
+[1]
+```
+
+## `--dir` is the other spelling of the target slot
+
+```mooncram
+$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && scan.exe --dir src --rules rules.json --format console
+LunaShield 0.4.0
+files: 1 scanned, 0 skipped, 1 raw hits
+findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
+a.js:1:1 JS001 [high] Dynamic code execution via eval()
+warnings: 0
+[1]
+```
+
+## A target and `--dir` cannot be combined
+
+```mooncram
+$ rm -rf src out && mkdir -p src && printf 'eval(userInput);\n' > src/a.js && scan.exe src --dir src --format console
+error: a target and --dir cannot be combined
+[2]
+```
+
+## `--exclude` skips a directory, exactly like `--ignore`
+
+```mooncram
+$ rm -rf src out && mkdir -p src/skipped && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && printf 'eval(userInput);\n' > src/skipped/b.js && scan.exe src --exclude skipped --rules rules.json --format console
+LunaShield 0.4.0
+files: 1 scanned, 1 skipped, 1 raw hits
+findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
+a.js:1:1 JS001 [high] Dynamic code execution via eval()
+warnings: 0
+[1]
 ```

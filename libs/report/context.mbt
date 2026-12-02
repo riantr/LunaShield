@@ -10,6 +10,37 @@
 // about the analysis -- it is a fact about the request.
 
 ///|
+/// The pinning sentence of a target that carries no version: a local tree.
+pub const LOCAL_PATH_PINNING : String = "a local path; no version to pin"
+
+///|
+/// The pinning sentence of an inline scan: there is no tree and no version.
+pub const INLINE_PINNING : String = "inline sources; no version to pin"
+
+///|
+/// How the version of the scanned tree was pinned.
+///
+/// This is a FACT about the run, not a sentence: the CLI says which kind of
+/// pinning happened and the reporter says it in words. The split matters
+/// because the version is user-supplied text -- it goes through the report's
+/// escaping, and the escaping of a whole sentence is not the escaping of a
+/// version inside it.
+#derive(Debug, Eq)
+pub(all) enum Pinning {
+  /// The coordinate named its version. Nothing was resolved.
+  Explicit
+  /// The coordinate said `@latest`, and the run scanned what it resolved to.
+  Latest
+  /// The coordinate named no version, and the run scanned what it resolved
+  /// to.
+  Unspecified
+  /// A local tree: there is no version to pin.
+  LocalPath
+  /// Inline sources: there is no tree and no version.
+  Inline
+}
+
+///|
 /// What the run was asked to scan, and what it actually scanned.
 pub(all) struct ReportContext {
   /// The target as the user named it: a directory, a module coordinate, or
@@ -17,6 +48,11 @@ pub(all) struct ReportContext {
   target : String
   /// Where the code was read from. Empty for an inline scan.
   source_root : String
+  /// The version of the tree that was scanned, or "" when the target carries
+  /// none -- a local tree, or inline sources.
+  resolved_version : String
+  /// How that version was pinned.
+  pinning : Pinning
   /// The rule pack that ran: a path, or "embedded in the artifact".
   rule_pack : String
   /// The taint mode the run used, as its stable name.
@@ -34,11 +70,41 @@ pub fn empty_context() -> ReportContext {
   {
     target: "(inline sources)",
     source_root: "",
+    resolved_version: "",
+    pinning: Inline,
     rule_pack: "embedded in the artifact",
     taint_mode: "off",
     rule_languages: Map([]),
     reproduce: "scan --format markdown --out <dir>",
   }
+}
+
+///|
+/// The source root as the report prints it.
+///
+/// A RELATIVE path gets a `./` prefix. The prefix is what tells a reader
+/// that the name is a LOCATION and not a name: `src` could be a directory
+/// anywhere, and `./src` is the one in front of the reader. An ABSOLUTE path
+/// already says where it is, so it is left alone -- and so is a path that
+/// already carries the prefix, or that starts with `..`, because
+/// `./../x` would be a worse name than `../x`.
+pub fn display_root(path : String) -> String {
+  if path.length() == 0 {
+    return path
+  }
+  // A POSIX absolute path, a Windows absolute path and a UNC path all name a
+  // location already.
+  if path.has_prefix("/") || path.has_prefix("\\") {
+    return path
+  }
+  // A Windows drive letter: `C:\src`.
+  if path.length() >= 2 && path[1] == ':' {
+    return path
+  }
+  if path.has_prefix("./") || path.has_prefix("../") {
+    return path
+  }
+  "./" + path
 }
 
 ///|

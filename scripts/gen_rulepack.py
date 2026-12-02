@@ -874,8 +874,8 @@ def build():
         # Keep in sync with the module version and pack.mbt: this is
         # the rule pack SNAPSHOT version, not the taint spec format version
         # (that one stays "1.0.0" inside taint.json and is a separate thing).
-        "version": "0.3.1",
-        "analyzer_min_version": "0.3.1",
+        "version": "0.4.0",
+        "analyzer_min_version": "0.4.0",
         "rules_file": "rules.json",
         "rules_sha256": sha,
     }

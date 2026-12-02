@@ -118,9 +118,9 @@ pub async fn fetch_module(coord : Coordinate, cwd : String) -> FetchResult {
 /// never read -- which is the worst thing a security scanner can say. So it
 /// fails with an argument error instead, and the message names what was not
 /// found.
-pub async fn resolve_target(root : String, cwd : String) -> String {
+pub async fn resolve_target(root : String, cwd : String) -> TargetResolution {
   if @fs.exists(path_join(cwd, root)) {
-    return root
+    return local_resolution(root)
   }
   match parse_coordinate(root) {
     None => fail("no such directory, and not a module coordinate: " + root)
@@ -129,7 +129,7 @@ pub async fn resolve_target(root : String, cwd : String) -> String {
       if !fetched.ok {
         fail("cannot fetch " + root + ": " + fetched.note)
       }
-      fetched.root
+      fetched_resolution(fetched.root, coord.version, fetched.version)
     }
   }
 }

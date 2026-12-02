@@ -69,8 +69,16 @@ pub fn run_sync(args : Array[String]) -> Unit {
     }
   }
   // This backend has no filesystem, so there is no directory to report and the
-  // Markdown report goes to STDOUT like every other format here.
-  let ctx = report_context(opts, "", outcome.rule_languages)
+  // Markdown report goes to STDOUT like every other format here. There is no
+  // working directory either, so the paths in the report stay as they were
+  // given.
+  let ctx = report_context(
+    opts,
+    "",
+    outcome.rule_languages,
+    inline_resolution(),
+    "",
+  )
   for entry in render(opts, outcome, ctx) {
     println(entry.text)
   }

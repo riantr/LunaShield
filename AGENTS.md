@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.3.1`, and its license is **MIT** (the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.4.0`, and its license is **MIT** (the
   `LICENSE` file, and `license = "MIT"` in `moon.mod` — the registry shows that field next to the
   package, so the two have to agree). The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
@@ -166,6 +166,32 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
 - The Mermaid diagrams in the report are parsed by the **official** parser in gate step 9,
   the same one the README diagrams use. A diagram that would not render would otherwise ship.
 
+## The peer contract with `riantr/LunaFlow`
+
+The two analyzers are peers, and the peer contract is the SAME invocation, the SAME report
+skeleton and the SAME vocabulary. It is a contract, not a coincidence, so a change to one side
+that breaks the other side is a change that needs saying out loud.
+
+- The invocation is `moonx riantr/LunaShield@latest <target> [flags]`, and the target slot takes
+  a coordinate or a path. `--dir <dir>` is the OTHER spelling of that slot and `--exclude <dir>`
+  is the other spelling of `--ignore`; the optional leading verb `analyze` reads like a command
+  and costs nothing.
+- The `analyze` verb is LEXICAL, not a filesystem question: it is a verb only when a TARGET
+  follows it, and a following OPTION is not a target. So `scan analyze --format json` still
+  scans a directory named `analyze`, and a target that is really named `analyze` is written
+  `./analyze`. The rule is lexical because two of the four backends have no filesystem to ask.
+- The report's §1 states the version that was scanned and HOW it was pinned, and the pinning
+  sentence is rendered from a FACT (`Pinning` in `libs/report/context.mbt`), not from a
+  sentence the CLI composed: the version is user-supplied text and it goes through the table
+  cell escaping, while the words around it are the report's own.
+- The report's §9 is a TABLE of `Capability | Engine | Precision statement`, and every row
+  states where its claim STOPS. §10 is a ```text block carrying the command that reproduces the
+  run, with the analysis parameters that were in effect.
+- The differences are DELIBERATE and each one is a place where this tool is strictly better or
+  the two measure different things: the target slot is REQUIRED here (an empty target is an
+  argument error, not a scan of the current directory), the exit code is MEANINGFUL here, the
+  findings table is never truncated, and §3–§8 are different analysis domains.
+
 ## Testing instructions
 
 - Unit: `moon test --target native` (needs Clang/MSVC + SDK). The JS backend is partial — `async`/`fs`
@@ -235,7 +261,7 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   tag. The tag must equal the `version` in the **root** `moon.mod`; the workflow refuses to publish
   otherwise, and it re-runs the full gate on the tagged commit first
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.3.1`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.0`
 
 ## PR & commit conventions
 

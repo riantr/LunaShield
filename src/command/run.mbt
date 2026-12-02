@@ -65,11 +65,16 @@ async fn load_taint(
 ///
 /// The second value is the directory that was actually read, which is empty
 /// for an inline scan. The report names it, and it is not the same as the
-/// target the user typed when the target was a coordinate.
-async fn run_scan(opts : Opts) -> (@orchestrator.ScanOutcome, String) {
+/// target the user typed when the target was a coordinate. The third value
+/// is what the target turned out to be -- the tree, its version, and how
+/// that version was pinned.
+async fn run_scan(
+  opts : Opts,
+  cwd : String,
+) -> (@orchestrator.ScanOutcome, String, TargetResolution) {
   if opts.sources.length() > 0 {
     if opts.rules_path.length() == 0 {
-      return (scan_inline(opts), "")
+      return (scan_inline(opts), "", inline_resolution())
     }
     let pack = load_pack(opts.rules_path)
     let taint = load_taint(
@@ -83,7 +88,7 @@ async fn run_scan(opts : Opts) -> (@orchestrator.ScanOutcome, String) {
       taint.spec,
       opts.sources,
     )
-    (outcome, "")
+    (outcome, "", inline_resolution())
   } else {
     guard HAS_FILESYSTEM else {
       fail(
@@ -92,18 +97,14 @@ async fn run_scan(opts : Opts) -> (@orchestrator.ScanOutcome, String) {
       )
     }
     // `moonx` passes the TARGET as argv[1], and the target is usually a
-    // coordinate. The fetch runs in the CURRENT directory, which is where
-    // the caller's project root is and therefore where `.repos` belongs.
-    let cwd = match @env.current_dir() {
-      Some(dir) => dir
-      None => "."
-    }
-    let target = resolve_target(opts.config.root, cwd)
-    let outcome = scan_tree({ ..opts.config, root: target, })
+    // coordinate. The fetch ran in the CURRENT directory, which is where the
+    // caller's project root is and therefore where `.repos` belongs.
+    let resolution = resolve_target(opts.config.root, cwd)
+    let outcome = scan_tree({ ..opts.config, root: resolution.root, })
     // The report names the tree it read. A coordinate is fetched into an
     // ABSOLUTE path under the working directory, and an absolute path in the
     // report would make it differ from machine to machine.
-    (outcome, @report.relativize_path(target, cwd))
+    (outcome, @report.relativize_path(resolution.root, cwd), resolution)
   }
 }
 
@@ -147,7 +148,14 @@ async fn emit(
 /// where `moonx` puts it.
 pub async fn run(args : Array[String]) -> Unit {
   let opts = parse_args(args)
-  let (outcome, source_root) = run_scan(opts) catch {
+  // The fetch runs in the CURRENT directory, which is where the caller's
+  // project root is and therefore where `.repos` belongs. It is also what
+  // the report's paths are made relative to.
+  let cwd = match @env.current_dir() {
+    Some(dir) => dir
+    None => "."
+  }
+  let (outcome, source_root, resolution) = run_scan(opts, cwd) catch {
     @orchestrator.ScanError(message~) => {
       println("error: \{message}")
       @env.exit(2)
@@ -173,7 +181,13 @@ pub async fn run(args : Array[String]) -> Unit {
     }
     result = @core.keep_new(@core.mark_baseline(result, known))
   }
-  let ctx = report_context(opts, source_root, outcome.rule_languages)
+  let ctx = report_context(
+    opts,
+    source_root,
+    outcome.rule_languages,
+    resolution,
+    cwd,
+  )
   emit(opts, { ..outcome, result, }, ctx)
   if gated(opts, result) {
     @env.exit(1)

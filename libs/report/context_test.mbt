@@ -84,3 +84,35 @@ test "report context: the working directory itself is left alone" {
 test "report context: an empty working directory changes nothing" {
   assert_eq(@report.relativize_path("/home/me/proj", ""), "/home/me/proj")
 }
+
+///|
+test "report context: a relative source root gets a ./ prefix" {
+  // The prefix is what says the name is a LOCATION: `src` could be a
+  // directory anywhere, and `./src` is the one in front of the reader.
+  assert_eq(@report.display_root("src"), "./src")
+  assert_eq(
+    @report.display_root(".repos/riantr/moonbit_markdown/0.1.4"),
+    "./.repos/riantr/moonbit_markdown/0.1.4",
+  )
+}
+
+///|
+test "report context: an absolute source root is left alone" {
+  assert_eq(@report.display_root("/home/me/proj/src"), "/home/me/proj/src")
+  assert_eq(@report.display_root("C:\\work\\src"), "C:\\work\\src")
+  assert_eq(
+    @report.display_root("\\\\server\\share\\src"),
+    "\\\\server\\share\\src",
+  )
+}
+
+///|
+test "report context: a source root that already carries the prefix is left alone" {
+  assert_eq(@report.display_root("./src"), "./src")
+  assert_eq(@report.display_root("../src"), "../src")
+}
+
+///|
+test "report context: an empty source root stays empty" {
+  assert_eq(@report.display_root(""), "")
+}

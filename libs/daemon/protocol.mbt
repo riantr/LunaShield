@@ -271,10 +271,14 @@ pub async fn handle_request(text : String) -> DaemonResponse {
   }
   let reports : Array[ReportPayload] = []
   // The daemon knows the root it was asked to scan, so its Markdown report
-  // names the same target the CLI's would.
+  // names the same target the CLI's would. It resolves NOTHING -- the client
+  // named a tree, and the tree is scanned where it stands -- so there is no
+  // version to pin.
   let ctx : @report.ReportContext = {
     target: cfg.root,
     source_root: cfg.root,
+    resolved_version: "",
+    pinning: @report.LocalPath,
     rule_pack: if cfg.rules_path.length() > 0 {
       cfg.rules_path
     } else {

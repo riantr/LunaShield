@@ -4,6 +4,7 @@ package "riantr/LunaShield/src/command"
 import {
   "riantr/LunaShield/libs/config",
   "riantr/LunaShield/libs/orchestrator",
+  "riantr/LunaShield/libs/report",
 }
 
 // Values
@@ -17,6 +18,12 @@ pub fn compare_versions(String, String) -> Int32
 
 pub async fn fetch_module(Coordinate, String) -> FetchResult
 
+pub fn fetched_resolution(String, String, String) -> TargetResolution
+
+pub fn inline_resolution() -> TargetResolution
+
+pub fn local_resolution(String) -> TargetResolution
+
 pub fn parse_coordinate(String) -> Coordinate?
 
 pub fn path_join(String, String) -> String
@@ -25,11 +32,13 @@ pub fn pin_version(Array[String]) -> String
 
 pub async fn read_text_file(String) -> String?
 
-pub async fn resolve_target(String, String) -> String
+pub async fn resolve_target(String, String) -> TargetResolution
 
 pub async fn run(Array[String]) -> Unit
 
 pub async fn scan_tree(@config.ScanConfig) -> @orchestrator.ScanOutcome
+
+pub fn strip_verb(Array[String]) -> Array[String]
 
 pub async fn write_report_file(String, String, String) -> String
 
@@ -61,6 +70,13 @@ pub(all) struct ReportEntry {
   format : String
   file_name : String?
   text : String
+}
+
+pub(all) struct TargetResolution {
+  root : String
+  version : String
+  pinning : @report.Pinning
+  fetched : Bool
 }
 
 // Type aliases

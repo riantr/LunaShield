@@ -3,6 +3,8 @@ fn ctx() -> @report.ReportContext {
   {
     target: "riantr/moonbit_markdown@0.1.4",
     source_root: ".repos/riantr/moonbit_markdown/0.1.4",
+    resolved_version: "0.1.4",
+    pinning: @report.Explicit,
     rule_pack: "embedded in the artifact",
     taint_mode: "off",
     rule_languages: { "JS001": "javascript", "MB001": "moonbit" },
@@ -76,7 +78,7 @@ test "markdown: the report is a titled document with numbered sections" {
   )
   assert_true(
     text.has_prefix(
-      "# LunaShield security report - riantr/moonbit_markdown@0.1.4\n",
+      "# LunaShield security report — riantr/moonbit_markdown@0.1.4\n",
     ),
   )
   assert_true(text.contains("## 1. Acquisition and version pinning\n"))
@@ -92,17 +94,55 @@ test "markdown: the report is a titled document with numbered sections" {
 }
 
 ///|
-test "markdown: the acquisition table names the target, the root and the pack" {
+test "markdown: the acquisition table names the target, the version and the pack" {
   let text = @report.render_markdown(result_with([], [], 0), ctx())
   assert_true(
     text.contains("| Requested target | `riantr/moonbit_markdown@0.1.4` |"),
   )
+  assert_true(text.contains("| Resolved version | `0.1.4` |"))
   assert_true(
-    text.contains("| Source root | `.repos/riantr/moonbit_markdown/0.1.4` |"),
+    text.contains(
+      "| Pinning strategy | explicit version `0.1.4`; no resolution step |",
+    ),
+  )
+  assert_true(
+    text.contains("| Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |"),
   )
   assert_true(text.contains("| Rule pack | embedded in the artifact |"))
   assert_true(text.contains("| Taint mode | off |"))
-  assert_true(text.contains("| Analyzer | LunaShield 0.3.1 |"))
+  assert_true(text.contains("| Analyzer | LunaShield 0.4.0 |"))
+}
+
+///|
+test "markdown: a resolved coordinate says which tree was scanned" {
+  let resolved = @report.ReportContext::{
+    ..ctx(),
+    resolved_version: "0.1.4",
+    pinning: @report.Latest,
+  }
+  let text = @report.render_markdown(result_with([], [], 0), resolved)
+  assert_true(text.contains("| Resolved version | `0.1.4` |"))
+  assert_true(
+    text.contains(
+      "| Pinning strategy | `@latest` resolved to `0.1.4`; that tree is what was scanned |",
+    ),
+  )
+}
+
+///|
+test "markdown: a local tree says that there is no version to pin" {
+  let tree = @report.ReportContext::{
+    ..ctx(),
+    source_root: "src",
+    resolved_version: "",
+    pinning: @report.LocalPath,
+  }
+  let text = @report.render_markdown(result_with([], [], 0), tree)
+  assert_true(text.contains("| Resolved version | (none) |"))
+  assert_true(
+    text.contains("| Pinning strategy | a local path; no version to pin |"),
+  )
+  assert_true(text.contains("| Source root | `./src` |"))
 }
 
 ///|
@@ -111,6 +151,10 @@ test "markdown: an inline scan says so instead of naming a directory" {
   let text = @report.render_markdown(result_with([], [], 0), empty)
   assert_true(text.contains("| Requested target | `(inline sources)` |"))
   assert_true(text.contains("(inline sources, no directory was read)"))
+  assert_true(text.contains("| Resolved version | (none) |"))
+  assert_true(
+    text.contains("| Pinning strategy | inline sources; no version to pin |"),
+  )
 }
 
 ///|
@@ -340,7 +384,42 @@ test "markdown: the reproduction command is the one that was run" {
   let text = @report.render_markdown(result_with([], [], 0), ctx())
   assert_true(
     text.contains(
-      "```sh\nmoonx riantr/LunaShield@latest riantr/moonbit_markdown@0.1.4\n```",
+      "```text\nmoonx riantr/LunaShield@latest riantr/moonbit_markdown@0.1.4\n```",
+    ),
+  )
+}
+
+///|
+test "markdown: the method summary is a table of capability, engine and limit" {
+  let text = @report.render_markdown(result_with([], [], 0), ctx())
+  assert_true(text.contains("| Capability | Engine | Precision statement |"))
+  assert_true(
+    text.contains(
+      "| Parsing | tree-sitter grammars, one per registered language |",
+    ),
+  )
+  assert_true(
+    text.contains(
+      "| Rule matching | data-driven tree-sitter queries plus host-side predicates |",
+    ),
+  )
+  assert_true(text.contains("| C rules (MCIL) |"))
+  assert_true(text.contains("| Taint |"))
+  assert_true(text.contains("| Scoring and suppression |"))
+  assert_true(
+    text.contains(
+      "| Fingerprints | SHA-256 over the rule id and the normalized snippet |",
+    ),
+  )
+  // Every row has to state where its claim stops: a method that does not say
+  // what it cannot prove is a method whose silence is worth nothing.
+  assert_true(text.contains("never counted as clean"))
+  assert_true(text.contains("a pattern is not a proof"))
+  // The old prose is gone, and its caveat survives as a sentence.
+  assert_true(!text.contains("Every source file whose extension is registered"))
+  assert_true(
+    text.contains(
+      "It does not execute the code, and a file without a finding is not a proof that the file is safe.",
     ),
   )
 }
@@ -386,6 +465,8 @@ test "context: an empty context knows nothing and says so" {
   let empty = @report.empty_context()
   assert_eq(empty.target, "(inline sources)")
   assert_eq(empty.source_root, "")
+  assert_eq(empty.resolved_version, "")
+  assert_eq(empty.pinning, @report.Inline)
   assert_eq(empty.rule_pack, "embedded in the artifact")
   assert_eq(empty.taint_mode, "off")
   assert_eq(@report.language_of(empty, "JS001"), "(unknown)")

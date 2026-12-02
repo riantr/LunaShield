@@ -72,10 +72,10 @@ that says whether the build should be blocked.
 
   | Backend | `moon check` | `moon test` | What it can do |
   |---|---|---|---|
-  | `native` | 331 warnings / **0 errors** | **255 / 255** | everything: directory scans, `moon fetch`, report files |
-  | `wasm` | 331 warnings / **0 errors** | **255 / 255** | everything, and this is the artifact the registry serves |
-  | `js` | 11 warnings / **0 errors** | **201 / 201** | inline sources only (`--source`) |
-  | `wasm-gc` | 10 warnings / **0 errors** | **200 / 200** | inline sources only (`--source`) |
+  | `native` | 331 warnings / **0 errors** | **273 / 273** | everything: directory scans, `moon fetch`, report files |
+  | `wasm` | 331 warnings / **0 errors** | **273 / 273** | everything, and this is the artifact the registry serves |
+  | `js` | 11 warnings / **0 errors** | **219 / 219** | inline sources only (`--source`) |
+  | `wasm-gc` | 10 warnings / **0 errors** | **218 / 218** | inline sources only (`--source`) |
 
   The difference comes from **upstream**: `moonbitlang/core/async/fs` and
   `.../process` exist on `native` and `wasm` only (the toolchain declares
@@ -161,7 +161,7 @@ that says whether the build should be blocked.
 
   Measured on the `tests/fixtures` tree of the Example below (252 files, 85
   findings), with all six formats produced in one run: `findings.json`
-  28,101 B, `findings.sarif` 36,567 B, `findings.md` 20,640 B, `junit.xml`
+  28,101 B, `findings.sarif` 36,567 B, `findings.md` 22,160 B, `junit.xml`
   15,000 B, `findings.html` 10,251 B.
 
 * The Markdown report
@@ -175,7 +175,7 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.3.1
+  LunaShield 0.4.0
   files: 56 scanned, 17 skipped, 8 raw hits
   findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
   ...
@@ -237,7 +237,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.3.1`) that declares the sources, sinks and propagation
+  package version `0.4.0`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -250,6 +250,8 @@ The module is a library plus an executable, so "what you get" is a set of
 | You call | You get back | Shape |
 |---|---|---|
 | `scan <coord>` | the console report and the Markdown report | stdout + `findings.md` |
+| `scan analyze <coord>` | the same scan — the verb is optional | stdout + `findings.md` |
+| `scan --dir <dir>` | the same scan — `--dir` is the other spelling of the target slot | stdout + `findings.md` |
 | `scan --format json` | machine-readable findings with fingerprints | `findings.json` |
 | `scan --format sarif` | SARIF 2.1.0 with `partialFingerprints` | `findings.sarif` |
 | `scan --format junit` | a CI test report | `junit.xml` |
@@ -301,14 +303,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.3.1
+moon add riantr/LunaShield@0.4.0
 ```
 
 `moon.mod` then carries:
 
 ```toml
 import {
-  "riantr/LunaShield@0.3.1",
+  "riantr/LunaShield@0.4.0",
 }
 ```
 
@@ -373,32 +375,40 @@ can be wrong**.
 ## CLI reference
 
 ```
-usage: scan [<root>] [options]
-  --lang <csv>          languages to scan (default: all)
-  --rules <path>        rule pack directory or rules.json
-                        (default: the rule pack embedded in the artifact)
-  --source <path>=<txt> scan an inline source; repeatable. A source given
-                        this way needs no filesystem, so it works on every
-                        backend
-  --format <csv>        console,json,junit,sarif,html,markdown
-                        (default: console,markdown; the markdown report is
-                        always written as a FILE, never to stdout)
-  --out <dir>           write reports into dir instead of stdout
-  --fail-on <severity>  critical|high|medium|low|info|never (default: high)
-  --shard <i>/<n>       scan only shard i of n
-  --ignore <pattern>    extra ignore pattern (repeatable)
-  --max-concurrency <n> per-file concurrency (default: 4)
-  --incremental         reuse per-file results from --cache-dir
-  --cache-dir <dir>     cache location (default: .lunashield-cache)
-  --fast-cache          trust (size, mtime) and skip reading unchanged files
-                        (implies --incremental; opt-in, mtime is not a content proof)
-  --taint <mode>        off|report|strict taint analysis (default: off)
-  --baseline <path>     JSON report from an earlier scan; report only new findings
+moonx riantr/LunaShield@latest <target> [flags]
 ```
 
-`--source` may be repeated. **A path and `--source` cannot be combined** —
-one is a directory, the other is inline source. `--source` is the route that
-lets a backend without a filesystem (`js`, `wasm-gc`) do a real analysis:
+This is the same shape `riantr/LunaFlow@latest` publishes, so the two analyzers
+take the same invocation:
+
+```
+moonx riantr/LunaFlow@latest <target> [flags]
+```
+
+| flag | meaning |
+|---|---|
+| `<target>` | registry coordinate (`author/module[@version]`) or a path — the tree to scan. **Required**: a scanner that never read a target must not say the target is clean, so an empty target slot is an argument error (exit code 2), not a scan of the current directory. `--dir .` is the explicit spelling of "the current directory". |
+| `analyze` | an optional leading **verb**: `scan analyze <target>` is the same as `scan <target>`. It is a verb only when a target follows it, so `scan analyze --format json` still scans a directory named `analyze`; a target that is really named `analyze` is written `./analyze`. |
+| `--dir <dir>` | a tree to analyse, where it stands. It is the older spelling of the target slot and it takes the same coordinate or path. A target and `--dir` cannot be combined. |
+| `--lang <csv>` | the languages to scan (default: all thirteen). |
+| `--rules <path>` | a rule pack directory or a `rules.json` (default: the rule pack **embedded in the artifact**, so the published WASM module scans without a pack on disk). |
+| `--source <path>=<text>` | scan an inline source; repeatable. A source given this way needs no filesystem, so it works on every backend. |
+| `--format <csv>` | `console`, `json`, `junit`, `sarif`, `html`, `markdown` (default: `console,markdown`). The markdown report is always written as a **FILE**, never to stdout — a diagram is worth nothing in a terminal. |
+| `--out <dir>` | where the reports are written (default: stdout, except the markdown report, which lands in the current directory and says where). |
+| `--fail-on <severity>` | `critical`\|`high`\|`medium`\|`low`\|`info`\|`never` (default: `high`). The scan exits **1** when a finding is at or above it — the one thing the peer tool cannot do, because MoonBit exposes no process-exit entry point there. |
+| `--shard <i>/<n>` | scan only shard `i` of `n`. The merged shard report is byte-identical to a single run. |
+| `--ignore <pattern>` | an extra ignore pattern (repeatable). It is a gitignore-style rule, so a directory name is a rule. |
+| `--exclude <dir>` | a directory to skip; the other spelling of `--ignore`. Repeatable. |
+| `--max-concurrency <n>` | how many files are scanned at once (default: `4`). |
+| `--incremental` | reuse per-file results from `--cache-dir`, so a repeat scan follows the churn and not the size of the tree. |
+| `--cache-dir <dir>` | where the cache lives (default: `.lunashield-cache`). |
+| `--fast-cache` | trust `(size, mtime)` and skip reading unchanged files (implies `--incremental`; opt-in, mtime is not a content proof). |
+| `--taint <mode>` | `off`\|`report`\|`strict` taint analysis (default: `off`). `report` annotates the confidence, `strict` also drops the hits the analysis refutes. |
+| `--baseline <path>` | a JSON report from an earlier scan; report only the findings that are new. |
+
+A path and `--source` cannot be combined — one is a directory, the other is
+inline source. `--source` is the route that lets a backend without a filesystem
+(`js`, `wasm-gc`) do a real analysis:
 
 ```sh
 scan --source 'app.py=eval(user_input)' --format console
@@ -407,12 +417,55 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
 warnings: 0
 ```
+
+---
+
+## Aligned with `riantr/LunaFlow`
+
+The two analyzers are peers: the same invocation, the same report skeleton and
+the same vocabulary. The table says what is shared and what is not.
+
+| | `riantr/LunaFlow` | `riantr/LunaShield` |
+|---|---|---|
+| invocation | `moonx riantr/LunaFlow@latest <target> [flags]` | `moonx riantr/LunaShield@latest <target> [flags]` |
+| the verb | `LunaFlow analyze <coord>` | `scan analyze <coord>` — optional, and the same scan without it |
+| the target slot | a coordinate or a path | a coordinate or a path |
+| `--dir <dir>` | the older spelling of the target slot | the same, and it takes the same coordinate or path |
+| `--exclude <dir>` | a directory to skip, repeatable | the same (`--ignore` is the other spelling) |
+| report title | `# LunaFlow analysis report — <target>` | `# LunaShield security report — <target>` |
+| §1 | Requested coordinate / Resolved version / Pinning strategy / Source root | Requested target / Resolved version / Pinning strategy / Source root |
+| §9 | `Capability \| Engine \| Precision statement` | the same three columns, one row per capability |
+| §10 | a `text` block with the command that reproduces the run | the same, with the analysis parameters that were in effect |
+
+**The differences are deliberate.** Each one is either a place where this tool
+is strictly better, or a place where the two tools measure different things:
+
+* **The target slot is required here.** An empty target is an argument error
+  (exit code 2), not a scan of the current directory: *a scanner that never
+  read a target must not report the target as clean*. `--dir .` is the
+  explicit spelling of "the current directory".
+* **The exit code means something here.** LunaFlow cannot exit non-zero —
+  MoonBit exposes no process-exit entry point in the packages available
+  there — so a caller must read its output, not its exit code. LunaShield
+  exits **1** when a finding is at or above `--fail-on`, and that is what the
+  CI gate uses.
+* **The findings table is never truncated.** LunaFlow caps a table at
+  `--max-findings` and spills the rest into a `_findings.jsonl` sidecar;
+  LunaShield renders every finding it has.
+* **§3–§8 are different domains.** LunaFlow reports control flow, data flow,
+  value ranges and slicing; LunaShield reports the security funnel, the
+  severities, the findings, the rules that fired and the files that were
+  skipped. The section numbers and the skeleton around them are the same; the
+  middle of the document is not, because the two analyse different things.
+* **The artifacts are named differently** — `findings.md` here, a report plus a
+  trace, a findings sidecar and a summary there — and the markdown report is
+  always a **file**: a Mermaid diagram is worth nothing in a terminal.
 
 ---
 
@@ -422,7 +475,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -437,7 +490,7 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.3.1
+LunaShield 0.4.0
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -454,7 +507,7 @@ The same target, the first lines of the Markdown report (measured output,
 `--format markdown --out out`):
 
 ```markdown
-# LunaShield security report - riantr/moonbit_markdown@0.1.4
+# LunaShield security report — riantr/moonbit_markdown@0.1.4
 
 > Multi-language static application security testing: tree-sitter parsing,
 > data-driven rules with CWE and OWASP mapping, and optional taint analysis.
@@ -464,17 +517,38 @@ The same target, the first lines of the Markdown report (measured output,
 | Item | Value |
 | --- | --- |
 | Requested target | `riantr/moonbit_markdown@0.1.4` |
-| Source root | `.repos/riantr/moonbit_markdown/0.1.4` |
+| Resolved version | `0.1.4` |
+| Pinning strategy | explicit version `0.1.4`; no resolution step |
+| Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.3.1 |
+| Analyzer | LunaShield 0.4.0 |
 ```
+
+Section 9 is a table of **what was attempted, what did it, and where the claim
+stops** — the same three columns `riantr/LunaFlow` publishes:
+
+```markdown
+| Capability | Engine | Precision statement |
+| --- | --- | --- |
+| Parsing | tree-sitter grammars, one per registered language | every file whose extension a grammar claims is parsed; a file no grammar claims is SKIPPED and reported in section 8, never counted as clean |
+| Rule matching | data-driven tree-sitter queries plus host-side predicates | a match survives only if the rule's predicates accept it; the pack encodes patterns, and a pattern is not a proof |
+```
+
+and section 10 is the command that reproduces the run, with the analysis
+parameters that were in effect:
+
+````markdown
+```text
+moonx riantr/LunaShield@latest riantr/moonbit_markdown@0.1.4
+```
+````
 
 The one SARIF result for that run looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.3.1",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.0",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}}]}},
  "results":[{"ruleId":"JS003","level":"error",
@@ -526,7 +600,7 @@ grammars/ts/             11 vendored community tree-sitter grammars (trimmed, pa
 rulepacks/official/      the 84 rules (generated) + the embedded constants + the self-check
 tests/fixtures/          84 rule fixture directories (positive / negative / expected.json)
 tests/integration/       integration tests
-tests/cram/              CLI end-to-end tests (26 cases)
+tests/cram/              CLI end-to-end tests (32 cases)
 scripts/                 the acceptance gates and the tooling
 ```
 
@@ -567,7 +641,7 @@ fixed order, and CI runs the very same script.
 | 5 | `moon test` — **all four backends** |
 | 6 | `moon fmt --check` + the Mermaid syntax of this README's diagrams |
 | 7 | rules-validate acceptance (exit codes 0 / 2, with line and column diagnostics) |
-| 8 | cram end-to-end (**26 cases**) |
+| 8 | cram end-to-end (**32 cases**) |
 | 9 | the golden rule pack check (84 rules, detection ≥ 90 %, false positives ≤ 10 %) |
 | 10 | the line coverage gate (`libs/**` aggregate ≥ 90 %, every file ≥ 75 %) |
 | 11 | shard equivalence (the merged report is **byte-identical** to a single run) |
@@ -577,7 +651,7 @@ fixed order, and CI runs the very same script.
 
 Measured: `scripts/check_golden.py` reports a **detection rate of 100 %
 (84/84) and a false-positive rate of 0 %** on the negative cases. The coverage
-gate: `libs/**` aggregates **91.8 %** (floor 90 %) and every file is ≥ 75 %
+gate: `libs/**` aggregates **91.9 %** (floor 90 %) and every file is ≥ 75 %
 (floor 75 %).
 
 Steps 4 and 5 run all four backends because the module declares four backends
@@ -604,7 +678,7 @@ The published wasm artifact is **not self-contained**. It asks the host for
 | `__moonbit_fs_unstable` | 13 | the user's own toolchain, its core |
 | `wasi_snapshot_preview1` | 2 | the host runtime's WASI |
 
-Artifact size: 8,830,486 B. The symbol list is read from the artifact's own
+Artifact size: 8,844,474 B. The symbol list is read from the artifact's own
 import section by `scripts/qa/wasm_imports.mjs` — it is not inferred from
 the source.
 

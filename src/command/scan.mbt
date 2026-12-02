@@ -32,7 +32,13 @@
 
 ///|
 fn usage() -> String {
-  "usage: scan [<root>] [options]\n" +
+  "usage: scan [<target>] [options]\n" +
+  "  <target>            a module coordinate (author/module[@version]) or a\n" +
+  "                      path: the tree to scan. It may also be given as\n" +
+  "                      --dir <dir>\n" +
+  "  analyze             an optional leading verb. `scan analyze <target>` is\n" +
+  "                      the same as `scan <target>`; a target named\n" +
+  "                      `analyze` is written `./analyze`\n" +
   "  --lang <csv>          languages to scan (default: all)\n" +
   "  --rules <path>        rule pack directory or rules.json\n" +
   "                        (default: the rule pack embedded in the artifact)\n" +
@@ -46,6 +52,7 @@ fn usage() -> String {
   "  --fail-on <severity>  critical|high|medium|low|info|never (default: high)\n" +
   "  --shard <i>/<n>       scan only shard i of n\n" +
   "  --ignore <pattern>    extra ignore pattern (repeatable)\n" +
+  "  --exclude <dir>       a directory to skip; the other spelling of --ignore\n" +
   "  --max-concurrency <n> per-file concurrency (default: 4)\n" +
   "  --incremental         reuse per-file results from --cache-dir\n" +
   "  --cache-dir <dir>     cache location (default: .lunashield-cache)\n" +
@@ -151,6 +158,37 @@ pub(all) struct Opts {
 }
 
 ///|
+/// The optional leading VERB of the command line.
+const VERB_ANALYZE : String = "analyze"
+
+///|
+/// Drop the optional leading VERB.
+///
+/// `analyze` reads like a command, and a command that costs nothing is worth
+/// having: `scan analyze <target>` is the same as `scan <target>`.
+///
+/// It is a VERB only when a TARGET follows it, and two rules say so:
+///
+///   * a following OPTION is not a target, so `scan analyze --format json`
+///     keeps `analyze` as the target -- the invocation that worked before
+///     the verb existed keeps working;
+///   * a target that is really named `analyze` is written `./analyze`,
+///     because a bare `analyze` in the target slot is the verb.
+///
+/// The rule is LEXICAL on purpose: it reads the same on all four backends,
+/// and it does not depend on a filesystem that two of them do not have.
+pub fn strip_verb(args : Array[String]) -> Array[String] {
+  if args.length() > 1 && args[0] == VERB_ANALYZE && !args[1].has_prefix("-") {
+    let out : Array[String] = []
+    for i in 1..<args.length() {
+      out.push(args[i])
+    }
+    return out
+  }
+  args
+}
+
+///|
 /// Parse the command line.
 ///
 /// `args` is the USER'S arguments -- the program's own name has already
@@ -161,8 +199,10 @@ pub(all) struct Opts {
 /// This is shared by both entry points, and it never touches the filesystem:
 /// a backend with no filesystem parses the same arguments and then refuses
 /// the ones it cannot honour.
-fn parse_args(args : Array[String]) -> Opts {
+fn parse_args(raw : Array[String]) -> Opts {
+  let args = strip_verb(raw)
   let mut root = ""
+  let mut dir_target = ""
   let mut cfg = @config.default_config(".")
   let mut out_dir = ""
   let mut baseline_path = ""
@@ -175,6 +215,12 @@ fn parse_args(args : Array[String]) -> Opts {
     if arg == "--help" || arg == "-h" {
       println(usage())
       @env.exit(0)
+    } else if arg == "--dir" {
+      // The older spelling of the target slot. It is the same slot and the
+      // same rules -- a coordinate or a path -- so it is kept.
+      let value = arg_or_fail(args, i)
+      dir_target = value
+      i += 2
     } else if arg == "--lang" {
       let value = arg_or_fail(args, i)
       let langs = split_csv(value)
@@ -234,6 +280,13 @@ fn parse_args(args : Array[String]) -> Opts {
       let value = arg_or_fail(args, i)
       ignore_patterns.push(value)
       i += 2
+    } else if arg == "--exclude" {
+      // The other spelling of --ignore. It names a directory, and the
+      // matcher takes a directory name as a rule, so the two are the same
+      // thing under two names.
+      let value = arg_or_fail(args, i)
+      ignore_patterns.push(value)
+      i += 2
     } else if arg == "--fast-cache" {
       // Fast cache is an incremental-mode switch; enabling it alone is a
       // configuration error the user cannot debug, so imply --incremental.
@@ -277,6 +330,15 @@ fn parse_args(args : Array[String]) -> Opts {
       root = arg
       i += 1
     }
+  }
+  // The target slot has TWO spellings and exactly one value. Two of them
+  // are an error rather than a silent winner: a caller who wrote both meant
+  // two different trees, and picking one of them for them is a guess.
+  if dir_target.length() > 0 {
+    guard root.length() == 0 else {
+      fail("a target and --dir cannot be combined")
+    }
+    root = dir_target
   }
   if sources.length() > 0 {
     guard root.length() == 0 else {
@@ -357,12 +419,67 @@ fn render(
 }
 
 ///|
+/// Whether two language lists are the same list.
+fn same_langs(a : Array[String], b : Array[String]) -> Bool {
+  if a.length() != b.length() {
+    return false
+  }
+  for i in 0..<a.length() {
+    if a[i] != b[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// The analysis parameters that were in effect, as command-line flags.
+///
+/// ONLY THE ONES THAT DEVIATE FROM THE DEFAULT appear. A reproduce command
+/// that repeats the defaults is noise, and a command that carries the flags
+/// which changed the result is the one that reproduces it -- the same rule
+/// LunaFlow uses for its own `--funnel`.
+///
+/// The paths are relativized against the working directory, because the
+/// report must not carry an absolute path: the same scan on two machines has
+/// to produce the same bytes.
+fn effective_params(opts : Opts, cwd : String) -> String {
+  let parts : Array[String] = []
+  if !same_langs(opts.config.langs, @config.all_languages()) {
+    parts.push("--lang " + opts.config.langs.join(","))
+  }
+  if opts.config.taint_mode != @config.Off {
+    parts.push("--taint " + @config.taint_mode_name(opts.config.taint_mode))
+  }
+  if opts.config.shard_total > 1 {
+    parts.push(
+      "--shard " +
+      opts.config.shard_index.to_string() +
+      "/" +
+      opts.config.shard_total.to_string(),
+    )
+  }
+  if opts.rules_path.length() > 0 {
+    parts.push("--rules " + @report.relativize_path(opts.rules_path, cwd))
+  }
+  if opts.baseline_path.length() > 0 {
+    parts.push("--baseline " + @report.relativize_path(opts.baseline_path, cwd))
+  }
+  if parts.length() == 0 {
+    return ""
+  }
+  " " + parts.join(" ")
+}
+
+///|
 /// The context the Markdown report carries: what was asked for, what was
 /// actually read, and with which rules.
 fn report_context(
   opts : Opts,
   source_root : String,
   rule_languages : Map[String, String],
+  resolution : TargetResolution,
+  cwd : String,
 ) -> @report.ReportContext {
   let target = if opts.config.root.length() > 0 {
     opts.config.root
@@ -370,23 +487,26 @@ fn report_context(
     "(inline sources)"
   }
   let pack = if opts.rules_path.length() > 0 {
-    opts.rules_path
+    @report.relativize_path(opts.rules_path, cwd)
   } else {
     "embedded in the artifact"
   }
+  let params = effective_params(opts, cwd)
   // A coordinate is fetched by the scanner itself, so the command that
   // reproduces the run is the published one; a directory is reproduced by the
   // CLI directly.
-  let reproduce = if source_root.length() > 0 && source_root != opts.config.root {
-    "moonx riantr/LunaShield@latest " + opts.config.root
+  let reproduce = if resolution.fetched {
+    "moonx riantr/LunaShield@latest " + opts.config.root + params
   } else if opts.config.root.length() > 0 {
-    "scan " + opts.config.root + " --format markdown --out <dir>"
+    "scan " + opts.config.root + params + " --format markdown --out <dir>"
   } else {
-    "scan --source <path>=<source> --format markdown --out <dir>"
+    "scan --source <path>=<source>" + params + " --format markdown --out <dir>"
   }
   {
     target,
     source_root,
+    resolved_version: resolution.version,
+    pinning: resolution.pinning,
     rule_pack: pack,
     taint_mode: @config.taint_mode_name(opts.config.taint_mode),
     rule_languages,

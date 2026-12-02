@@ -289,6 +289,67 @@ fn owasp_list(owasp : Array[String]) -> String {
 }
 
 ///|
+/// The pinning strategy, as the report says it.
+///
+/// The VERSION goes through the table-cell escaping and the sentence around
+/// it does not: the sentence is this file's own words, and the version is
+/// text that came from the command line.
+fn pinning_text(ctx : ReportContext) -> String {
+  let v = ctx.resolved_version
+  match ctx.pinning {
+    Explicit => "explicit version `" + md_cell(v) + "`; no resolution step"
+    Latest =>
+      "`@latest` resolved to `" +
+      md_cell(v) +
+      "`; that tree is what was scanned"
+    Unspecified =>
+      "no version given; resolved to `" +
+      md_cell(v) +
+      "`; that tree is what was scanned"
+    LocalPath => LOCAL_PATH_PINNING
+    Inline => INLINE_PINNING
+  }
+}
+
+///|
+/// What each capability does, and -- more importantly -- where its claim
+/// stops.
+///
+/// THE THREE COLUMNS ARE THE ONES A READER NEEDS to judge a finding: what
+/// was attempted, what did it, and what does the result NOT prove. Every row
+/// states a limit, because a tool that cannot say where its evidence stops
+/// is a tool whose silence is worth nothing.
+///
+/// The rows are the METHOD, not the rules: what each rule claims lives in
+/// the rule pack, and this table says which engine produced the hits and how
+/// far its evidence reaches.
+fn method_rows() -> Array[Array[String]] {
+  [
+    [
+      "Parsing", "tree-sitter grammars, one per registered language", "every file whose extension a grammar claims is parsed; a file no grammar claims is SKIPPED and reported in section 8, never counted as clean",
+    ],
+    [
+      "Rule matching", "data-driven tree-sitter queries plus host-side predicates",
+      "a match survives only if the rule's predicates accept it; the pack encodes patterns, and a pattern is not a proof",
+    ],
+    [
+      "C rules (MCIL)", "the MCIL C intermediate representation, on the native and wasm backends",
+      "the IR-level rules need a file the MCIL front end can read; a plain C source is still scanned by the tree-sitter C grammar, and the IR pass reports a warning instead of a finding",
+    ],
+    [
+      "Taint", "optional intra-function confirmation, selected by --taint", "off by default; a source-to-sink path is looked for inside ONE function, by variable name, in source order -- no CFG, no path sensitivity, no inter-procedural reasoning; the strict mode prunes what the analysis refutes, and a rule that is not a sink is never pruned",
+    ],
+    [
+      "Scoring and suppression", "severity, confidence and the CWE/OWASP mapping from the pack",
+      "a severity and its CWE/OWASP mapping are the PACK's claims, not a measured risk; an inline sast-ignore directive in the source suppresses the hit",
+    ],
+    [
+      "Fingerprints", "SHA-256 over the rule id and the normalized snippet", "the same rule on the same normalized snippet has the same fingerprint in every run and on every machine; a formatting-only edit does not change it, and a baseline report matches on it",
+    ],
+  ]
+}
+
+///|
 /// The whole report: one Markdown document with Mermaid diagrams.
 pub fn render_markdown(
   result : @core.ScanResult,
@@ -305,7 +366,9 @@ pub fn render_markdown(
   }
 
   // ---- title and positioning -------------------------------------------
-  out.push("# " + PRODUCT_NAME + " security report - " + md_cell(title_target))
+  out.push(
+    "# " + PRODUCT_NAME + " security report — " + md_cell(title_target),
+  )
   out.push("")
   out.push(
     "> Multi-language static application security testing: tree-sitter " +
@@ -322,9 +385,20 @@ pub fn render_markdown(
   out.push(md_row(["Requested target", "`" + md_cell(title_target) + "`"]))
   out.push(
     md_row([
+      "Resolved version",
+      if ctx.resolved_version.length() > 0 {
+        "`" + md_cell(ctx.resolved_version) + "`"
+      } else {
+        "(none)"
+      },
+    ]),
+  )
+  out.push(md_row(["Pinning strategy", pinning_text(ctx)]))
+  out.push(
+    md_row([
       "Source root",
       if ctx.source_root.length() > 0 {
-        "`" + md_cell(ctx.source_root) + "`"
+        "`" + md_cell(display_root(ctx.source_root)) + "`"
       } else {
         "(inline sources, no directory was read)"
       },
@@ -532,13 +606,11 @@ pub fn render_markdown(
   // ---- 9. method ---------------------------------------------------------
   out.push("## 9. Method summary")
   out.push("")
-  out.push(
-    "Every source file whose extension is registered with a tree-sitter " +
-    "grammar is parsed, the rule pack's queries run against the parse tree, " +
-    "and the rules' predicates decide which matches survive. A file whose " +
-    "extension no grammar claims is SKIPPED and reported in section 8 -- " +
-    "it is never counted as clean.",
-  )
+  out.push(md_row(["Capability", "Engine", "Precision statement"]))
+  out.push(md_row(["---", "---", "---"]))
+  for row in method_rows() {
+    out.push(md_row(row.map(fn(cell) { md_cell(cell) })))
+  }
   out.push("")
   out.push(
     "The report covers the patterns the rule pack encodes. It does not " +
@@ -550,7 +622,7 @@ pub fn render_markdown(
   // ---- 10. reproduction --------------------------------------------------
   out.push("## 10. Reproduction")
   out.push("")
-  out.push("```sh")
+  out.push("```text")
   out.push(ctx.reproduce)
   out.push("```")
   out.push("")

@@ -180,3 +180,44 @@ test "paths: the separator is one on every platform" {
   assert_eq(@command.path_join("a/", "b"), "a/b")
   assert_eq(@command.path_join("", "b"), "b")
 }
+
+///|
+test "resolution: an explicit version was never resolved" {
+  let r = @command.fetched_resolution(".repos/a/b/0.1.4", "0.1.4", "0.1.4")
+  assert_eq(r.root, ".repos/a/b/0.1.4")
+  assert_eq(r.version, "0.1.4")
+  assert_eq(r.pinning, @report.Explicit)
+  assert_true(r.fetched)
+}
+
+///|
+test "resolution: @latest was resolved to the tree that was scanned" {
+  let r = @command.fetched_resolution(".repos/a/b/0.1.4", "latest", "0.1.4")
+  assert_eq(r.version, "0.1.4")
+  assert_eq(r.pinning, @report.Latest)
+}
+
+///|
+test "resolution: a coordinate with no version was resolved too" {
+  let r = @command.fetched_resolution(".repos/a/b/0.1.4", "", "0.1.4")
+  assert_eq(r.version, "0.1.4")
+  assert_eq(r.pinning, @report.Unspecified)
+}
+
+///|
+test "resolution: a local tree has no version to pin" {
+  let r = @command.local_resolution("src")
+  assert_eq(r.root, "src")
+  assert_eq(r.version, "")
+  assert_eq(r.pinning, @report.LocalPath)
+  assert_false(r.fetched)
+}
+
+///|
+test "resolution: an inline scan has no tree and no version" {
+  let r = @command.inline_resolution()
+  assert_eq(r.root, "")
+  assert_eq(r.version, "")
+  assert_eq(r.pinning, @report.Inline)
+  assert_false(r.fetched)
+}

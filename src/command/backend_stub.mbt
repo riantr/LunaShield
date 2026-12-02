@@ -72,10 +72,10 @@ pub fn fetch_module(coord : Coordinate, cwd : String) -> FetchResult {
 
 ///|
 /// There is no process and no filesystem, so a coordinate cannot be resolved.
-pub fn resolve_target(root : String, cwd : String) -> String {
+pub fn resolve_target(root : String, cwd : String) -> TargetResolution {
   let _ = cwd
   match parse_coordinate(root) {
-    None => root
+    None => local_resolution(root)
     Some(_) =>
       fail(
         "this backend has no filesystem or process access, so a module " +

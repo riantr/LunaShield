@@ -44,6 +44,64 @@ pub(all) struct FetchResult {
 }
 
 ///|
+/// What the target the user named turned out to be.
+///
+/// The directory to scan is only HALF of it. A coordinate that had to be
+/// fetched also carries the version it resolved to, and HOW that version was
+/// pinned is a fact about the run that the report states -- so both live
+/// here, next to the decision that produced them, instead of being guessed
+/// again from the target string.
+pub(all) struct TargetResolution {
+  /// The directory to scan.
+  root : String
+  /// The version of the tree that was scanned, or "" when the target carries
+  /// none.
+  version : String
+  /// How that version was pinned.
+  pinning : @report.Pinning
+  /// Whether the target was a coordinate that had to be fetched. A path is
+  /// scanned where it stands, and the two have to be told apart when the
+  /// report writes the command that reproduces the run.
+  fetched : Bool
+}
+
+///|
+/// The resolution of an INLINE scan: no tree was read, and there is no
+/// version to pin.
+pub fn inline_resolution() -> TargetResolution {
+  { root: "", version: "", pinning: @report.Inline, fetched: false, }
+}
+
+///|
+/// The resolution of a LOCAL TREE: the tree stands where it stands, and there
+/// is no version to pin.
+pub fn local_resolution(root : String) -> TargetResolution {
+  { root, version: "", pinning: @report.LocalPath, fetched: false, }
+}
+
+///|
+/// The resolution of a coordinate that was fetched.
+///
+/// `requested` is what the coordinate said: a concrete version, the literal
+/// `latest`, or nothing at all. `resolved` is the version of the tree that
+/// was actually scanned. The three cases are three different sentences in
+/// the report, because they are three different things that happened.
+pub fn fetched_resolution(
+  root : String,
+  requested : String,
+  resolved : String,
+) -> TargetResolution {
+  let pinning = if requested.length() > 0 && requested != "latest" {
+    @report.Explicit
+  } else if requested == "latest" {
+    @report.Latest
+  } else {
+    @report.Unspecified
+  }
+  { root, version: resolved, pinning, fetched: true, }
+}
+
+///|
 /// Whether `c` may appear in an author or a module name.
 ///
 /// The registry's names are letters, digits, `-` and `_`. Everything else is
