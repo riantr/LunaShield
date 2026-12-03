@@ -31,7 +31,62 @@ TSX_ATTR = '(jsx_attribute (property_identifier) @name) @attr'
 TSX_ATTR_STR = '(jsx_attribute (property_identifier) @name (string) @val) @attr'
 PY_CALL = '(call function: (identifier) @callee arguments: (argument_list . (_) @arg)) @call'
 PY_METHOD = '(call function: (attribute object: (identifier) @obj attribute: (identifier) @prop) arguments: (argument_list . (_) @arg)) @call'
-PY_METHOD_NAME = '(call function: (attribute attribute: (identifier) @prop)) @call'
+# PY009 -- weak MD5.
+#
+# The receiver is bound to the module that actually PROVIDES md5, so a method
+# of the user's own class that happens to be called `md5` is no longer
+# reported. The binding goes through the CALL's own text, which keeps `@prop`
+# the first declared capture -- and the primary capture is the first one -- so
+# the snippet stays `md5` instead of drifting to the receiver.
+#
+# The predicate sits INSIDE the capture list. That is the only form the
+# runtime enforces: written as a sibling of the pattern, as in
+#   (call ...) @call (#match? @call "...")
+# it is silently ignored and the rule reports every `.md5` call again.
+PY009_MD5 = (
+    '((call function: (attribute attribute: (identifier) @prop)'
+    ' arguments: (argument_list) @args) @call'
+    ' (#match? @call "^hashlib[.]md5"))'
+)
+
+# The negative cases that PY009 must NOT report: a different algorithm, the
+# explicit `usedforsecurity=False` opt-out, and a receiver that is not the
+# hashlib module.
+PY009_NEGATIVE = (
+    "hashlib.sha256(data)\n"
+    "hashlib.md5(data, usedforsecurity=False)\n"
+    "class Digest:\n"
+    "    def md5(self, data):\n"
+    "        return data\n"
+    "\n"
+    "Digest().md5(data)\n"
+)
+
+# PY010 -- `assert` used as a security check.
+#
+# The condition is an OR over security-ish tokens. The host-side predicates
+# are ANDed, so an OR cannot be expressed with them; the native `#match?`
+# carries a regex, and a regex carries the alternation.
+#
+# The token list is a WORD LIST, not a semantic judgement: `user.is_admin` is
+# a security check, a float tolerance is not. An authorization assert that
+# mentions none of these words is NOT reported -- the README states that
+# boundary instead of pretending the rule understands the program.
+PY010_ASSERT_SECURITY = (
+    '((assert_statement) @stmt'
+    ' (#match? @stmt "(?i)(admin|auth|permission|role|token|credential|acl|csrf)"))'
+)
+
+# The negative cases that PY010 must NOT report: a real check written without
+# `assert`, and four asserts about numbers and counts.
+PY010_NEGATIVE = (
+    "if not user.is_admin:\n"
+    "    raise PermissionError()\n"
+    "assert abs(qte - 0.99) < 1e-12\n"
+    "assert len(coefs) == len(ses) and len(coefs) >= 1\n"
+    "assert t.count(old_seeds) == 1, 'not found uniquely'\n"
+    "assert total == 3\n"
+)
 PY_KWARG_TRUE = '(keyword_argument name: (identifier) @kw value: (true) @val) @arg'
 PY_KWARG_FALSE = '(keyword_argument name: (identifier) @kw value: (false) @val) @arg'
 PY_ASSIGN_STR = '(assignment left: (identifier) @name right: (_) @val) @assign'
@@ -277,18 +332,21 @@ RULES = [
         "requests.get(url, verify=True)",
     ),
     (
-        "PY009", "python", "medium", [328], ["A02:2021"], PY_METHOD_NAME,
-        [p("text_equals", "prop", "md5")],
+        "PY009", "python", "medium", [328], ["A02:2021"], PY009_MD5,
+        [
+            p("text_equals", "prop", "md5"),
+            p("not_contains", "args", "usedforsecurity=False"),
+        ],
         "Weak hash algorithm (MD5)",
         "hashlib.md5(data)",
-        "hashlib.sha256(data)",
+        PY009_NEGATIVE,
     ),
     (
-        "PY010", "python", "low", [617], ["A04:2021"], "(assert_statement) @stmt",
+        "PY010", "python", "low", [617], ["A04:2021"], PY010_ASSERT_SECURITY,
         [],
         "assert used for security check (stripped with -O)",
         "assert user.is_admin",
-        "if not user.is_admin:\n    raise PermissionError()",
+        PY010_NEGATIVE,
     ),
     # ---- Java (JAVA001-JAVA010) ----
     (

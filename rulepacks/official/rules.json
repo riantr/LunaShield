@@ -707,12 +707,17 @@
     "owasp": [
       "A02:2021"
     ],
-    "query": "(call function: (attribute attribute: (identifier) @prop)) @call",
+    "query": "((call function: (attribute attribute: (identifier) @prop) arguments: (argument_list) @args) @call (#match? @call \"^hashlib[.]md5\"))",
     "predicates": [
       {
         "kind": "text_equals",
         "capture": "prop",
         "value": "md5"
+      },
+      {
+        "kind": "not_contains",
+        "capture": "args",
+        "value": "usedforsecurity=False"
       }
     ],
     "message": "Weak hash algorithm (MD5)",
@@ -728,7 +733,7 @@
     "owasp": [
       "A04:2021"
     ],
-    "query": "(assert_statement) @stmt",
+    "query": "((assert_statement) @stmt (#match? @stmt \"(?i)(admin|auth|permission|role|token|credential|acl|csrf)\"))",
     "predicates": [],
     "message": "assert used for security check (stripped with -O)",
     "enabled": true
