@@ -286,8 +286,9 @@ fn analyze(
   let run = @query-engine.run_rules(parsed, rules)
   let ir_warnings : Array[@core.ParseWarning] = []
   if spec.id == "c" {
-    // The C IR pass needs the MCIL front end, and MCIL spawns the platform
-    // C preprocessor -- so it exists on `native` and `wasm` only. The stub
+    // The C IR pass needs the MCIL front end, whose package imports a
+    // process -- so it exists on `native` and `wasm` only. The scan path
+    // does NOT run the platform C preprocessor. The stub
     // for the other two backends returns no hits, and the tree-sitter C
     // grammar still covers the language there.
     let (extra_hits, extra_warnings) = analyze_c(path, text, rules)

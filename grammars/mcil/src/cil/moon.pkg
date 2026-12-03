@@ -2,9 +2,8 @@ import {
   "moonbitlang/core/hashset",
 }
 
-// The MCIL IR library is reached through the C front end, which spawns the
-// platform C preprocessor, so the whole chain needs a process -- `native` and
-// `wasm` only.
+// The MCIL IR library is reached through the C front end, whose package
+// imports a process, so the whole chain needs one -- `native` and `wasm` only.
 
 options(
   supported_targets: "+native+wasm",

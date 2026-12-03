@@ -90,8 +90,8 @@ that says whether the build should be blocked.
   The difference comes from **upstream**: `moonbitlang/core/async/fs` and
   `.../process` exist on `native` and `wasm` only (the toolchain declares
   every file of those packages as `["native", "wasm"]`). So the scanner is
-  split in two — a pure analysis core that compiles for every backend, and a
-  filesystem layer that compiles only for the two that have one:
+  split in two — a pure analysis core that compiles for every backend, and the
+  filesystem and process layer that compiles only for the two that have them:
 
   ```mermaid
   flowchart TB
@@ -100,9 +100,9 @@ that says whether the build should be blocked.
       CO["coord.mbt<br/>coordinate or path"]
       EM["embedded rule pack<br/>rules_json / taint_json"]
     end
-    subgraph FS["filesystem layer · native + wasm only"]
+    subgraph FS["native + wasm only"]
       TR["tree.mbt<br/>discover / read / cache"]
-      LB["langc_bridge.mbt<br/>C preprocessor process"]
+      LB["langc_bridge.mbt<br/>C IR pass (MCIL)"]
       CM["src/command/backend.mbt<br/>read and write files / moon fetch"]
     end
     SC --> TR
@@ -199,7 +199,7 @@ that says whether the build should be blocked.
   Measured on the `tests/fixtures` tree of the Example below (252 files, 85
   findings), with all six formats produced in one run (`--format
   console,json,junit,sarif,html,markdown --out out`): `findings.json`
-  28,103 B, `findings.sarif` 36,569 B, `findings.md` 22,160 B, `junit.xml`
+  28,103 B, `findings.sarif` 36,569 B, `findings.md` 22,301 B, `junit.xml`
   15,000 B, `findings.html` 10,251 B.
 
 * The Markdown report
@@ -450,6 +450,7 @@ moonx riantr/LunaFlow@latest <target> [flags]
 | `--fast-cache` | trust `(size, mtime)` and skip reading unchanged files (implies `--incremental`; opt-in, mtime is not a content proof). |
 | `--taint <mode>` | `off`\|`report`\|`strict` taint analysis (default: `off`). `report` annotates the confidence, `strict` also drops the hits the analysis refutes. |
 | `--baseline <path>` | a JSON report from an earlier scan; report only the findings that are new. |
+| `--help` | print the usage and exit **0**. |
 
 A path and `--source` cannot be combined — one is a directory, the other is
 inline source. `--source` is the route that lets a backend without a filesystem
@@ -580,7 +581,7 @@ stops** — the same three columns `riantr/LunaFlow` publishes:
 | Capability | Engine | Precision statement |
 | --- | --- | --- |
 | Parsing | tree-sitter grammars, one per registered language | every file whose extension a grammar claims is parsed; a file no grammar claims is SKIPPED and reported in section 8, never counted as clean |
-| Rule matching | data-driven tree-sitter queries plus host-side predicates | a match survives only if the rule's predicates accept it; the pack encodes patterns, and a pattern is not a proof |
+| Rule matching | data-driven tree-sitter queries plus host-side predicates, and for three rules a native #match? inside the query | a match survives only if the rule's predicates accept it; the pack encodes patterns, and a pattern is not a proof |
 ```
 
 and section 10 is the command that reproduces the run, with the analysis
@@ -598,7 +599,8 @@ A SARIF result looks like this:
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
  "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.3",
  "informationUri":"https://github.com/riantr/LunaShield",
- "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}}]}},
+ "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}},
+ {"id":"MB001","shortDescription":{"text":"Command injection: process.run with untrusted command"}}]}},
  "results":[{"ruleId":"JS003","level":"error",
  "message":{"text":"DOM XSS via innerHTML assignment"},
  "locations":[{"physicalLocation":{"artifactLocation":{"uri":"build_pdf.js"},
@@ -755,14 +757,19 @@ matches, and then calls `bash scripts/verify.sh`. One failing platform does
 not hide the other's result (`fail-fast: false`).
 
 **The MoonBit grammar is checked against a real tree, not only the fixtures.**
-Measured on `riantr/moonbit_doubleML@0.158.0` — 247 `.mbt` files, a CRLF
-checkout — the scanner reports **0 parse warnings** and all 247 files parse.
-Before 0.4.1 the same tree reported **1,138** warnings across **245** files: the
+Measured on the **git checkout** of `riantr/moonbit_doubleML` at tag `v0.158.0`
+— 247 `.mbt` files, every one of them CRLF, the shape a Windows clone with
+`core.autocrlf=true` produces — the published **0.4.3** artifact reports **0
+parse warnings** and all 247 files parse. The published **0.4.0** artifact
+reports **1,138** warnings across **245** files on that same tree: the
 automatic-semicolon scanner accepted only `\n`, so on CRLF it never inserted a
 semicolon, every line was glued to the next one, and the scanner reported
 syntax errors that were **not in the source** — with the MoonBit rules
 matching nothing, because the trees were broken. The fixture tree cannot catch
-that class of bug, because every fixture in this repository is LF.
+that class of bug, because every fixture in this repository is LF. The
+registry's package of that version is a **different** tree — 218 `.mbt` files,
+all LF, no Python files — because the repository itself carries mixed line
+endings and the registry serves the blobs as they are.
 
 **What is NOT verified, stated plainly**:
 
@@ -775,20 +782,24 @@ that class of bug, because every fixture in this repository is LF.
   cases, as `PY009` and `PY010` do. They are not a sample of real code, and
   they say nothing about a rule the pack does not have.
 - **A real tree reports false positives the fixture gate cannot see.** Measured on
-  `riantr/moonbit_doubleML@0.158.0`: before 0.4.3 the scanner reported **15**
-  findings there, and **all 15** were false positives against the rules' own
-  stated intent — 14 were `PY010` (an `assert` inside a numerical validation
+  the **git checkout** of `riantr/moonbit_doubleML` at tag `v0.158.0` — 247
+  `.mbt` files and 36 Python files — the published **0.4.2** artifact reports
+  **15** findings there, and **all 15** were false positives against the rules'
+  own stated intent: 14 were `PY010` (an `assert` inside a numerical validation
   script, while the rule says "assert used for **security** check") and one was
   `PY009` (`hashlib.md5` used as a content fingerprint in a duplicate-code
   detector). The pack had exactly **one** rule of 84 with **no condition at
   all**, and it was `PY010`: a rule that fires on every `assert` in a codebase
-  has a precision that is a property of the codebase, not of the rule. Since
-  0.4.3 the same tree reports **1** — the 14 numeric asserts are gone because
-  `PY010` now needs a security word in the `assert`, and the one that remains
-  is the MD5 fingerprint, which is **accepted**: no rule on this evidence can
-  tell a content fingerprint from a password digest, and one that claims to is
-  lying. The fixture gate cannot measure this class of thing, because each
-  fixture is a handful of hand-written lines.
+  has a precision that is a property of the codebase, not of the rule. The
+  published **0.4.3** artifact reports **1** on that same checkout — the 14
+  numeric asserts are gone because `PY010` now needs a security word in the
+  `assert`, and the one that remains is the MD5 fingerprint, which is
+  **accepted**: no rule on this evidence can tell a content fingerprint from a
+  password digest, and one that claims to is lying. The fixture gate cannot
+  measure this class of thing, because each fixture is a handful of
+  hand-written lines. **The registry's package of that version is a different
+  tree** — 218 `.mbt` files, no Python files — and the published 0.4.3 reports
+  **0** findings on it.
 - **The C front end is measured on one tree, and the C rules are not covered
   by the fixture gate the way the other rules are.** Measured on
   `riantr/moonbit_openssh@0.2.4` — a tree with **68** C/H files — **60** of
@@ -833,7 +844,7 @@ The published wasm artifact is **not self-contained**. It asks the host for
 | `wasi_snapshot_preview1` | 2 | the host runtime's WASI |
 
 Measured on **this tree's** `wasm` build — `_build/wasm/debug/build/apps/scan/scan.wasm`,
-**8,858,542 B** — by `scripts/qa/wasm_imports.mjs`, which reads the artifact's
+**8,858,830 B** — by `scripts/qa/wasm_imports.mjs`, which reads the artifact's
 own import section; it is not inferred from the source. The release workflow
 builds the published artifact from the same commit with the same pinned
 toolchain, so it is the same contract.
@@ -980,8 +991,12 @@ cannot be named.
   from `moonbit-community` with their **upstream licences** kept beside
   them, and each carries the patch that makes it compile under the pinned
   toolchain.
-- The vendored MCIL grammar under `grammars/mcil/` is MoonBit's own C IR
-  grammar.
+- The vendored MCIL front end under `grammars/mcil/` is MoonBit's own C IR
+  code, and it carries **local patches** — an unknown type name is an opaque
+  type, a `#define` that continues onto the next line is skipped with its
+  directive, and a token's location is taken after the whitespace. Each one is
+  documented, with the measurement that motivated it, in
+  `grammars/mcil/README.md`.
 - The vendored MoonBit tree-sitter binding under `grammars/moonbit/` carries
   the same one-line compatibility patch.
 - The rule pack is **generated**, not hand-written: `scripts/gen_rulepack.py`

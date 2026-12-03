@@ -329,12 +329,12 @@ fn method_rows() -> Array[Array[String]] {
       "Parsing", "tree-sitter grammars, one per registered language", "every file whose extension a grammar claims is parsed; a file no grammar claims is SKIPPED and reported in section 8, never counted as clean",
     ],
     [
-      "Rule matching", "data-driven tree-sitter queries plus host-side predicates",
+      "Rule matching", "data-driven tree-sitter queries plus host-side predicates, and for three rules a native #match? inside the query",
       "a match survives only if the rule's predicates accept it; the pack encodes patterns, and a pattern is not a proof",
     ],
     [
       "C rules (MCIL)", "the MCIL C intermediate representation, on the native and wasm backends",
-      "the IR-level rules need a file the MCIL front end can read; a plain C source is still scanned by the tree-sitter C grammar, and the IR pass reports a warning instead of a finding",
+      "a plain C source is read by the front end: an unknown type name is an opaque type and a #define that continues onto the next line is skipped with it; macros are NOT expanded, so a macro that expands to a statement is reported as a warning instead of being analyzed",
     ],
     [
       "Taint", "optional intra-function confirmation, selected by --taint", "off by default; a source-to-sink path is looked for inside ONE function, by variable name, in source order -- no CFG, no path sensitivity, no inter-procedural reasoning; the strict mode prunes what the analysis refutes, and a rule that is not a sink is never pruned",

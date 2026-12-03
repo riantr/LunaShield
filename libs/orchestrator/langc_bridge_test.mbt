@@ -1,7 +1,7 @@
 ///|
 /// The C IR pass is a NATIVE-AND-WASM half of the orchestrator: the MCIL
-/// front end spawns the platform C preprocessor, and there is no
-/// preprocessor on `js` or `wasm-gc`. So this test file is compiled for
+/// package imports a process, and there is no process on `js` or `wasm-gc`.
+/// So this test file is compiled for
 /// `native` and `wasm` only -- see the `targets` map in `moon.pkg`.
 ///
 /// It lives in its own file rather than in `scan_core_test.mbt` for the same

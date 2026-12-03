@@ -8,8 +8,11 @@ import {
   "moonbitlang/core/async/fs",
 } for "wbtest"
 
-// The MCIL front end spawns the platform C preprocessor, so it needs a
-// process -- `native` and `wasm` only.
+// The MCIL front end carries a preprocessor that spawns the platform C
+// compiler, so this package needs a process -- `native` and `wasm` only.
+//
+// The SCAN path does not call it: `parse_c_source` parses the source as it is
+// written. The import is what restricts the backends.
 
 options(
   "allow-experimental-packages": true,

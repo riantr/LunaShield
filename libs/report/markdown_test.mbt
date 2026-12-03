@@ -400,10 +400,18 @@ test "markdown: the method summary is a table of capability, engine and limit" {
   )
   assert_true(
     text.contains(
-      "| Rule matching | data-driven tree-sitter queries plus host-side predicates |",
+      "| Rule matching | data-driven tree-sitter queries plus host-side predicates, and for three rules a native #match? inside the query |",
     ),
   )
   assert_true(text.contains("| C rules (MCIL) |"))
+  // The C row says where the IR pass stops: it reads a plain C source since
+  // 0.4.3, but it does not expand a macro.
+  assert_true(
+    text.contains(
+      "an unknown type name is an opaque type and a #define that continues onto the next line is skipped with it",
+    ),
+  )
+  assert_true(text.contains("macros are NOT expanded"))
   assert_true(text.contains("| Taint |"))
   assert_true(text.contains("| Scoring and suppression |"))
   assert_true(

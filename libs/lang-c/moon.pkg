@@ -5,9 +5,13 @@ import {
   "riantr/LunaShield/libs/rule",
 }
 
-// The C IR backend drives the vendored MCIL front end, and MCIL spawns the
-// platform C preprocessor -- so it needs a process, and a process exists on
-// `native` and `wasm` only.
+// The C IR backend drives the vendored MCIL front end, whose package imports
+// `moonbitlang/core/async/process` -- so it needs a process, and a process
+// exists on `native` and `wasm` only.
+//
+// The scan path does NOT run that preprocessor: it parses the C source as it
+// is written. The import is what restricts the backends, not a subprocess the
+// scan spawns.
 
 options(
   supported_targets: "+native+wasm",

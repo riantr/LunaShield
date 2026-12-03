@@ -14,8 +14,9 @@
 //     for `native` and `wasm` only.
 //
 // `langc_bridge.mbt` and `langc_bridge_stub.mbt` are the two halves of the C
-// IR pass, which needs a process to run the C preprocessor and therefore
-// exists on `native` and `wasm` only.
+// IR pass, whose MCIL package imports a process (the scan path does NOT run
+// the platform C preprocessor) and therefore exists on `native` and `wasm`
+// only.
 //
 // The imports below are guarded the same way: the filesystem and process
 // dependencies are only declared on the backends that have them.
