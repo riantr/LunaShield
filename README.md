@@ -123,7 +123,7 @@ that says whether the build should be blocked.
   The same input twice produces **byte-identical** output. Measured: three
   consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
   `findings.json` —
-  `9AABF663ABF3BF569BEC9DAEEF22A7B12F48EAC9F9A954DBA9313269ACF4400F` — and so
+  `EA84C55C69944BB4ABBB54D92667326AB4FC75B19A15608CA850B154ACEC947F` — and so
   does a run of the **published** wasm artifact over the same tree, because
   the native build and the wasm build compute the same bytes.
 
@@ -137,17 +137,19 @@ that says whether the build should be blocked.
   `--incremental` keeps the per-file results in a cache directory
   (`.lunashield-cache` by default, `--cache-dir <dir>` to move it) and reuses
   them while the file's `(size, mtime)` is unchanged. Measured here with the
-  native binary over the 252-file fixture tree, on this machine:
+  native binary over the 252-file fixture tree, on this machine — the **median
+  of three runs** per state, because the wall time of a scan moves by tens of
+  percent between runs, while the cache counters are exact:
 
   | Run | Time | Cache |
   |---|---:|---|
-  | cold (empty cache) | 3,855 ms | 0 hit / 252 miss |
-  | nothing changed | 253 ms | 252 hit / 0 miss |
-  | one file changed | 529 ms | 251 hit / 1 miss |
+  | cold (empty cache) | 4,267 ms | 0 hit / 252 miss |
+  | nothing changed | 397 ms | 252 hit / 0 miss |
+  | one file changed | 681 ms | 251 hit / 1 miss |
 
   So the cost of a scan follows the **churn** and not the size of the tree.
   Over a published module (`riantr/moonbit_markdown@0.1.4`, 56 files scanned
-  and 17 skipped) the same run reads 9,478 ms cold and 184 ms warm, with
+  and 17 skipped) the same run reads 10,442 ms cold and 178 ms warm, with
   `cache: 56 hit, 0 miss`.
 
   **The cache is a shortcut, never a second opinion.** Measured over the same
@@ -195,7 +197,7 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.1
+  LunaShield 0.4.2
   files: 56 scanned, 17 skipped, 8 raw hits
   findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
   ...
@@ -257,7 +259,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.1`) that declares the sources, sinks and propagation
+  package version `0.4.2`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -323,14 +325,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.1
+moon add riantr/LunaShield@0.4.2
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.1",
+  "riantr/LunaShield@0.4.2",
 }
 ```
 
@@ -444,7 +446,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.4.1
+LunaShield 0.4.2
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -502,7 +504,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.1
+LunaShield 0.4.2
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -517,7 +519,7 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.1
+LunaShield 0.4.2
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -549,7 +551,7 @@ The same target, the first lines of the Markdown report (measured output,
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.4.1 |
+| Analyzer | LunaShield 0.4.2 |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -575,7 +577,7 @@ A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.1",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.2",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}}]}},
  "results":[{"ruleId":"JS003","level":"error",
@@ -674,6 +676,7 @@ code enforces, not aspirations.
 | Rule conditions | a fixed whitelist of **16** host-side predicates (8 base plus 8 `*_ignore_case` variants). A rule author chooses one; they cannot write code. |
 | Taint | intra-function confirmation only: a source-to-sink path is looked for **inside one function**, by variable name, in source order. No CFG, no path sensitivity, no inter-procedural reasoning. Off by default; `report` annotates the confidence, `strict` prunes what the analysis refutes. |
 | File reading | a file larger than **8 MiB** is skipped, and so is a binary (a NUL byte) or an invalid-UTF-8 file — each with its own reason in report §8. A syntax error produces a parse warning and the scan continues; at most **20** parse warnings are kept per file. |
+| Ignore files | the **root-level** `.gitignore` and `.sastignore` are read; a **nested** `.gitignore` is not. A checkout therefore holds files the published package does not, and the counts differ — see [The self-check](#the-self-check). |
 | C rules (MCIL) | the IR-level rules need a file the MCIL front end can read; a plain C source is still scanned by the tree-sitter C grammar, and the IR pass reports a warning instead of a finding. The IR pass exists on `native` and `wasm` only. |
 | MoonBit grammar | the vendored grammar carries three local patches: hyphenated package names, `!(...)` and **CRLF line endings**. Since 0.4.1 a CRLF checkout parses — before it the automatic-semicolon scanner accepted only `\n`, so every CRLF file reported a syntax error that was not in the source, and the MoonBit rules matched nothing at all. A bare `try { ... }` with **no** `catch` clause is still not accepted. |
 | Reports | six formats, one analysis. The findings table is **never truncated** — every finding is rendered. The Markdown report's diagrams draw the first **12** findings and say so; the skipped-files table names **8** examples per reason. |
@@ -819,7 +822,7 @@ moonx riantr/LunaShield@latest riantr/moonbit_markdown@latest --incremental
 
 `--incremental` is the difference between paying for the whole tree on every
 commit and paying only for what changed. Measured here with the native binary
-on the same published module: **9,478 ms cold, then 184 ms** with
+on the same published module: **10,442 ms cold, then 178 ms** with
 `cache: 56 hit, 0 miss` — and the findings are identical either way. The
 numbers are in [Features](#features); the cache directory is
 `.lunashield-cache` unless `--cache-dir` says otherwise.
@@ -851,23 +854,27 @@ The target slot pointed at this module itself:
 moonx riantr/LunaShield@latest riantr/LunaShield@latest
 ```
 
-Measured with this tree's native build over the module's **tracked files** — the
-same file set the registry packages — on this machine:
+Measured on the **published** artifact, scanning the **published** module:
 
 ```text
-LunaShield 0.4.1
-files: 418 scanned, 118 skipped, 93 raw hits
-findings: 90 (critical 0, high 66, medium 21, low 3, info 0)
+LunaShield 0.4.2
+files: 416 scanned, 112 skipped, 91 raw hits
+findings: 88 (critical 0, high 64, medium 21, low 3, info 0)
 warnings: 9
 ```
 
 The 9 warnings are MCIL parse warnings on the C fixtures, the same as in the
 Example above. The flags are in [CLI reference](#cli-reference).
 
-The counts are the **package's**, not a checkout's: a working tree also holds
-`_build/`, `.mooncakes/` and `.repos/`, and those are ignored rather than
-skipped, so scanning a checkout reports thousands of ignored files in §8 and
-the same findings.
+**A checkout is not the package.** The published module is **528 files**; the
+registry leaves out the dot-files, the CI workflows, and everything a
+**nested** `.gitignore` excludes. This scanner reads only the **root-level**
+`.gitignore` and `.sastignore`, so a checkout holds files the package does not
+— on this module that is two extra `JS001` findings
+(`libs/source-file/testdata/secret.js` and
+`libs/source-file/testdata/ignored/skip.js`), and with `_build/`,
+`.mooncakes/` and `.repos/` present, thousands of ignored files in §8. The
+counts above are the ones a user of the published module gets.
 
 ---
 

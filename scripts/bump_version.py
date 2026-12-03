@@ -26,71 +26,86 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-OLD = "0.4.0"
-NEW = "0.4.1"
+OLD = "0.4.1"
+NEW = "0.4.2"
 
 # (path, old, new, expected occurrences)
 EDITS = [
-    ("moon.mod", 'version = "0.4.0"', 'version = "0.4.1"', 1),
-    ("README.md", "0.4.0", "0.4.1", 11),
-    ("AGENTS.md", "and its version is `0.4.0`", "and its version is `0.4.1`", 1),
+    ("moon.mod", 'version = "0.4.1"', 'version = "0.4.2"', 1),
+    # The README quotes the version in ten places and mentions it twice more
+    # where it talks about the PAST -- "Since 0.4.1 a CRLF checkout parses"
+    # and "Before 0.4.1 the same tree reported" -- and a sentence about the
+    # past stays true. So the README edits are anchored to their context
+    # instead of replacing the bare version string, the same reason the
+    # historical note in AGENTS.md is handled the way it is.
+    ("README.md", "LunaShield 0.4.1", "LunaShield 0.4.2", 6),
+    ("README.md", "package version `0.4.1`", "package version `0.4.2`", 1),
     (
-        "AGENTS.md",
-        "hence `riantr/LunaShield@0.4.0`",
-        "hence `riantr/LunaShield@0.4.1`",
+        "README.md",
+        "moon add riantr/LunaShield@0.4.1",
+        "moon add riantr/LunaShield@0.4.2",
         1,
     ),
-    ("libs/orchestrator/tree.mbt", 'None => "0.4.0"', 'None => "0.4.1"', 1),
+    ("README.md", '"riantr/LunaShield@0.4.1"', '"riantr/LunaShield@0.4.2"', 1),
+    ("README.md", '"version":"0.4.1"', '"version":"0.4.2"', 1),
+    ("AGENTS.md", "and its version is `0.4.1`", "and its version is `0.4.2`", 1),
+    (
+        "AGENTS.md",
+        "hence `riantr/LunaShield@0.4.1`",
+        "hence `riantr/LunaShield@0.4.2`",
+        1,
+    ),
+    ("libs/orchestrator/tree.mbt", 'None => "0.4.1"', 'None => "0.4.2"', 1),
     (
         "libs/report/markdown_test.mbt",
-        "| Analyzer | LunaShield 0.4.0 |",
         "| Analyzer | LunaShield 0.4.1 |",
+        "| Analyzer | LunaShield 0.4.2 |",
         1,
     ),
     (
         "libs/report/render.mbt",
-        'pub const ANALYZER_VERSION : String = "0.4.0"',
         'pub const ANALYZER_VERSION : String = "0.4.1"',
+        'pub const ANALYZER_VERSION : String = "0.4.2"',
         1,
     ),
     (
         "libs/report/render_test.mbt",
-        'text.has_prefix("LunaShield 0.4.0\\n")',
         'text.has_prefix("LunaShield 0.4.1\\n")',
+        'text.has_prefix("LunaShield 0.4.2\\n")',
         1,
     ),
     (
         "libs/report/render_test.mbt",
-        'text.has_prefix("{\\"version\\":\\"0.4.0\\",\\"stats\\":{")',
         'text.has_prefix("{\\"version\\":\\"0.4.1\\",\\"stats\\":{")',
+        'text.has_prefix("{\\"version\\":\\"0.4.2\\",\\"stats\\":{")',
         1,
     ),
-    ("tests/cram/gate.md", "LunaShield 0.4.0", "LunaShield 0.4.1", 1),
-    ("tests/cram/scan.md", "LunaShield 0.4.0", "LunaShield 0.4.1", 11),
-    ("tests/cram/scan.md", '"version":"0.4.0"', '"version":"0.4.1"', 1),
-    ("scripts/gen_rulepack.py", '"version": "0.4.0"', '"version": "0.4.1"', 1),
+    ("tests/cram/gate.md", "LunaShield 0.4.1", "LunaShield 0.4.2", 1),
+    ("tests/cram/scan.md", "LunaShield 0.4.1", "LunaShield 0.4.2", 11),
+    ("tests/cram/scan.md", '"version":"0.4.1"', '"version":"0.4.2"', 1),
+    ("scripts/gen_rulepack.py", '"version": "0.4.1"', '"version": "0.4.2"', 1),
     (
         "scripts/gen_rulepack.py",
-        '"analyzer_min_version": "0.4.0"',
         '"analyzer_min_version": "0.4.1"',
+        '"analyzer_min_version": "0.4.2"',
         1,
     ),
     (
         "rulepacks/official/README.md",
-        "moon add riantr/LunaShield@0.4.0",
         "moon add riantr/LunaShield@0.4.1",
+        "moon add riantr/LunaShield@0.4.2",
         1,
     ),
     (
         "rulepacks/official/pack.mbt",
-        'pub const PACK_VERSION : String = "0.4.0"',
         'pub const PACK_VERSION : String = "0.4.1"',
+        'pub const PACK_VERSION : String = "0.4.2"',
         1,
     ),
     (
         "rulepacks/official/pack.mbt",
-        'pub const MANIFEST_VERSION : String = "0.4.0"',
         'pub const MANIFEST_VERSION : String = "0.4.1"',
+        'pub const MANIFEST_VERSION : String = "0.4.2"',
         1,
     ),
 ]
