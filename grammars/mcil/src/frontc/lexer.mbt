@@ -204,6 +204,18 @@ pub fn LexerContext::is_type_name(self : LexerContext, name : String) -> Bool {
 }
 
 ///|
+/// Whether the file uses `name` as a VARIABLE. The parser needs this to tell
+/// an unknown type name (`HANDLE h;`) from an unknown variable (`h = 1;`):
+/// a name that is not a variable and sits where a type belongs is a type the
+/// file never declared -- a typedef from a header the lexer skipped.
+pub fn LexerContext::is_identifier(self : LexerContext, name : String) -> Bool {
+  match self.lexicon.get(name) {
+    Some(Identifier) => true
+    _ => false
+  }
+}
+
+///|
 pub struct Lexer {
   source : String
   mut pos : Int32
@@ -270,8 +282,29 @@ fn Lexer::skip_whitespace(self : Lexer) -> Unit {
     if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
       let _ = self.advance()
     } else if c == '#' {
-      while not(self.is_eof()) && self.peek() != '\n' {
-        let _ = self.advance()
+      // A preprocessor directive. It CONTINUES onto the next line when the
+      // line ends with a backslash, and the continuation line belongs to the
+      // directive -- so it is skipped with it. Without this the body of a
+      // multi-line macro is parsed as C code, and the parse fails on the
+      // macro's own operators.
+      let mut more = true
+      while more {
+        more = false
+        let mut continues = false
+        while !self.is_eof() && self.peek() != '\n' {
+          if self.peek() == '\\' {
+            continues = true
+          } else if self.peek() != ' ' &&
+            self.peek() != '\t' &&
+            self.peek() != '\r' {
+            continues = false
+          }
+          let _ = self.advance()
+        }
+        if continues && !self.is_eof() {
+          let _ = self.advance()
+          more = true
+        }
       }
     } else if c == '/' && self.peek_next() == '/' {
       while not(self.is_eof()) && self.peek() != '\n' {
@@ -790,12 +823,27 @@ pub fn Lexer::location(self : Lexer) -> CabsLoc {
 }
 
 ///|
+/// The next token, and the place where it STARTS.
+///
+/// The location is taken AFTER the whitespace is skipped. Taken before the
+/// skip, it is the line the PREVIOUS token ended on -- so every token that
+/// starts a line was one line up, and a finding that pointed at an
+/// instruction landed on the line above the statement that caused it.
+/// MEASURED on riantr/moonbit_openssh@0.2.4: a `malloc` on line 11 was
+/// reported on line 10.
+pub fn Lexer::next_token_with_loc(self : Lexer) -> (Token, CabsLoc) {
+  self.skip_whitespace()
+  let loc = self.location()
+  let tok = self.next_token()
+  (tok, loc)
+}
+
+///|
 pub fn tokenize(source : String, filename : String) -> Array[(Token, CabsLoc)] {
   let lexer = Lexer::new(source, filename)
   let tokens = []
   while true {
-    let loc = lexer.location()
-    let tok = lexer.next_token()
+    let (tok, loc) = lexer.next_token_with_loc()
     tokens.push((tok, loc))
     match tok {
       Eof => break

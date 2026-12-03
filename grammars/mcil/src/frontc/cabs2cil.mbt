@@ -514,7 +514,25 @@ fn conv_type_specifier(
             }
             match entry {
               Some(EnvTypeDef(ti)) => base_type = Some(@cil.TNamed(ti, []))
-              _ => raise ConversionError("Unknown type name: \{name}")
+              _ => {
+                // A type the file never declared: a typedef that lives in a
+                // header. The analysis needs the STRUCTURE of the code, not
+                // its types, so the name becomes an OPAQUE type -- word
+                // sized, because the real one is unknown -- and it is
+                // REGISTERED, so the rest of the file resolves the same name
+                // to the same thing.
+                //
+                // MEASURED on riantr/moonbit_openssh@0.2.4: without this,
+                // every C file that used a Windows type failed here with
+                // "Unknown type name: HANDLE".
+                let opaque_ti : @cil.TypeInfo = {
+                  tname: name,
+                  ttype: @cil.TInt(@cil.IInt, []),
+                  treferenced: false,
+                }
+                env.genv[name] = EnvTypeDef(opaque_ti)
+                base_type = Some(@cil.TNamed(opaque_ti, []))
+              }
             }
           }
           Tstruct(name, fields_opt, _) => {
@@ -1908,6 +1926,37 @@ fn conv_local_init_to_instrs(
 }
 
 ///|
+/// Give the instructions of a statement the location of that statement.
+///
+/// The CIL IR carries `unknown_location` on its instructions: the
+/// conversion does not thread the C source's positions through the
+/// expression converter, so an instruction -- and therefore a finding that
+/// points at one -- would land on line 1 of the file, which is not a place
+/// a reader can act on. Every instruction of a statement belongs to that
+/// statement, so the statement's location is the right one.
+fn stamp_instrs(
+  instrs : Array[@cil.Instr],
+  loc : @cil.Location,
+) -> Array[@cil.Instr] {
+  if loc.line <= 0 {
+    return instrs
+  }
+  let out : Array[@cil.Instr] = []
+  for instr in instrs {
+    out.push(
+      match instr {
+        @cil.Instr::Set(lv, exp, _) => @cil.Instr::Set(lv, exp, loc)
+        @cil.Instr::Call(lv, fn_exp, args, _) =>
+          @cil.Instr::Call(lv, fn_exp, args, loc)
+        @cil.Instr::Asm(attrs, tmpl, outs, ins, clobbers, _) =>
+          @cil.Instr::Asm(attrs, tmpl, outs, ins, clobbers, loc)
+      },
+    )
+  }
+  out
+}
+
+///|
 pub fn conv_stmt(
   env : ConvEnv,
   s : CabsStatement,
@@ -1936,9 +1985,9 @@ pub fn conv_stmt(
   }
   match s {
     Nop(_) => @cil.mk_empty_stmt()
-    Computation(e, _) => {
+    Computation(e, l) => {
       let instrs = conv_exp_drop(env, e)
-      @cil.mk_stmt(@cil.Instr(instrs))
+      @cil.mk_stmt(@cil.Instr(stamp_instrs(instrs, conv_loc(l))))
     }
     Block(block, _) => {
       let stmts = block.bstmts.map(fn(s) { conv_stmt(env, s) })
@@ -2258,7 +2307,7 @@ pub fn conv_stmt(
           if instrs.is_empty() {
             @cil.mk_empty_stmt()
           } else {
-            @cil.mk_stmt(@cil.Instr(instrs))
+            @cil.mk_stmt(@cil.Instr(stamp_instrs(instrs, conv_loc(dloc))))
           }
         }
         TypeDef(ng, _tloc) => {

@@ -24,8 +24,7 @@ pub fn Parser::from_lexer(lexer : Lexer) -> Parser {
 ///|
 fn Parser::fill_buffer(self : Parser, count : Int32) -> Unit {
   while self.buffer.length() - self.pos < count {
-    let loc = self.lexer.location()
-    let tok = self.lexer.next_token()
+    let (tok, loc) = self.lexer.next_token_with_loc()
     self.buffer.push((tok, loc))
     match tok {
       Eof => break
@@ -315,6 +314,32 @@ fn Parser::is_type_specifier_start(self : Parser) -> Bool {
     | KwAuto
     | KwTypedef
     | NamedType(_) => true
+    Ident(name) =>
+      // A type name this file never declared, followed by a declarator:
+      // `T v;` or `T *v;`. The LOOKAHEAD is what tells the two apart -- an
+      // expression statement starts with an identifier and then `=`, `(`,
+      // `.`, `->` or an operator, never with another identifier. A name the
+      // file already uses as a VARIABLE is not a type, so `a * b;` stays an
+      // expression.
+      match self.peek_next_token() {
+        Ident(_) | Star => !self.lexer.context.is_identifier(name)
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
+/// A cast to a type this file never declared: `(HANDLE)x`. The name is not
+/// one the file uses as a variable, and C has no other reading for `(NAME)`
+/// inside an expression, so it is a type -- an opaque one, from a header.
+fn Parser::is_opaque_type_cast(self : Parser) -> Bool {
+  match self.current() {
+    Ident(name) =>
+      match self.peek_next_token() {
+        RParen => !self.lexer.context.is_identifier(name)
+        _ => false
+      }
     _ => false
   }
 }
@@ -396,7 +421,7 @@ fn Parser::parse_primary_expr(self : Parser) -> CabsExpression raise ParseError 
         let _ = self.expect(RBrace)
         let _ = self.expect(RParen)
         GnuBody(block)
-      } else if self.is_type_specifier_start() {
+      } else if self.is_type_specifier_start() || self.is_opaque_type_cast() {
         let (spec, decl) = self.parse_type_name()
         let _ = self.expect(RParen)
         if self.check(LBrace) {
@@ -975,6 +1000,50 @@ fn Parser::parse_specifier(self : Parser) -> Specifier raise ParseError {
           let _ = self.advance()
           Some(SpecType(Tnamed(name)))
         }
+      Ident(name) =>
+        // A type name THIS FILE never declared: a typedef that lives in a
+        // header, and the lexer skipped that header with its `#` line. The
+        // analysis needs the STRUCTURE of the code, not its types, so the
+        // name is taken as an opaque type -- and REGISTERED, so the rest of
+        // the file reads it as a type name too.
+        //
+        // The LOOKAHEAD is what tells a type from a name, and it is the same
+        // one `is_type_specifier_start` uses: a type is followed by a
+        // DECLARATOR (`HANDLE h;`, `WCHAR *out;`), while a name is followed
+        // by the end of the declaration (`buf` in `void f(buf, other)`, where
+        // C allows a parameter with no type at all). Without that, a
+        // parameter list of bare names stopped parsing -- MEASURED on
+        // riantr/moonbit_openssh@0.2.4 the fixtures' `strcpy(buf,
+        // user_input);` failed with "Expected ')', got ','" where the
+        // unpatched front end had read it.
+        //
+        // The `has_type_specifier` dance is the one the NamedType branch
+        // does, and for the same reason: after a type specifier has been
+        // seen, an identifier is the DECLARATOR's name (`NTSTATUS st;`),
+        // not a second type.
+        if has_type_specifier(specs) {
+          let next = self.peek_next_token()
+          match next {
+            LParen | LBracket | Semi | Comma | Eq | RParen | Star => None
+            _ => {
+              let _ = self.advance()
+              self.add_type(name)
+              Some(SpecType(Tnamed(name)))
+            }
+          }
+        } else if self.lexer.context.is_identifier(name) {
+          // A name the file already uses as a VARIABLE is not a type.
+          None
+        } else {
+          match self.peek_next_token() {
+            Ident(_) | Star => {
+              let _ = self.advance()
+              self.add_type(name)
+              Some(SpecType(Tnamed(name)))
+            }
+            _ => None
+          }
+        }
       KwBuiltinVaList => {
         let _ = self.advance()
         Some(SpecType(Tnamed("__builtin_va_list")))
@@ -1430,7 +1499,18 @@ fn Parser::parse_parameter_declaration(
 fn Parser::parse_type_name(
   self : Parser,
 ) -> (Specifier, DeclType) raise ParseError {
-  let spec = self.parse_specifier()
+  let spec = match self.current() {
+    // A cast to a type this file never declared: `(HANDLE)x`. Here the
+    // name IS a type -- a type name has nothing else to be -- so it does
+    // not go through the declaration lookahead, which would read it as a
+    // name (`(HANDLE)` is a cast; `(buf)` is a variable in brackets).
+    Ident(name) => {
+      let _ = self.advance()
+      self.add_type(name)
+      Specifier([SpecType(Tnamed(name))])
+    }
+    _ => self.parse_specifier()
+  }
   let (_, decl_type, _) = self.parse_declarator()
   (spec, decl_type)
 }
@@ -1686,6 +1766,12 @@ pub fn Parser::parse_statement(self : Parser) -> CabsStatement raise ParseError 
         }
         let stmt = self.parse_statement()
         Label(name, stmt, loc)
+      } else if self.is_type_specifier_start() {
+        // A declaration of a type this file never declared: `HANDLE h;`.
+        // The NamedType arm below is the same thing for a type the file DID
+        // declare; this one is for a typedef that lives in a header.
+        let decl = self.parse_declaration()
+        StatDefinition(decl)
       } else {
         let expr = self.parse_expression()
         let _ = self.expect(Semi)

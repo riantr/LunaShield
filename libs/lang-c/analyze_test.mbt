@@ -122,3 +122,135 @@ test "lang-c: C010 follows pointer use through arithmetic and call args" {
   )
   assert_eq(called.hits.length(), 1)
 }
+
+///|
+/// A type the file never declared is a typedef from a header, and the lexer
+/// skips the header with its `#` line -- so the front end never learns the
+/// name. MEASURED on riantr/moonbit_openssh@0.2.4: every C file failed with
+/// "Expected ';', got identifier 'st'", because `NTSTATUS st;` had no known
+/// type. The analysis needs the STRUCTURE of the code, not its types, so an
+/// unknown name in a type position is an opaque type.
+test "lang-c: a type the file never declared is an opaque type, not an error" {
+  let source = "int fill(unsigned char *buf, int len) {\n  NTSTATUS st;\n  HANDLE h = NULL;\n  WCHAR *out;\n  if (buf == NULL) { return -1; }\n  (void)st;\n  return len;\n}\n"
+  let cabs = @frontc.parse_c_source(source, "x.c") catch {
+    @frontc.ParseError(msg) => abort("parse failed: \{msg}")
+  }
+  let cil_file = @frontc.conv_file(cabs) catch {
+    @frontc.ConversionError(msg) => abort("conversion failed: \{msg}")
+  }
+  @cil.compute_file_cfg(cil_file)
+  let mut seen_fill = false
+  for global in cil_file.globals {
+    match global {
+      @cil.GFun(fd, _) =>
+        if fd.svar.vname == "fill" {
+          seen_fill = true
+          let (all, _) = @cil.find_stmts(fd)
+          // The body is a declaration, an if and a return: the opaque types
+          // did not swallow the structure.
+          assert_true(all.length() >= 3)
+        }
+      _ => ()
+    }
+  }
+  assert_true(seen_fill)
+  // The IR pass reports no warning for it either.
+  let result = @lang-c.analyze("x.c", source, [
+    ir_rule("C009", "unchecked malloc"),
+  ])
+  assert_eq(result.warnings.length(), 0)
+}
+
+///|
+/// A finding points at the line of the STATEMENT that caused it.
+///
+/// The lexer recorded a token's location BEFORE it skipped the whitespace,
+/// so every token that starts a line carried the line the PREVIOUS token
+/// ended on, and a finding landed on the line above its own statement.
+/// MEASURED on riantr/moonbit_openssh@0.2.4: a `malloc` on line 11 was
+/// reported on line 10, a `free` on line 4 on line 3.
+test "lang-c: a finding points at the line of the statement that caused it" {
+  let malloc_hit = @lang-c.analyze(
+    "x.c",
+    "void f(void) {\n  int a = 0;\n  int b = a + 1;\n  int *p = malloc(4);\n  *p = 1;\n}\n",
+    [ir_rule("C009", "unchecked malloc")],
+  )
+  assert_eq(malloc_hit.hits.length(), 1)
+  assert_eq(malloc_hit.hits[0].primary.line, 4)
+  let free_hit = @lang-c.analyze(
+    "x.c",
+    "void g(int *q) {\n  free(q);\n  *q = 1;\n}\n",
+    [ir_rule("C010", "use after free")],
+  )
+  assert_eq(free_hit.hits.length(), 1)
+  assert_eq(free_hit.hits[0].primary.line, 2)
+}
+
+///|
+/// A `#define` whose line ends with a backslash CONTINUES onto the next
+/// line, and the continuation line belongs to the directive. Without that,
+/// the body of a multi-line macro is parsed as C code. MEASURED on
+/// riantr/moonbit_openssh@0.2.4: triple_check/chacha/chacha.c failed with
+/// "Expected ')', got LtLt" on the macro's own shift operator.
+test "lang-c: a multi-line define is skipped with its continuation lines" {
+  let source = "int rot(unsigned int v, int n) {\n#define ROTL32(v, n) \\\n  ((v) << (n) | ((v) >> (32 - (n))))\n  return 0;\n}\n"
+  let result = @lang-c.analyze("x.c", source, [
+    ir_rule("C009", "unchecked malloc"),
+  ])
+  assert_eq(result.warnings.length(), 0)
+}
+
+///|
+/// `NULL` is a null pointer constant, and the check is often in the SAME
+/// expression as the allocation (`if ((p = malloc(..)) == NULL)`), not in
+/// the next statement. MEASURED on riantr/moonbit_openssh@0.2.4: with the
+/// literal `0` only, and a check of the top-level condition only, the rule
+/// reported nine mallocs of which six were checked -- four against NULL on
+/// the next line, two against NULL in the same expression.
+test "lang-c: a malloc checked against NULL is not reported" {
+  let rule = ir_rule("C009", "unchecked malloc")
+  let next_line = @lang-c.analyze(
+    "x.c",
+    "void f(void) {\n  char *p = malloc(4);\n  if (p == NULL) { return; }\n  *p = 1;\n}\n",
+    [rule],
+  )
+  assert_eq(next_line.hits.length(), 0)
+  let same_expression = @lang-c.analyze(
+    "x.c",
+    "void f(void) {\n  char *p = malloc(4);\n  if ((p = malloc(4)) == NULL) { return; }\n  *p = 1;\n}\n",
+    [rule],
+  )
+  assert_eq(same_expression.hits.length(), 0)
+  let unchecked = @lang-c.analyze(
+    "x.c",
+    "void f(void) {\n  char *p = malloc(4);\n  *p = 1;\n}\n",
+    [rule],
+  )
+  assert_eq(unchecked.hits.length(), 1)
+}
+
+///|
+/// A free that is followed by a `return` ends the path: what comes after
+/// the block is not a use of the freed pointer. MEASURED on
+/// riantr/moonbit_openssh@0.2.4: the common C shape
+///
+///     if (bad) { free(p); return NULL; }
+///     p[0] = x;
+///
+/// was reported as a use-after-free in nine places, and none of them was
+/// one.
+test "lang-c: a free followed by a return is not a use after free" {
+  let rule = ir_rule("C010", "use after free")
+  let returns = @lang-c.analyze(
+    "x.c",
+    "char *f(int bad) {\n  char *p = malloc(4);\n  if (bad) { free(p); return NULL; }\n  p[0] = 1;\n  return p;\n}\n",
+    [rule],
+  )
+  assert_eq(returns.hits.length(), 0)
+  let real = @lang-c.analyze(
+    "x.c",
+    "void f(char *p) {\n  free(p);\n  *p = 1;\n}\n",
+    [rule],
+  )
+  assert_eq(real.hits.length(), 1)
+}

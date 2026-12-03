@@ -85,20 +85,50 @@ fn exp_uses_var(exp : @cil.Exp, vid : Int32) -> Bool {
 }
 
 ///|
-fn instr_uses_var(instr : @cil.Instr, vid : Int32) -> Bool {
+/// Whether the lval is a DEREFERENCE of the variable -- the memory the
+/// variable points at, not the variable itself.
+fn lval_derefs_var(lv : @cil.LVal, vid : Int32) -> Bool {
+  match lv.host {
+    @cil.LHost::Mem(addr) => exp_uses_var(addr, vid)
+    _ => false
+  }
+}
+
+///|
+/// Whether the expression ACCESSES the memory the variable points at. A
+/// dereference (`*p`, `p[i]`, `p->f`) is an access; reading the pointer's
+/// own value is not -- `p = NULL` after `free(p)` is the idiom that clears
+/// the pointer, and reporting it was a false positive on
+/// riantr/moonbit_openssh@0.2.4.
+fn exp_derefs_var(exp : @cil.Exp, vid : Int32) -> Bool {
+  match exp {
+    @cil.Exp::Lval(lv) => lval_derefs_var(lv, vid)
+    @cil.Exp::CastE(_, inner) => exp_derefs_var(inner, vid)
+    @cil.Exp::UnOp(_, inner, _) => exp_derefs_var(inner, vid)
+    @cil.Exp::BinOp(_, a, b, _) =>
+      exp_derefs_var(a, vid) || exp_derefs_var(b, vid)
+    @cil.Exp::AddrOf(lv) => lval_derefs_var(lv, vid)
+    @cil.Exp::StartOf(lv) => lval_derefs_var(lv, vid)
+    _ => false
+  }
+}
+
+///|
+/// Whether the instruction accesses the memory the variable points at.
+fn instr_derefs_var(instr : @cil.Instr, vid : Int32) -> Bool {
   match instr {
     @cil.Instr::Set(lv, exp, _) =>
-      lval_uses_var(lv, vid) || exp_uses_var(exp, vid)
-    @cil.Instr::Call(lvopt, fn_exp, args, _) => {
+      exp_derefs_var(exp, vid) || lval_derefs_var(lv, vid)
+    @cil.Instr::Call(lvopt, _, args, _) => {
       let ret_used = match lvopt {
-        Some(lv) => lval_uses_var(lv, vid)
+        Some(lv) => lval_derefs_var(lv, vid)
         None => false
       }
-      if ret_used || exp_uses_var(fn_exp, vid) {
+      if ret_used {
         return true
       }
       for arg in args {
-        if exp_uses_var(arg, vid) {
+        if exp_derefs_var(arg, vid) {
           return true
         }
       }
@@ -109,24 +139,219 @@ fn instr_uses_var(instr : @cil.Instr, vid : Int32) -> Bool {
 }
 
 ///|
-fn is_zero(exp : @cil.Exp) -> Bool {
+/// A null pointer constant: the literal `0`, or the name `NULL`. In C both
+/// are null pointer constants, and `NULL` is what almost every C file
+/// writes. MEASURED on riantr/moonbit_openssh@0.2.4: with the literal alone,
+/// the rule reported four mallocs that the NEXT LINE checks against NULL.
+fn is_null_const(exp : @cil.Exp) -> Bool {
   match exp {
     @cil.Exp::Const(@cil.Constant::CInt64(0, _, _)) => true
+    @cil.Exp::Lval(lv) =>
+      match lv.host {
+        @cil.LHost::Var(vi) => vi.vname == "NULL" || vi.vname == "__null"
+        _ => false
+      }
+    @cil.Exp::CastE(_, inner) => is_null_const(inner)
     _ => false
   }
 }
 
 ///|
-fn is_null_guard(cond : @cil.Exp, vid : Int32) -> Bool {
-  match cond {
-    @cil.Exp::BinOp(@cil.BinOp::Eq, a, b, _) =>
-      (exp_var_id(a) == Some(vid) && is_zero(b)) ||
-      (exp_var_id(b) == Some(vid) && is_zero(a))
-    @cil.Exp::BinOp(@cil.BinOp::Ne, a, b, _) =>
-      (exp_var_id(a) == Some(vid) && is_zero(b)) ||
-      (exp_var_id(b) == Some(vid) && is_zero(a))
+/// Whether the expression is the lval itself.
+fn exp_is_lval(exp : @cil.Exp, target : @cil.LVal) -> Bool {
+  match exp {
+    @cil.Exp::Lval(lv) => @cil.compare_lval(lv, target)
+    @cil.Exp::CastE(_, inner) => exp_is_lval(inner, target)
     _ => false
   }
+}
+
+///|
+/// Whether the expression compares the lval with a null pointer constant
+/// anywhere inside it. The comparison can be the WHOLE condition
+/// (`if (p == NULL)`) or NESTED in it (`if ((p = malloc(..)) == NULL || ..)`),
+/// and the nested one is the case a top-level check misses.
+///
+/// The comparison is made on the LVAL, not on the variable name, because
+/// the place a malloc lands in is not always a plain variable:
+/// `*valp = malloc(..)` lands in the memory `valp` points at, and
+/// `handles[i].path = malloc(..)` lands in a struct member. MEASURED on
+/// riantr/moonbit_openssh@0.2.4: with the variable name alone, the rule
+/// reported six checked mallocs as unchecked.
+fn has_null_comparison(exp : @cil.Exp, target : @cil.LVal) -> Bool {
+  match exp {
+    @cil.Exp::BinOp(op, a, b, _) => {
+      let direct = match op {
+        @cil.BinOp::Eq | @cil.BinOp::Ne =>
+          (exp_is_lval(a, target) && is_null_const(b)) ||
+          (exp_is_lval(b, target) && is_null_const(a))
+        _ => false
+      }
+      direct || has_null_comparison(a, target) || has_null_comparison(b, target)
+    }
+    @cil.Exp::UnOp(_, inner, _) => has_null_comparison(inner, target)
+    @cil.Exp::CastE(_, inner) => has_null_comparison(inner, target)
+    @cil.Exp::Question(a, b, c, _) =>
+      has_null_comparison(a, target) ||
+      has_null_comparison(b, target) ||
+      has_null_comparison(c, target)
+    _ => false
+  }
+}
+
+///|
+/// Whether the lval names one of the CIL's own temporaries. They are the
+/// `__call_result_N` and `__retval_N` the conversion creates; a name the
+/// SOURCE wrote is never one of them.
+fn is_temp_lval(lv : @cil.LVal) -> Bool {
+  match lv.host {
+    @cil.LHost::Var(vi) => vi.vname.has_prefix("__")
+    _ => false
+  }
+}
+
+///|
+/// The place the malloc's result ended up in.
+///
+/// CIL assigns the result to a TEMPORARY first (`__call_result_N`) and then
+/// into the place the source names, and the place is what the guard is
+/// written against: `p = malloc(..)` is checked as `p`, `*valp = malloc(..)`
+/// as `*valp`.
+///
+/// The chain is followed only through the CIL's own temporaries, and it
+/// stops at the FIRST assignment of the value. The value is often copied on
+/// afterwards (`*out = p`), and that copy is not where the allocation
+/// landed. MEASURED on riantr/moonbit_openssh@0.2.4: following the value
+/// past the first variable made the rule report a checked malloc as
+/// unchecked.
+fn malloc_destination(
+  stmts : Array[@cil.Stmt],
+  stmt : @cil.Stmt,
+  tmp : @cil.LVal,
+) -> @cil.LVal {
+  let mut current = tmp
+  let mut hops = 0
+  while hops < 4 {
+    let mut next = None
+    for later in stmts {
+      if later.sid >= stmt.sid {
+        match later.skind {
+          @cil.StmtKind::Instr(instrs) =>
+            for li in instrs {
+              match li {
+                @cil.Instr::Set(dst, exp, _) =>
+                  if exp_is_lval(exp, current) {
+                    next = Some(dst)
+                    break
+                  }
+                _ => ()
+              }
+            }
+          _ => ()
+        }
+      }
+      if next is Some(_) {
+        break
+      }
+    }
+    match next {
+      Some(dst) => {
+        current = dst
+        if !is_temp_lval(dst) {
+          break
+        }
+        hops = hops + 1
+      }
+      None => break
+    }
+  }
+  current
+}
+
+///|
+/// The statements reachable from `start` through the CFG.
+///
+/// With `stop_at_return` the walk does not go past a `return`: a return ends
+/// the path, so the code after it is not reachable from there. That is the
+/// difference between a real use-after-free and the common C shape
+///
+///     if (bad) { free(p); return NULL; }
+///     p[0] = x;
+///
+/// where the free is on the error path and the function returns.
+fn reachable_from(start : @cil.Stmt, stop_at_return : Bool) -> Array[@cil.Stmt] {
+  let out : Array[@cil.Stmt] = []
+  let work : Array[@cil.Stmt] = [start]
+  let seen : Array[Int32] = []
+  while !work.is_empty() {
+    let s = work.remove(0)
+    if seen.contains(s.sid) {
+      continue
+    }
+    seen.push(s.sid)
+    if stop_at_return {
+      match s.skind {
+        @cil.StmtKind::Return(_, _) => continue
+        _ => ()
+      }
+    }
+    out.push(s)
+    for next in s.succs {
+      work.push(next)
+    }
+  }
+  out
+}
+
+///|
+/// Whether the place is compared with a null pointer constant on a path
+/// that leaves the statement. This is what makes a malloc CHECKED.
+fn has_null_guard(start : @cil.Stmt, target : @cil.LVal) -> Bool {
+  for s in reachable_from(start, false) {
+    match s.skind {
+      @cil.StmtKind::If(cond, _, _, _) =>
+        if has_null_comparison(cond, target) {
+          return true
+        }
+      @cil.StmtKind::Instr(instrs) =>
+        for li in instrs {
+          match li {
+            @cil.Instr::Set(_, e, _) =>
+              if has_null_comparison(e, target) {
+                return true
+              }
+            _ => ()
+          }
+        }
+      _ => ()
+    }
+  }
+  false
+}
+
+///|
+/// Whether the memory the pointer points at is accessed on a path that
+/// leaves the free. The walk starts at the free's SUCCESSORS and stops at
+/// a `return`.
+fn use_after_free(free_stmt : @cil.Stmt, vid : Int32) -> Bool {
+  for next in free_stmt.succs {
+    for s in reachable_from(next, true) {
+      match s.skind {
+        @cil.StmtKind::Instr(instrs) =>
+          for li in instrs {
+            if instr_derefs_var(li, vid) {
+              return true
+            }
+          }
+        @cil.StmtKind::If(cond, _, _, _) =>
+          if exp_derefs_var(cond, vid) {
+            return true
+          }
+        _ => ()
+      }
+    }
+  }
+  false
 }
 
 ///|
@@ -197,49 +422,16 @@ fn scan_unchecked_malloc(
           match instr {
             @cil.Instr::Call(Some(lv), fn_exp, _, loc) =>
               if call_name(fn_exp) == Some("malloc") {
-                match lval_var_id(lv) {
-                  Some(vid) => {
-                    // CIL assigns malloc's result to a temporary first, then
-                    // casts it into the user variable. Follow that assignment
-                    // so the null guard is matched against the user variable.
-                    let mut target = vid
-                    for later in stmts {
-                      if later.sid >= stmt.sid {
-                        match later.skind {
-                          @cil.StmtKind::Instr(later_instrs) =>
-                            for li in later_instrs {
-                              match li {
-                                @cil.Instr::Set(dst, exp, _) =>
-                                  if exp_var_id(exp) == Some(vid) {
-                                    match lval_var_id(dst) {
-                                      Some(user_vid) => target = user_vid
-                                      None => ()
-                                    }
-                                  }
-                                _ => ()
-                              }
-                            }
-                          _ => ()
-                        }
-                      }
-                    }
-                    let mut guarded = false
-                    for later in stmts {
-                      if later.sid > stmt.sid {
-                        match later.skind {
-                          @cil.StmtKind::If(cond, _, _, _) =>
-                            if is_null_guard(cond, target) {
-                              guarded = true
-                            }
-                          _ => ()
-                        }
-                      }
-                    }
-                    if !guarded {
-                      hits.push(make_hit(path, rule, loc))
-                    }
-                  }
-                  None => ()
+                // The place the result lands in is what the guard is
+                // written against, so the temporary is followed to it.
+                let dest = malloc_destination(stmts, stmt, lv)
+                // The null check is looked for on the paths that LEAVE the
+                // statement, not in the statements that follow it in the
+                // source: the check may be the condition of the next `if`,
+                // and it may be nested in that condition
+                // (`if ((p = malloc(..)) == NULL)`).
+                if !has_null_guard(stmt, dest) {
+                  hits.push(make_hit(path, rule, loc))
                 }
               }
             _ => ()
@@ -268,25 +460,10 @@ fn scan_use_after_free(
             @cil.Instr::Call(None, fn_exp, args, loc) =>
               if call_name(fn_exp) == Some("free") && args.length() > 0 {
                 match exp_var_id(args[0]) {
-                  Some(vid) => {
-                    let mut used_later = false
-                    for later in stmts {
-                      if later.sid > stmt.sid {
-                        match later.skind {
-                          @cil.StmtKind::Instr(later_instrs) =>
-                            for li in later_instrs {
-                              if instr_uses_var(li, vid) {
-                                used_later = true
-                              }
-                            }
-                          _ => ()
-                        }
-                      }
-                    }
-                    if used_later {
+                  Some(vid) =>
+                    if use_after_free(stmt, vid) {
                       hits.push(make_hit(path, rule, loc))
                     }
-                  }
                   None => ()
                 }
               }

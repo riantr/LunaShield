@@ -354,6 +354,7 @@ pub struct Lexer {
 pub fn Lexer::location(Self) -> CabsLoc
 pub fn Lexer::new(String, String) -> Self
 pub fn Lexer::next_token(Self) -> Token
+pub fn Lexer::next_token_with_loc(Self) -> (Token, CabsLoc)
 pub fn Lexer::with_context(String, String, LexerContext) -> Self
 
 pub struct LexerContext {
@@ -362,6 +363,7 @@ pub struct LexerContext {
 }
 pub fn LexerContext::add_identifier(Self, String) -> Unit
 pub fn LexerContext::add_type(Self, String) -> Unit
+pub fn LexerContext::is_identifier(Self, String) -> Bool
 pub fn LexerContext::is_type_name(Self, String) -> Bool
 pub fn LexerContext::new() -> Self
 pub fn LexerContext::pop_context(Self) -> Unit
