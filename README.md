@@ -849,6 +849,13 @@ own import section; it is not inferred from the source. The release workflow
 builds the published artifact from the same commit with the same pinned
 toolchain, so it is the same contract.
 
+The artifact the registry actually serves is a different file — the **module**
+build, `LunaShield.wasm`, **5,841,801 B** — and it is that one a reader gets.
+It asks for the same **109 symbols**: read out of the published
+`LunaShield.wasm` of 0.4.4 with the same helper, the section is
+`moonbitlang/async` 94, `__moonbit_fs_unstable` 13 and `wasi_snapshot_preview1`
+2.
+
 What the host provides is the **user's** toolchain, not this module's pin, so
 the floor is the **toolchain version** and not a dependency version.
 
