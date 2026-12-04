@@ -123,7 +123,7 @@ that says whether the build should be blocked.
   The same input twice produces **byte-identical** output. Measured: three
   consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
   `findings.json` —
-  `8E9684FD1929557A6FD19140424F701DEE152957DFA2925C8FFFC431E64CFF02` — and so
+  `C5DC88CFA897DF8F0F6CABDEFF7BAB16C1CAE10518D5067B7C22762825DD1140` — and so
   does a run of the **published** wasm artifact over the same tree, because
   the native build and the wasm build compute the same bytes.
 
@@ -213,7 +213,7 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.3
+  LunaShield 0.4.4
   files: 56 scanned, 17 skipped, 8 raw hits
   findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
   ...
@@ -275,7 +275,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.3`) that declares the sources, sinks and propagation
+  package version `0.4.4`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -341,14 +341,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.3
+moon add riantr/LunaShield@0.4.4
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.3",
+  "riantr/LunaShield@0.4.4",
 }
 ```
 
@@ -463,7 +463,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.4.3
+LunaShield 0.4.4
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -521,7 +521,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.3
+LunaShield 0.4.4
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -536,7 +536,7 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.3
+LunaShield 0.4.4
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -571,7 +571,7 @@ The same target, the first lines of the Markdown report (measured output,
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.4.3 |
+| Analyzer | LunaShield 0.4.4 |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -597,7 +597,7 @@ A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.3",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.4",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}},
  {"id":"MB001","shortDescription":{"text":"Command injection: process.run with untrusted command"}}]}},
@@ -759,7 +759,7 @@ not hide the other's result (`fail-fast: false`).
 **The MoonBit grammar is checked against a real tree, not only the fixtures.**
 Measured on the **git checkout** of `riantr/moonbit_doubleML` at tag `v0.158.0`
 — 247 `.mbt` files, every one of them CRLF, the shape a Windows clone with
-`core.autocrlf=true` produces — the published **0.4.3** artifact reports **0
+`core.autocrlf=true` produces — the published **0.4.4** artifact reports **0
 parse warnings** and all 247 files parse. The published **0.4.0** artifact
 reports **1,138** warnings across **245** files on that same tree: the
 automatic-semicolon scanner accepted only `\n`, so on CRLF it never inserted a
@@ -791,14 +791,14 @@ endings and the registry serves the blobs as they are.
   detector). The pack had exactly **one** rule of 84 with **no condition at
   all**, and it was `PY010`: a rule that fires on every `assert` in a codebase
   has a precision that is a property of the codebase, not of the rule. The
-  published **0.4.3** artifact reports **1** on that same checkout — the 14
+  published **0.4.4** artifact reports **1** on that same checkout — the 14
   numeric asserts are gone because `PY010` now needs a security word in the
   `assert`, and the one that remains is the MD5 fingerprint, which is
   **accepted**: no rule on this evidence can tell a content fingerprint from a
   password digest, and one that claims to is lying. The fixture gate cannot
   measure this class of thing, because each fixture is a handful of
   hand-written lines. **The registry's package of that version is a different
-  tree** — 218 `.mbt` files, no Python files — and the published 0.4.3 reports
+  tree** — 218 `.mbt` files, no Python files — and the published 0.4.4 reports
   **0** findings on it.
 - **The C front end is measured on one tree, and the C rules are not covered
   by the fixture gate the way the other rules are.** Measured on
@@ -913,7 +913,7 @@ moonx riantr/LunaShield@latest riantr/LunaShield@latest
 Measured on the **published** artifact, scanning the **published** module:
 
 ```text
-LunaShield 0.4.3
+LunaShield 0.4.4
 files: 416 scanned, 112 skipped, 91 raw hits
 findings: 88 (critical 0, high 64, medium 21, low 3, info 0)
 warnings: 9

@@ -36,7 +36,7 @@ fn sample_result() -> @core.ScanResult {
 ///|
 test "console: summary and finding lines are stable" {
   let text = @report.render_console(sample_result())
-  assert_true(text.has_prefix("LunaShield 0.4.3\n"))
+  assert_true(text.has_prefix("LunaShield 0.4.4\n"))
   assert_true(text.contains("files: 2 scanned, 1 skipped, 3 raw hits\n"))
   assert_true(
     text.contains("findings: 1 (critical 0, high 1, medium 0, low 0, info 0)\n"),
@@ -51,7 +51,7 @@ test "console: summary and finding lines are stable" {
 ///|
 test "json: fixed key order, lowercase severity, no timestamps" {
   let text = @report.render_json(sample_result())
-  assert_true(text.has_prefix("{\"version\":\"0.4.3\",\"stats\":{"))
+  assert_true(text.has_prefix("{\"version\":\"0.4.4\",\"stats\":{"))
   assert_true(text.contains("\"severity\":\"high\""))
   assert_true(text.contains("\"confidence\":\"high\""))
   assert_true(
