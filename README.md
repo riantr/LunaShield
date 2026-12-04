@@ -965,7 +965,11 @@ counts above are the ones a user of the published module gets.
 - `scripts/qa/wasm_imports.mjs` reads a wasm artifact's import section and
   prints the host contract above. It is a **QA helper, not a gate step**: point
   it at `_build/wasm/debug/build/apps/scan/scan.wasm` and it prints the table
-  from the artifact's own bytes.
+  from the artifact's own bytes. Point it at the **published** artifact
+  instead — the `LunaShield.wasm` the registry serves, which lands in the local
+  registry cache under
+  `~/.moon/registry/cache/assets/<namespace>/<module>/<version>/` — and it
+  prints the same table.
 - `scripts/qa/check_mermaid.mjs` parses this README's diagrams and a
   rendered report's diagrams with the official Mermaid parser.
 - Determinism: two runs produce byte-identical `findings.json` and
