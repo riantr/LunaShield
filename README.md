@@ -853,10 +853,13 @@ toolchain, so it is the same contract.
 
 The artifact the registry actually serves is a different file — the **module**
 build, `LunaShield.wasm` — and it is that one a reader gets. It asks for the
-same **109 symbols**: read out of the published `LunaShield.wasm` of 0.4.4 with
-the same helper, the section is `moonbitlang/async` 94,
-`__moonbit_fs_unstable` 13 and `wasi_snapshot_preview1` 2, and this tree's
-release build asks for the same 109.
+same **109 symbols**: read out of the published `LunaShield.wasm` with the same
+helper, the section is `moonbitlang/async` 94, `__moonbit_fs_unstable` 13 and
+`wasi_snapshot_preview1` 2, and this tree's release build asks for the same 109.
+
+MEASURED on the published **0.4.5** artifact — the file the registry serves,
+`~/.moon/registry/cache/assets/riantr/LunaShield/0.4.5/LunaShield.wasm` —
+it is **5,842,971 B**, where the published 0.4.4 artifact was **5,841,801 B**.
 
 The registry builds the artifact itself, so the published file is **not**
 byte-identical to a local build, and its size is a fact about that build and
