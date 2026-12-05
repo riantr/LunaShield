@@ -40,6 +40,15 @@ pub fn taint_mode_name(mode : TaintMode) -> String {
 }
 
 ///|
+/// The default upper bound for a single source file (8 MiB).
+///
+/// The limit lives HERE and not in `source-file` because this package is
+/// compiled for every backend and the filesystem half of `source-file` is
+/// not: a default that a configuration carries has to be readable wherever
+/// the configuration is read.
+pub const DEFAULT_MAX_BYTES : Int32 = 8 * 1024 * 1024
+
+///|
 pub(all) struct ScanConfig {
   root : String
   langs : Array[String]
@@ -59,6 +68,13 @@ pub(all) struct ScanConfig {
   /// cache lookup. Opt-in: mtime is not a content proof, so the default path
   /// keeps reading and hashing every file.
   fast_cache : Bool
+  /// The upper bound for ONE source file. A file above it is skipped and
+  /// reported as `too-large`; `--max-bytes` raises it, and the default is
+  /// `DEFAULT_MAX_BYTES` (8 MiB). It was a constant in the scanner before,
+  /// which meant a tree that keeps its test vectors in the source directory
+  /// lost them from the scan and nothing on the command line could change
+  /// that.
+  max_bytes : Int32
 }
 
 ///|
@@ -89,6 +105,7 @@ pub fn default_config(root : String) -> ScanConfig {
     cache_dir: ".lunashield-cache",
     taint_mode: Off,
     fast_cache: false,
+    max_bytes: DEFAULT_MAX_BYTES,
   }
 }
 

@@ -78,6 +78,14 @@ async test "discover: subdirectories are walked and recurse one level" {
 }
 
 ///|
+test "the published default is the configuration's default, so the two agree" {
+  // The number is defined ONCE, in `config`, and this package publishes it
+  // under its own name. Two copies of a limit would drift.
+  assert_eq(@source-file.DEFAULT_MAX_BYTES, @config.DEFAULT_MAX_BYTES)
+  assert_eq(@source-file.DEFAULT_MAX_BYTES, 8388608)
+}
+
+///|
 async test "read: text files decode, binaries and oversize files are classified" {
   match
     @source-file.read_source(

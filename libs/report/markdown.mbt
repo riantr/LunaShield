@@ -167,6 +167,74 @@ fn skip_path(entry : String) -> String {
 }
 
 ///|
+/// The extension of a path: the part after its LAST dot, lower-cased.
+///
+/// A file with no dot in its name has the extension `(none)`, and so has a
+/// dotfile (`.gitignore`): the dot is at the start, so there is no
+/// extension. This is the SAME rule `source-file` uses to decide a file's
+/// language, and the two answers must agree.
+fn skip_extension(path : String) -> String {
+  let base = match path.rev_find("/") {
+    Some(i) => path[i + 1:]
+    None => path
+  }
+  match base.rev_find(".") {
+    Some(0) => "(none)"
+    Some(i) => base[i + 1:].to_owned().to_lower()
+    None => "(none)"
+  }
+}
+
+///|
+/// The `unregistered-language` files, counted BY EXTENSION.
+///
+/// The reason table says how many files were skipped; it does not say what
+/// they were, and one number cannot be read. A tree's own metadata
+/// (`moon.mod`, `moon.pkg`, `AGENTS.md`) and a source file in a language
+/// the scanner does not know are not the same thing: the first is not code
+/// at all, and only the second is a gap in the scan. So the files are
+/// counted by extension, and a reader can see which extensions the tree
+/// holds and which of them the scanner cannot read.
+///
+/// The groups are ordered by SIZE, largest first, and then by name: the
+/// biggest group is the one a reader needs first, and the name makes the
+/// order total, so two runs over the same tree produce the same table.
+fn unregistered_by_extension(
+  entries : Array[String],
+) -> Array[(String, Int32, Array[String])] {
+  let groups : Map[String, (Int32, Array[String])] = Map([])
+  for entry in entries {
+    if skip_reason(entry) != "unregistered-language" {
+      continue
+    }
+    let path = skip_path(entry)
+    let ext = skip_extension(path)
+    match groups.get(ext) {
+      Some((n, list)) => {
+        groups.set(ext, (n + 1, list))
+        if list.length() < SKIP_EXAMPLE_LIMIT {
+          list.push(md_cell(path))
+        }
+      }
+      None => groups.set(ext, (1, [md_cell(path)]))
+    }
+  }
+  let out : Array[(String, Int32, Array[String])] = []
+  for (ext, (n, list)) in groups {
+    out.push((ext, n, list))
+  }
+  out
+  .mut_view()
+  .sort_by(fn(a, b) {
+    if a.1 != b.1 {
+      return if a.1 > b.1 { -1 } else { 1 }
+    }
+    a.0[:].lexical_compare(b.0[:]).to_int()
+  })
+  out
+}
+
+///|
 /// The Mermaid diagram of the ingestion funnel.
 fn mermaid_funnel(
   discovered : Int32,
@@ -599,6 +667,31 @@ pub fn render_markdown(
           },
         ]),
       )
+    }
+    // The reason table says HOW MANY files were skipped. This one says WHAT
+    // they were, because "416 files of unregistered-language" is a number a
+    // reader cannot act on: the tree's own metadata and a source file in a
+    // language the scanner does not know are not the same kind of skip.
+    let by_ext = unregistered_by_extension(result.skipped_files)
+    if by_ext.length() > 0 {
+      out.push("")
+      out.push("### 8.1 What the unregistered-language files are")
+      out.push("")
+      out.push(md_row(["Extension", "Files", "Examples"]))
+      out.push(md_row(["---", "---:", "---"]))
+      for (ext, n, list) in by_ext {
+        out.push(
+          md_row([
+            md_cell(ext),
+            n.to_string(),
+            if list.length() > 0 {
+              list.map(fn(p) { "`" + p + "`" }).join(", ")
+            } else {
+              "-"
+            },
+          ]),
+        )
+      }
     }
     out.push("")
   }

@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub const DEFAULT_MAX_BYTES : Int32 = 8388608
+
 pub fn all_languages() -> Array[String]
 
 pub fn default_config(String) -> ScanConfig
@@ -48,6 +50,7 @@ pub(all) struct ScanConfig {
   cache_dir : String
   taint_mode : TaintMode
   fast_cache : Bool
+  max_bytes : Int32
 }
 
 #derive(Eq, @debug.Debug)

@@ -239,7 +239,11 @@ that says whether the build should be blocked.
   Ten sections: acquisition and version pinning / ingestion statistics / the
   funnel / severity distribution / where the findings are / the findings /
   the rules that fired / the skipped files / method summary / reproduction
-  command. Three diagrams inside:
+  command. The skipped-files section carries a second table under it,
+  **8.1**, that breaks the `unregistered-language` group down **by
+  extension** — one number of skips cannot be read, and a tree's own
+  `moon.pkg` files are not the same kind of skip as a source file in a
+  language the scanner does not know. Three diagrams inside:
 
   ```mermaid
   flowchart LR
@@ -469,6 +473,7 @@ moonx riantr/LunaFlow@latest <target> [flags]
 | `--ignore <pattern>` | an extra ignore pattern (repeatable). It is a gitignore-style rule, so a directory name is a rule. |
 | `--exclude <dir>` | a directory to skip; the other spelling of `--ignore`. Repeatable. |
 | `--max-concurrency <n>` | how many files are scanned at once (default: `4`). |
+| `--max-bytes <n>` | the per-file size limit in bytes (default: `8388608`, 8 MiB). A file above it is skipped and named as `too-large`; raising the limit brings the file back into the scan. |
 | `--incremental` | reuse per-file results from `--cache-dir`, so a repeat scan follows the churn and not the size of the tree. |
 | `--cache-dir <dir>` | where the cache lives (default: `.lunashield-cache`). |
 | `--fast-cache` | trust `(size, mtime)` and skip reading unchanged files (implies `--incremental`; opt-in, mtime is not a content proof). |
@@ -725,7 +730,7 @@ code enforces, not aspirations.
 | Rule conditions | a fixed whitelist of **16** host-side predicates (8 base plus 8 `*_ignore_case` variants), **ANDed** — no OR and no regex among them. Three rules (`MB010`, `PY009`, `PY010`) add tree-sitter's own `#match?` / `#not-match?` inside the query, and that is where an OR comes from. A rule author chooses a predicate; they cannot write code. |
 | Python `assert` and MD5 | `PY010` fires only when the `assert` names a security word (`admin`, `auth`, `permission`, `role`, `token`, `credential`, `acl`, `csrf`). It is a **word list**, not a judgement: an authorization assert that names none of them is **not reported**, and a numeric assert that happens to say `role_count` is. `PY009` fires only on `hashlib.md5(...)` and honours `usedforsecurity=False`; an **aliased** import (`import hashlib as h`) is **not** reported, and neither is a `md5` of the user's own class — that is the trade the binding buys. |
 | Taint | intra-function confirmation only: a source-to-sink path is looked for **inside one function**, by variable name, in source order. No CFG, no path sensitivity, no inter-procedural reasoning. Off by default; `report` annotates the confidence, `strict` prunes what the analysis refutes. |
-| File reading | a file larger than **8 MiB** is skipped, and so is a binary (a NUL byte) or an invalid-UTF-8 file — each with its own reason in report §8. A syntax error produces a parse warning and the scan continues; at most **20** parse warnings are kept per file. |
+| File reading | a file larger than **8 MiB** is skipped, and so is a binary (a NUL byte) or an invalid-UTF-8 file — each with its own reason in report §8, and the `unregistered-language` group is broken down **by extension** in §8.1. The size limit is a setting: `--max-bytes` raises it, so a file the default limit drops can be scanned anyway. A syntax error produces a parse warning and the scan continues; at most **20** parse warnings are kept per file. |
 | Ignore files | the **root-level** `.gitignore` and `.sastignore` are read; a **nested** `.gitignore` is not. A checkout therefore holds files the published package does not, and the counts differ — see [The self-check](#the-self-check). |
 | C rules (MCIL) | the IR-level rules read a **plain C source** through the vendored MCIL front end, and since 0.4.3 that means real C. **Six** front-end changes make that possible: a typedef that lives in a header becomes an **opaque type** — the analysis needs the structure, not the types — a `#define` that continues onto the next line is skipped with its directive, a token's location is taken **after** the whitespace, so a finding points at the line of its **own** statement instead of the line above it, a **UTF-8 BOM** is skipped as the whitespace it is, the body of an **`#if 0`** is skipped as the **dead code** it is — the preprocessor never compiles it, so the scanner must not analyse it either — and the C11 **`_Noreturn`** specifier is accepted, as the function attribute it means. The two IR rules are about the **pointer value**, not about the name: `C009` (unchecked `malloc`) and `C010` (use after `free`) follow that value through the CFG — a `NULL` comparison on a path that reaches the use cancels the finding, `free(p); return NULL;` is not a use after free, and `*out = malloc(...)` is an unchecked result even though the pointer is in no local variable. Two limits stay: the front end does **not** expand macros, so a macro that expands to a statement (`F(0)`) still fails to parse and the file is reported as a warning instead of analyzed — and the same is true of a macro that stands where a declaration specifier belongs (`MOONBIT_FFI_EXPORT` in front of a definition), which is the **same** missing subsystem and not a separate defect; and an IR finding carries no snippet, so the per-`(path, fingerprint)` dedupe leaves **one** finding per file and rule. The tree-sitter C grammar is a **separate** vendored component and evaluates no condition, so a header that uses a macro as a statement inside an `#if 0` still reports a `syntax error` from **that** parser even when the MCIL front end reads the file. The IR pass exists on `native` and `wasm` only. |
 | MoonBit grammar | the vendored grammar carries three local patches: hyphenated package names, the **ASI** decision on a line that starts with `!`, and **CRLF line endings**. Since 0.4.1 a CRLF checkout parses — before it the automatic-semicolon scanner accepted only `\n`, so every CRLF file reported a syntax error that was not in the source, and the MoonBit rules matched nothing at all. The ASI patch is the same shape: upstream removes the semicolon when a line starts with `!` followed by `(`, `!` or `=`, and that is right for `!=` — a **binary** operator — and wrong for `!(x)` and `!!(x)`, which are **prefix** expressions and start a statement of their own. With the semicolon left out, a `!(...)` line after a block was glued to the block and the whole file was reported as a syntax error that was not in the source. The **MoonBit compiler** is the authority and it splits the two, so the patch follows the compiler. A bare `try { ... }` with **no** `catch` clause is still not accepted. |
@@ -863,14 +868,15 @@ endings and the registry serves the blobs as they are.
   before 0.4.6 and is fixed now: that file still fails, but on the macro, one
   line further down. The macro boundary is not fixed, because expanding macros
   is a missing subsystem and not a patch.
-- **A file over 8 MiB is skipped, and there is no flag to raise the limit.**
-  `DEFAULT_MAX_BYTES` is **8,388,608** bytes and it is not configurable from
-  the command line. MEASURED on `riantr/moonbit_openssl@0.1.0`: the
-  `vectors/nist_test.json` test vector is **18,009,307** bytes, so it is
-  reported as `too-large` and **not** scanned. The skip is **named** in the
-  report's §8, so a reader sees it, but a tree that keeps its vectors in the
-  source directory loses them from the scan — and nothing in the CLI can
-  change that today.
+- **A file over 8 MiB is skipped, and `--max-bytes` is how the scan reaches it
+  anyway.** `DEFAULT_MAX_BYTES` is **8,388,608** bytes. MEASURED on
+  `riantr/moonbit_openssl@0.1.0`: the `vectors/nist_test.json` test vector
+  is **18,009,307** bytes, so at the default limit it is reported as
+  `too-large` and **not** scanned. The skip is **named** in the report's §8,
+  so a reader sees it, and `--max-bytes 18009307` brings the file into the
+  scan. Before this round the limit was a constant inside the scanner and
+  nothing in the CLI could change it, so a tree that keeps its vectors in
+  the source directory lost them from the scan.
 - **The gate covers the module, not the world.** It proves that this tree
   compiles on four backends, that its own rules fire on its own fixtures and
   that its reports are deterministic. It does not prove that the scanner

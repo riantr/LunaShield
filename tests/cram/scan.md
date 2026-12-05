@@ -218,3 +218,38 @@ a.js:1:1 JS001 [high] Dynamic code execution via eval()
 warnings: 0
 [1]
 ```
+
+## `--max-bytes` raises the per-file size limit, so a big file is not lost
+
+```mooncram
+$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && (scan.exe src --rules rules.json --max-bytes 10 --format json --out out --fail-on never > /dev/null; grep -o '"skipped_files":\[[^]]*\]' out/findings.json)
+"skipped_files":["a.js (too-large)"]
+```
+
+```mooncram
+$ (scan.exe src --rules rules.json --format json --out out --fail-on never > /dev/null; grep -o '"skipped_files":\[[^]]*\]' out/findings.json)
+"skipped_files":[]
+```
+
+## An invalid `--max-bytes` is an argument error
+
+```mooncram
+$ scan.exe . --max-bytes 0
+error: --max-bytes needs a positive integer
+[2]
+```
+
+## A `--max-bytes` that does not fit an Int32 is an argument error, not a wrapped number
+
+```mooncram
+$ scan.exe . --max-bytes 99999999999
+error: --max-bytes needs a positive integer
+[2]
+```
+
+## The Markdown report says WHAT the unregistered-language files are
+
+```mooncram
+$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && printf 'name = "x"\n' > src/moon.mod && (scan.exe src --rules rules.json --format markdown --out out --fail-on never > /dev/null; grep -o '| mod | 1 | `moon.mod` |' out/findings.md)
+| mod | 1 | `moon.mod` |
+```

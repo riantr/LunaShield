@@ -198,6 +198,7 @@ pub fn parse_request(
     incremental: bool_field(obj, "incremental", false),
     cache_dir: str_field(obj, "cache_dir", cfg.cache_dir),
     fast_cache: bool_field(obj, "fast_cache", false),
+    max_bytes: int_field(obj, "max_bytes", cfg.max_bytes),
   }
   let baseline = str_field(obj, "baseline", "")
   Some((id, cfg, formats, baseline))

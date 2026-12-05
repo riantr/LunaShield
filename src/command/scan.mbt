@@ -54,6 +54,8 @@ fn usage() -> String {
   "  --ignore <pattern>    extra ignore pattern (repeatable)\n" +
   "  --exclude <dir>       a directory to skip; the other spelling of --ignore\n" +
   "  --max-concurrency <n> per-file concurrency (default: 4)\n" +
+  "  --max-bytes <n>       per-file size limit in bytes; a file above it is\n" +
+  "                        skipped as too-large (default: 8388608, 8 MiB)\n" +
   "  --incremental         reuse per-file results from --cache-dir\n" +
   "  --cache-dir <dir>     cache location (default: .lunashield-cache)\n" +
   "  --fast-cache          trust (size, mtime) and skip reading unchanged files\n" +
@@ -92,6 +94,32 @@ fn parse_uint(s : StringView) -> Int32? {
     n = n * 10 + (c.to_uint().reinterpret_as_int() - 48)
   }
   Some(n)
+}
+
+///|
+/// Parse a byte count: a positive integer that FITS an Int32.
+///
+/// The stdlib strconv package is empty in this toolchain build, so the
+/// parser is the three lines above -- but the RANGE matters here in a way
+/// it does not matter for a concurrency count. The limit is compared with
+/// a file size, so a value that does not fit would WRAP: `parse_uint`
+/// would hand back a number that is not the number the user wrote, and a
+/// limit of `-1` makes every file too large while a limit of `0` makes
+/// every file small enough. A value that does not fit is an argument
+/// error, not a wrapped number.
+fn parse_byte_limit(s : StringView) -> Int32? {
+  guard s.length() > 0 else { return None }
+  let mut n : Int64 = 0
+  for c in s {
+    guard c >= '0' && c <= '9' else { return None }
+    n = n * 10 + (c.to_uint().reinterpret_as_int() - 48).to_int64()
+    guard n <= 2147483647 else { return None }
+  }
+  if n >= 1 {
+    Some(n.to_int())
+  } else {
+    None
+  }
 }
 
 ///|
@@ -320,6 +348,14 @@ fn parse_args(raw : Array[String]) -> Opts {
       }
       guard n >= 1 else { fail("--max-concurrency needs a positive integer") }
       cfg = { ..cfg, max_concurrency: n, }
+      i += 2
+    } else if arg == "--max-bytes" {
+      let value = arg_or_fail(args, i)
+      let n = match parse_byte_limit(value.trim()) {
+        Some(n) => n
+        None => fail("--max-bytes needs a positive integer")
+      }
+      cfg = { ..cfg, max_bytes: n, }
       i += 2
     } else if arg.has_prefix("--") {
       fail("unknown option '\{arg}'")

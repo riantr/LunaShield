@@ -321,6 +321,43 @@ test "markdown: nothing skipped says so" {
 }
 
 ///|
+test "markdown: the unregistered-language files are counted by extension" {
+  // The reason table says HOW MANY; this one says WHAT. A tree's own
+  // metadata and a source file in a language the scanner does not know are
+  // not the same kind of skip, and one number cannot tell them apart.
+  let text = @report.render_markdown(
+    result_with(
+      [],
+      [
+        "LICENSE (unregistered-language)", "moon.mod (unregistered-language)", "a/moon.pkg (unregistered-language)",
+        "b/moon.pkg (unregistered-language)", "AGENTS.md (unregistered-language)",
+        "x.bin (binary)",
+      ],
+      0,
+    ),
+    ctx(),
+  )
+  assert_true(text.contains("### 8.1 What the unregistered-language files are"))
+  // the largest group first, and the extension is the part after the LAST dot
+  assert_true(text.contains("| pkg | 2 | `a/moon.pkg`, `b/moon.pkg` |"))
+  // a file with no dot in its name has no extension
+  assert_true(text.contains("| (none) | 1 | `LICENSE` |"))
+  assert_true(text.contains("| md | 1 | `AGENTS.md` |"))
+  assert_true(text.contains("| mod | 1 | `moon.mod` |"))
+  // the other reasons are not broken down: only `unregistered-language` is
+  assert_false(text.contains("| bin |"))
+}
+
+///|
+test "markdown: a tree with nothing unregistered has no 8.1" {
+  let text = @report.render_markdown(
+    result_with([], ["x.bin (binary)"], 0),
+    ctx(),
+  )
+  assert_false(text.contains("### 8.1"))
+}
+
+///|
 test "markdown: hostile text cannot break a table row or become live HTML" {
   let evil : @core.Finding = {
     rule_id: "JS001",

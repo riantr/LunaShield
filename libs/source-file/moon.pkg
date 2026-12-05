@@ -21,10 +21,15 @@ import {
   "moonbitlang/core/encoding/utf8",
 }
 
+// `read.mbt` is the filesystem half, and it is the only file here that reads
+// `config` -- for the ONE number that says how large a file may be before it
+// is skipped. The import is guarded with the file that uses it, so the
+// backends without that file do not carry an unused import.
 #cfg(any(target="native", target="wasm"))
 import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
+  "riantr/LunaShield/libs/config",
 }
 
 options(

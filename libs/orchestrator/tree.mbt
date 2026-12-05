@@ -356,7 +356,7 @@ pub async fn scan(
           config.root,
           path,
           rules,
-          @source-file.DEFAULT_MAX_BYTES,
+          config.max_bytes,
           cache,
           taint.spec,
           config.taint_mode,

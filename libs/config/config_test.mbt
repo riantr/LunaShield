@@ -88,3 +88,18 @@ test "defaults: fast cache is off so content is always hashed" {
   assert_true(!cfg.incremental)
   assert_eq(@config.taint_mode_name(cfg.taint_mode), "off")
 }
+
+///|
+test "defaults: the per-file size limit is in the configuration" {
+  // It used to be a constant in the scanner, which meant a tree that keeps
+  // its test vectors in the source directory lost them from the scan and
+  // nothing on the command line could change that.
+  let cfg = @config.default_config(".")
+  assert_eq(cfg.max_bytes, @config.DEFAULT_MAX_BYTES)
+  assert_eq(cfg.max_bytes, 8388608)
+  // The limit is a SETTING: raising it is a copy of the configuration, not
+  // a rebuild of the scanner.
+  let raised = @config.ScanConfig::{ ..cfg, max_bytes: 64 * 1024 * 1024, }
+  assert_eq(raised.max_bytes, 67108864)
+  assert_eq(cfg.max_bytes, 8388608)
+}

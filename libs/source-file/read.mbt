@@ -7,7 +7,13 @@ pub(all) enum ReadOutcome {
 
 ///|
 /// Default upper bound for a single source file (8 MiB).
-pub const DEFAULT_MAX_BYTES : Int32 = 8 * 1024 * 1024
+///
+/// The NUMBER is `@config.DEFAULT_MAX_BYTES`: this package publishes the
+/// constant under its own name, and `config` is where it is defined, so the
+/// two cannot drift apart. The dependency runs from here to `config` and not
+/// the other way round -- `config` is compiled for every backend and this
+/// package's filesystem half is not.
+pub const DEFAULT_MAX_BYTES : Int32 = @config.DEFAULT_MAX_BYTES
 
 ///|
 fn has_nul_byte(bytes : Bytes) -> Bool {
