@@ -21,7 +21,7 @@ Publishing and consuming (a mooncakes.io account is required):
 # what gets published is the module root: the registry serves one artifact per version
 moon publish
 # consuming
-moon add riantr/LunaShield@0.4.5
+moon add riantr/LunaShield@0.4.6
 ```
 
 The publish runs in CI (see `.github/workflows/release.yml`): pushing a `v*`

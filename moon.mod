@@ -21,7 +21,7 @@
 
 name = "riantr/LunaShield"
 
-version = "0.4.5"
+version = "0.4.6"
 
 // The file with the real content. The registry publishes this file as the
 // module's documentation page.

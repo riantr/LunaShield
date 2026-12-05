@@ -122,7 +122,7 @@ pub fn taint_json() -> String {
 ///|
 pub fn manifest_json() -> String {
   let parts : Array[String] = [
-    "{\n  \"name\": \"official\",\n  \"version\": \"0.4.5\",\n  \"analyzer_min_version\": \"0.4.5\",\n  \"rules_file\": \"rules.json\",\n  \"rules_sha256\": \"31f1ae6dff6349b81c178e0a226f6a2ac5b9763b0d520047fe4c5646de7b290e\",\n  \"taint_file\": \"taint.json\",\n  \"taint_sha256\": \"d77c63373ff3843bcd06aa4e0137e59999469f5684931bc66e94e66a7a3fbde5\"\n}\n",
+    "{\n  \"name\": \"official\",\n  \"version\": \"0.4.6\",\n  \"analyzer_min_version\": \"0.4.6\",\n  \"rules_file\": \"rules.json\",\n  \"rules_sha256\": \"31f1ae6dff6349b81c178e0a226f6a2ac5b9763b0d520047fe4c5646de7b290e\",\n  \"taint_file\": \"taint.json\",\n  \"taint_sha256\": \"d77c63373ff3843bcd06aa4e0137e59999469f5684931bc66e94e66a7a3fbde5\"\n}\n",
   ]
   parts.join("")
 }

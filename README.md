@@ -123,14 +123,15 @@ that says whether the build should be blocked.
   The same input twice produces **byte-identical** output. Measured: three
   consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
   `findings.json` —
-  `862441C54B86DF3A5CBC79B1A329F46D884F4E9AA7F717156EDA26BD63EE1A21` — and so
+  `FCEA9BBD75D097ED69114B7E26A1BAAE82D40C13BCF316C62B54E7787B99708A` — and so
   does a run of the **published** wasm artifact over the same tree, because
   the native build and the wasm build compute the same bytes.
 
-  That digest is the **0.4.5** one, and it moves with the release: the report
-  carries the analyzer version, so the same tree under 0.4.4 hashes to
-  `C5DC88CFA897DF8F0F6CABDEFF7BAB16C1CAE10518D5067B7C22762825DD1140` — the
-  two files differ in exactly **one byte**, the version string.
+  That digest is the **0.4.6** one, and it moves with the release: the report
+  carries the analyzer version, so the same tree under 0.4.5 hashes to
+  `862441C54B86DF3A5CBC79B1A329F46D884F4E9AA7F717156EDA26BD63EE1A21` and under
+  0.4.4 to `C5DC88CFA897DF8F0F6CABDEFF7BAB16C1CAE10518D5067B7C22762825DD1140`
+  — the files differ in exactly **one byte**, the version string.
 
   The means are: a sort key that covers every field, no timestamps, paths
   normalized relative and POSIX, shard hashes computed with FNV-1a over UTF-8
@@ -228,7 +229,7 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.5
+  LunaShield 0.4.6
   files: 56 scanned, 17 skipped, 8 raw hits
   findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
   ...
@@ -290,7 +291,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.5`) that declares the sources, sinks and propagation
+  package version `0.4.6`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -356,14 +357,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.5
+moon add riantr/LunaShield@0.4.6
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.5",
+  "riantr/LunaShield@0.4.6",
 }
 ```
 
@@ -486,7 +487,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.4.5
+LunaShield 0.4.6
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -544,7 +545,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.5
+LunaShield 0.4.6
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -559,7 +560,7 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.5
+LunaShield 0.4.6
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -594,7 +595,7 @@ The same target, the first lines of the Markdown report (measured output,
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.4.5 |
+| Analyzer | LunaShield 0.4.6 |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -624,7 +625,7 @@ A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.5",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.6",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}},
  {"id":"MB001","shortDescription":{"text":"Command injection: process.run with untrusted command"}}]}},
@@ -826,7 +827,7 @@ endings and the registry serves the blobs as they are.
   measure this class of thing, because each fixture is a handful of
   hand-written lines. **The registry's package of that version is a different
   tree** — 218 `.mbt` files, no Python files — and the published 0.4.5 reports
-  **0** findings on it.
+  **0** findings on it, as does this tree's 0.4.6 build.
 - **The C front end is measured on one tree, and the C rules are not covered
   by the fixture gate the way the other rules are.** Measured on
   `riantr/moonbit_openssh@0.2.4` — a tree with **68** C/H files — **60** of
@@ -849,8 +850,8 @@ endings and the registry serves the blobs as they are.
   `malloc` in `triple_check/sha256/main.c` is **not** reported, because an IR
   finding carries no snippet and the dedupe is per `(path, fingerprint)`.
 - **A second tree, measured on `riantr/moonbit_openssl@0.1.0`, shows what the
-  front end still cannot do.** That tree has **3** C/H files, and the published
-  0.4.5 reports **11** parse warnings on them, and they split **2** MCIL front-end
+  front end still cannot do.** That tree has **3** C/H files, and the scanner
+  reports **11** parse warnings on them, and they split **2** MCIL front-end
   failures against **9** tree-sitter `syntax error`s — the same files, two
   parsers, and the tree-sitter C grammar is the one that reports most of them.
   The **2** MCIL failures are the **macro boundary**: a macro that stands where
@@ -858,9 +859,10 @@ endings and the registry serves the blobs as they are.
   definition) is an unknown identifier there, so the front end reads it as a
   type name and then wants a `;`. Removing that one line — and nothing else —
   makes the file parse in **both** parsers, which is how the boundary was
-  isolated. The C11 **`_Noreturn`** specifier that used to fail in the same
-  files is fixed; the macro boundary is not, because expanding macros is a
-  missing subsystem and not a patch.
+  isolated. The C11 **`_Noreturn`** specifier failed in one of those two files
+  before 0.4.6 and is fixed now: that file still fails, but on the macro, one
+  line further down. The macro boundary is not fixed, because expanding macros
+  is a missing subsystem and not a patch.
 - **A file over 8 MiB is skipped, and there is no flag to raise the limit.**
   `DEFAULT_MAX_BYTES` is **8,388,608** bytes and it is not configurable from
   the command line. MEASURED on `riantr/moonbit_openssl@0.1.0`: the
@@ -904,10 +906,6 @@ build, `LunaShield.wasm` — and it is that one a reader gets. It asks for the
 same **109 symbols**: read out of the published `LunaShield.wasm` with the same
 helper, the section is `moonbitlang/async` 94, `__moonbit_fs_unstable` 13 and
 `wasi_snapshot_preview1` 2, and this tree's release build asks for the same 109.
-
-MEASURED on the published **0.4.5** artifact — the file the registry serves,
-`~/.moon/registry/cache/assets/riantr/LunaShield/0.4.5/LunaShield.wasm` —
-it is **5,842,971 B**, where the published 0.4.4 artifact was **5,841,801 B**.
 
 The registry builds the artifact itself, so the published file is **not**
 byte-identical to a local build, and its size is a fact about that build and
@@ -979,7 +977,7 @@ moonx riantr/LunaShield@latest riantr/LunaShield@latest
 Measured on the **published** artifact, scanning the **published** module:
 
 ```text
-LunaShield 0.4.5
+LunaShield 0.4.6
 files: 416 scanned, 112 skipped, 91 raw hits
 findings: 88 (critical 0, high 64, medium 21, low 3, info 0)
 warnings: 9

@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub const ANALYZER_VERSION : String = "0.4.5"
+pub const ANALYZER_VERSION : String = "0.4.6"
 
 pub const INLINE_PINNING : String = "inline sources; no version to pin"
 
