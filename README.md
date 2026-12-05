@@ -441,9 +441,9 @@ moonx riantr/LunaShield@latest <target> [flags]
 
 **The flags come AFTER the coordinate.** `moonx` reads its own options
 before the package, and everything after the package is the program's own
-argument list. MEASURED: `moonx riantr/LunaShield@0.4.5 . --format markdown
+argument list. MEASURED: `moonx riantr/LunaShield@0.4.6 . --format markdown
 --out <dir>` writes the report; the same flags written BEFORE the package
-(`moonx riantr/LunaShield@0.4.5 --format markdown --out <dir> .`) are
+(`moonx riantr/LunaShield@0.4.6 --format markdown --out <dir> .`) are
 consumed by `moonx` itself and the run fails. So a flag that "moonx does not
 accept" is usually a flag in the wrong place.
 
@@ -906,6 +906,14 @@ build, `LunaShield.wasm` — and it is that one a reader gets. It asks for the
 same **109 symbols**: read out of the published `LunaShield.wasm` with the same
 helper, the section is `moonbitlang/async` 94, `__moonbit_fs_unstable` 13 and
 `wasi_snapshot_preview1` 2, and this tree's release build asks for the same 109.
+
+MEASURED on the published **0.4.6** artifact — the file the registry serves,
+`~/.moon/registry/cache/assets/riantr/LunaShield/0.4.6/LunaShield.wasm` —
+it is **5,843,189 B**, where the published 0.4.5 artifact was **5,842,971 B**.
+Its SHA-256 is **c8f559138c7c48ed1c8787f7169b65d62d88ef621a205dc8121c3eb2296cb62c**,
+while the registry's own `checksum` for the version is
+**d3134fb9fb24400f86c0918684d63aa9a937cafea1ca024f7dac718fc0aec589** — the two
+are over different files, and the registry's is the one it publishes.
 
 The registry builds the artifact itself, so the published file is **not**
 byte-identical to a local build, and its size is a fact about that build and
