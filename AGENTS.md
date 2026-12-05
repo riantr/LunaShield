@@ -105,9 +105,11 @@ once in `src/command/args.mbt`. Do not hardcode an index.
   that continues onto the next line is skipped with it, a token's location is
   taken AFTER the whitespace is skipped (before that, every token that starts a
   line carried the previous line, and a finding pointed at the line above its own
-  statement), a UTF-8 BOM is skipped as whitespace, and the body of an `#if 0` is
+  statement), a UTF-8 BOM is skipped as whitespace, the body of an `#if 0` is
   DEAD CODE and is skipped (the preprocessor never compiles it, and the lexer
-  used to parse it as live code). Measured on `riantr/moonbit_openssh@0.2.4` (68 C/H files): 60 of
+  used to parse it as live code), and the C11 `_Noreturn` function specifier is
+  accepted (the lexer knew the token and the parser had no branch for it, so a
+  file declaring one failed to parse entirely). Measured on `riantr/moonbit_openssh@0.2.4` (68 C/H files): 60 of
   them failed to parse and the IR rules ran on nothing, because a typedef that
   lives in a header is an unknown type name to the front end; after the patches
   63 parse, and the 5 that still fail are the ones where a MACRO expands to a

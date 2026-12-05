@@ -82,8 +82,8 @@ that says whether the build should be blocked.
 
   | Backend | `moon check` | `moon test` | What it can do |
   |---|---|---|---|
-  | `native` | 330 warnings / **0 errors** | **281 / 281** | everything: directory scans, `moon fetch`, report files |
-  | `wasm` | 330 warnings / **0 errors** | **281 / 281** | everything, and this is the artifact the registry serves |
+  | `native` | 330 warnings / **0 errors** | **285 / 285** | everything: directory scans, `moon fetch`, report files |
+  | `wasm` | 330 warnings / **0 errors** | **285 / 285** | everything, and this is the artifact the registry serves |
   | `js` | 11 warnings / **0 errors** | **220 / 220** | inline sources only (`--source`) |
   | `wasm-gc` | 10 warnings / **0 errors** | **219 / 219** | inline sources only (`--source`) |
 
@@ -438,6 +438,14 @@ can be wrong**.
 moonx riantr/LunaShield@latest <target> [flags]
 ```
 
+**The flags come AFTER the coordinate.** `moonx` reads its own options
+before the package, and everything after the package is the program's own
+argument list. MEASURED: `moonx riantr/LunaShield@0.4.5 . --format markdown
+--out <dir>` writes the report; the same flags written BEFORE the package
+(`moonx riantr/LunaShield@0.4.5 --format markdown --out <dir> .`) are
+consumed by `moonx` itself and the run fails. So a flag that "moonx does not
+accept" is usually a flag in the wrong place.
+
 This is the same shape `riantr/LunaFlow@latest` publishes, so the two analyzers
 take the same invocation:
 
@@ -718,7 +726,7 @@ code enforces, not aspirations.
 | Taint | intra-function confirmation only: a source-to-sink path is looked for **inside one function**, by variable name, in source order. No CFG, no path sensitivity, no inter-procedural reasoning. Off by default; `report` annotates the confidence, `strict` prunes what the analysis refutes. |
 | File reading | a file larger than **8 MiB** is skipped, and so is a binary (a NUL byte) or an invalid-UTF-8 file — each with its own reason in report §8. A syntax error produces a parse warning and the scan continues; at most **20** parse warnings are kept per file. |
 | Ignore files | the **root-level** `.gitignore` and `.sastignore` are read; a **nested** `.gitignore` is not. A checkout therefore holds files the published package does not, and the counts differ — see [The self-check](#the-self-check). |
-| C rules (MCIL) | the IR-level rules read a **plain C source** through the vendored MCIL front end, and since 0.4.3 that means real C. **Five** front-end changes make that possible: a typedef that lives in a header becomes an **opaque type** — the analysis needs the structure, not the types — a `#define` that continues onto the next line is skipped with its directive, a token's location is taken **after** the whitespace, so a finding points at the line of its **own** statement instead of the line above it, a **UTF-8 BOM** is skipped as the whitespace it is, and the body of an **`#if 0`** is skipped as the **dead code** it is — the preprocessor never compiles it, so the scanner must not analyse it either. The two IR rules are about the **pointer value**, not about the name: `C009` (unchecked `malloc`) and `C010` (use after `free`) follow that value through the CFG — a `NULL` comparison on a path that reaches the use cancels the finding, `free(p); return NULL;` is not a use after free, and `*out = malloc(...)` is an unchecked result even though the pointer is in no local variable. Two limits stay: the front end does **not** expand macros, so a macro that expands to a statement (`F(0)`) still fails to parse and the file is reported as a warning instead of analyzed; and an IR finding carries no snippet, so the per-`(path, fingerprint)` dedupe leaves **one** finding per file and rule. The tree-sitter C grammar is a **separate** vendored component and evaluates no condition, so a header that uses a macro as a statement inside an `#if 0` still reports a `syntax error` from **that** parser even when the MCIL front end reads the file. The IR pass exists on `native` and `wasm` only. |
+| C rules (MCIL) | the IR-level rules read a **plain C source** through the vendored MCIL front end, and since 0.4.3 that means real C. **Six** front-end changes make that possible: a typedef that lives in a header becomes an **opaque type** — the analysis needs the structure, not the types — a `#define` that continues onto the next line is skipped with its directive, a token's location is taken **after** the whitespace, so a finding points at the line of its **own** statement instead of the line above it, a **UTF-8 BOM** is skipped as the whitespace it is, the body of an **`#if 0`** is skipped as the **dead code** it is — the preprocessor never compiles it, so the scanner must not analyse it either — and the C11 **`_Noreturn`** specifier is accepted, as the function attribute it means. The two IR rules are about the **pointer value**, not about the name: `C009` (unchecked `malloc`) and `C010` (use after `free`) follow that value through the CFG — a `NULL` comparison on a path that reaches the use cancels the finding, `free(p); return NULL;` is not a use after free, and `*out = malloc(...)` is an unchecked result even though the pointer is in no local variable. Two limits stay: the front end does **not** expand macros, so a macro that expands to a statement (`F(0)`) still fails to parse and the file is reported as a warning instead of analyzed — and the same is true of a macro that stands where a declaration specifier belongs (`MOONBIT_FFI_EXPORT` in front of a definition), which is the **same** missing subsystem and not a separate defect; and an IR finding carries no snippet, so the per-`(path, fingerprint)` dedupe leaves **one** finding per file and rule. The tree-sitter C grammar is a **separate** vendored component and evaluates no condition, so a header that uses a macro as a statement inside an `#if 0` still reports a `syntax error` from **that** parser even when the MCIL front end reads the file. The IR pass exists on `native` and `wasm` only. |
 | MoonBit grammar | the vendored grammar carries three local patches: hyphenated package names, the **ASI** decision on a line that starts with `!`, and **CRLF line endings**. Since 0.4.1 a CRLF checkout parses — before it the automatic-semicolon scanner accepted only `\n`, so every CRLF file reported a syntax error that was not in the source, and the MoonBit rules matched nothing at all. The ASI patch is the same shape: upstream removes the semicolon when a line starts with `!` followed by `(`, `!` or `=`, and that is right for `!=` — a **binary** operator — and wrong for `!(x)` and `!!(x)`, which are **prefix** expressions and start a statement of their own. With the semicolon left out, a `!(...)` line after a block was glued to the block and the whole file was reported as a syntax error that was not in the source. The **MoonBit compiler** is the authority and it splits the two, so the patch follows the compiler. A bare `try { ... }` with **no** `catch` clause is still not accepted. |
 | Reports | six formats, one analysis. The findings table is **never truncated** — every finding is rendered. The Markdown report's diagrams draw the first **12** findings and say so; the skipped-files table names **8** examples per reason. |
 | Sharding | `--shard i/n` splits by a FNV-1a hash of the relative path, so the shards agree across platforms. The merged shard report is **byte-identical** to a single run. |
@@ -754,7 +762,7 @@ fixed order, and CI runs the very same script.
 Measured on the current tree: `scripts/check_golden.py` reports a **detection
 rate of 100 % (84/84) and a false-positive rate of 0 %** on the negative
 cases. The coverage gate: `libs/**` aggregates **91.2 %** (floor 90 %) and
-every file is ≥ 75 % (floor 75 %). The unit suite is **281 / 281** on `native`
+every file is ≥ 75 % (floor 75 %). The unit suite is **285 / 285** on `native`
 and `wasm`, **220 / 220** on `js` and **219 / 219** on `wasm-gc`; `moon check`
 is **330 / 330 / 11 / 10 warnings and 0 errors** on the four backends.
 
@@ -840,6 +848,27 @@ endings and the registry serves the blobs as they are.
   are not analyzed at all, and the 3 findings are 3 files — a second unchecked
   `malloc` in `triple_check/sha256/main.c` is **not** reported, because an IR
   finding carries no snippet and the dedupe is per `(path, fingerprint)`.
+- **A second tree, measured on `riantr/moonbit_openssl@0.1.0`, shows what the
+  front end still cannot do.** That tree has **3** C/H files, and the published
+  0.4.5 reports **11** parse warnings on them, and they split **2** MCIL front-end
+  failures against **9** tree-sitter `syntax error`s — the same files, two
+  parsers, and the tree-sitter C grammar is the one that reports most of them.
+  The **2** MCIL failures are the **macro boundary**: a macro that stands where
+  a declaration specifier belongs (`MOONBIT_FFI_EXPORT` in front of a
+  definition) is an unknown identifier there, so the front end reads it as a
+  type name and then wants a `;`. Removing that one line — and nothing else —
+  makes the file parse in **both** parsers, which is how the boundary was
+  isolated. The C11 **`_Noreturn`** specifier that used to fail in the same
+  files is fixed; the macro boundary is not, because expanding macros is a
+  missing subsystem and not a patch.
+- **A file over 8 MiB is skipped, and there is no flag to raise the limit.**
+  `DEFAULT_MAX_BYTES` is **8,388,608** bytes and it is not configurable from
+  the command line. MEASURED on `riantr/moonbit_openssl@0.1.0`: the
+  `vectors/nist_test.json` test vector is **18,009,307** bytes, so it is
+  reported as `too-large` and **not** scanned. The skip is **named** in the
+  report's §8, so a reader sees it, but a tree that keeps its vectors in the
+  source directory loses them from the scan — and nothing in the CLI can
+  change that today.
 - **The gate covers the module, not the world.** It proves that this tree
   compiles on four backends, that its own rules fire on its own fixtures and
   that its reports are deterministic. It does not prove that the scanner

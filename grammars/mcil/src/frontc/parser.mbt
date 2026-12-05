@@ -313,6 +313,9 @@ fn Parser::is_type_specifier_start(self : Parser) -> Bool {
     | KwRegister
     | KwAuto
     | KwTypedef
+    // `_Noreturn` is a function specifier (C11): it opens a declaration
+    // like `static` does, so it has to start one.
+    | KwNoreturn
     | NamedType(_) => true
     Ident(name) =>
       // A type name this file never declared, followed by a declarator:
@@ -970,6 +973,10 @@ fn Parser::parse_specifier(self : Parser) -> Specifier raise ParseError {
       KwInline => {
         let _ = self.advance()
         Some(SpecInline)
+      }
+      KwNoreturn => {
+        let _ = self.advance()
+        Some(SpecNoreturn)
       }
       KwStruct => {
         let _ = self.advance()

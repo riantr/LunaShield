@@ -56,6 +56,11 @@ pub enum SpecElem {
   SpecInline
   SpecType(TypeSpecifier)
   SpecPattern(String)
+  /// The C11 `_Noreturn` FUNCTION SPECIFIER. It is a specifier and not a
+  /// type qualifier, so it does not belong to the type: it says the
+  /// FUNCTION does not return, which is what `__attribute__((noreturn))`
+  /// says, and the CFG reads that as an attribute on the function.
+  SpecNoreturn
 }
 
 ///|

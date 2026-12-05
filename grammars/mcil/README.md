@@ -62,6 +62,19 @@ Behavioural patches, all measured:
   now ends at the `#endif` that MATCHES it -- the nesting is counted -- and an
   `#else` or an `#elif` ends the dead part instead, because the condition is false
   and the `#else` branch is the live one.
+- **The C11 `_Noreturn` specifier is accepted** (`cabs.mbt`, `parser.mbt`,
+  `cabs2cil.mbt`). `_Noreturn` is a FUNCTION SPECIFIER: it goes in the declaration
+  specifier list, in front of the return type. The lexer knew the token
+  (`KwNoreturn`) but the parser had no branch for it, so the specifier list
+  stopped there and the parser demanded a `;` where the return type started --
+  the whole file failed to parse and the IR rules ran on nothing. MEASURED on
+  `riantr/moonbit_openssl@0.1.0`: `.ref/core/async/internal/test_util/stub.c`
+  declares `_Noreturn void moonbit_panic();` and the front end failed with
+  "Expected ';', got KwNoreturn at line 23". It is carried across as the
+  `noreturn` ATTRIBUTE of the function, because that is what
+  `__attribute__((noreturn))` produces and what the CFG's fall-through check
+  (`instr_falls_through`) reads -- it is not a type qualifier, so it does not
+  belong to the type.
 
 Still not supported, and it is a whole subsystem rather than a patch: the
 front end does **not** expand macros, and it does not run the C
@@ -71,6 +84,15 @@ to parse (MEASURED on the same tree: `triple_check/c/ed25519.c`, whose
 preprocessor would need a compiler and the right SDK headers on the machine
 that runs the scan, and the front end's own `preprocess.mbt` is unused by
 the scan path.
+
+The macro boundary has a second shape, and it is worth stating because it
+reads like a defect: a macro that stands where a DECLARATION SPECIFIER is
+expected is an unknown identifier there, so the front end reads it as a type
+name and then wants a `;`. MEASURED on `riantr/moonbit_openssl@0.1.0`:
+`.ref/core/async/raw_fd/internal/raw_fd_test_util/stub.c` puts
+`MOONBIT_FFI_EXPORT` in front of a function definition, and the front end
+fails with "Expected ';', got '{'". Expanding that macro is the same missing
+subsystem, not a separate patch.
 
 That boundary reaches the TREE-SITTER C grammar too, and that grammar is a
 different component: `grammars/ts/c` is the vendored community grammar, it

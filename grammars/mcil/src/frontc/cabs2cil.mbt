@@ -2359,6 +2359,35 @@ pub fn conv_stmt(
 }
 
 ///|
+/// The attributes of a name, PLUS the `noreturn` attribute when the
+/// declaration specifier carried the C11 `_Noreturn`.
+///
+/// `_Noreturn` is a FUNCTION SPECIFIER and it says the same thing
+/// `__attribute__((noreturn))` says: the function does not return. The CFG
+/// reads that as an attribute on the function (`vattr`), where
+/// `instr_falls_through` looks for it, so the specifier is carried across as
+/// one -- it is not a type qualifier and does not belong to the type.
+///
+/// It is read from the SPECIFIER list rather than from the name's own
+/// attributes, because that is where C puts it: in front of the return
+/// type, not after the declarator.
+fn conv_func_attrs(
+  env : ConvEnv,
+  attrs : Array[CabsAttribute],
+  spec : Specifier,
+) -> Array[@cil.Attribute] {
+  let out = conv_name_attrs(env, attrs)
+  let Specifier(spec_items) = spec
+  for item in spec_items {
+    match item {
+      SpecNoreturn => out.push({ name: "noreturn", params: [], })
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
 pub fn conv_fundec(
   env : ConvEnv,
   sn : SingleName,
@@ -2374,7 +2403,7 @@ pub fn conv_fundec(
   let func_var : @cil.VarInfo = {
     vname: sn.name.name,
     vtype: full_type,
-    vattr: conv_name_attrs(env, sn.name.attrs),
+    vattr: conv_func_attrs(env, sn.name.attrs, sn.spec),
     vstorage: @cil.NoStorage,
     vglob: true,
     vinline: false,
@@ -2488,7 +2517,10 @@ pub fn conv_global(
         let vi : @cil.VarInfo = {
           vname: init_name.name.name,
           vtype: var_type,
-          vattr: conv_name_attrs(env, init_name.name.attrs),
+          // A DECLARATION can carry `_Noreturn` too (`_Noreturn void f();`),
+          // and the declaration is what the rest of the file resolves the
+          // name against, so the attribute belongs here as well.
+          vattr: conv_func_attrs(env, init_name.name.attrs, ing.spec),
           vstorage: @cil.NoStorage,
           vglob: true,
           vinline: false,

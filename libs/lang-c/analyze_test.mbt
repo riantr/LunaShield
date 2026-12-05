@@ -231,6 +231,88 @@ test "lang-c: a UTF-8 BOM is skipped" {
 }
 
 ///|
+/// `_Noreturn` is a C11 FUNCTION SPECIFIER: it goes in the declaration
+/// specifier list, in front of the return type. The lexer knew the token
+/// (`KwNoreturn`) but the parser had no branch for it, so the specifier
+/// list stopped there and the parser demanded a `;` where the return type
+/// started -- the whole file failed to parse and the IR rules ran on
+/// nothing.
+/// MEASURED on riantr/moonbit_openssl@0.1.0: .ref/core/async/internal/
+/// test_util/stub.c declares `_Noreturn void moonbit_panic();` and the
+/// front end failed with "Expected ';', got KwNoreturn at line 23".
+test "lang-c: the C11 _Noreturn specifier is accepted" {
+  let source = "_Noreturn void moonbit_panic();\n\nint g(int a) {\n  return a + 1;\n}\n"
+  let result = @lang-c.analyze("x.c", source, [
+    ir_rule("C009", "unchecked malloc"),
+  ])
+  assert_eq(result.warnings.length(), 0)
+}
+
+///|
+/// `_Noreturn` on a function that is DEFINED, not just declared: the
+/// specifier sits in front of the definition's return type, and the
+/// function body must still be analysed.
+test "lang-c: _Noreturn on a function definition is accepted" {
+  let source = "_Noreturn void die(void) {\n  char *p = malloc(4);\n  *p = 1;\n}\n"
+  let result = @lang-c.analyze("x.c", source, [
+    ir_rule("C009", "unchecked malloc"),
+  ])
+  assert_eq(result.warnings.length(), 0)
+  assert_eq(result.hits.length(), 1)
+}
+
+///|
+/// The front end does NOT expand macros, and a macro that stands where a
+/// declaration specifier is expected is a KNOWN boundary, not a defect:
+/// `MOONBIT_FFI_EXPORT` is an unknown identifier there, so the parser
+/// reads it as a type name and then wants a `;`.
+/// MEASURED on riantr/moonbit_openssl@0.1.0: .ref/core/async/raw_fd/
+/// internal/raw_fd_test_util/stub.c carries `MOONBIT_FFI_EXPORT` in front
+/// of a definition and the front end failed with "Expected ';', got '{'".
+/// This test states the boundary so a future change does not mistake it
+/// for a new defect.
+test "lang-c: an unexpanded macro in the specifier position is a known boundary" {
+  let source = "MOONBIT_FFI_EXPORT\nint exported_fn(void) {\n  return 0;\n}\n"
+  let result = @lang-c.analyze("x.c", source, [
+    ir_rule("C009", "unchecked malloc"),
+  ])
+  assert_eq(result.warnings.length(), 1)
+}
+
+///|
+/// The C11 `_Noreturn` specifier becomes the `noreturn` ATTRIBUTE of the
+/// function, which is where the CFG's fall-through check looks for it
+/// (`instr_falls_through` reads `vattr`). The specifier is read from the
+/// DECLARATION SPECIFIER list, because that is where C puts it -- in front
+/// of the return type, not after the declarator.
+///
+/// This test pins BOTH paths: a definition (`_Noreturn void f(void) { ... }`)
+/// and a declaration (`_Noreturn void f(void);`), because a file that only
+/// DECLARES the function is the shape the failure was found in.
+test "lang-c: _Noreturn becomes the noreturn attribute of the function" {
+  let source = "_Noreturn void die(void);\n\n_Noreturn void die(void) {\n  exit(1);\n}\n"
+  let cabs = @frontc.parse_c_source(source, "x.c") catch {
+    @frontc.ParseError(msg) => abort("parse failed: \{msg}")
+  }
+  let cil_file = @frontc.conv_file(cabs) catch {
+    @frontc.ConversionError(msg) => abort("conversion failed: \{msg}")
+  }
+  let mut saw_noreturn = false
+  for global in cil_file.globals {
+    match global {
+      @cil.GFun(fd, _) =>
+        if fd.svar.vname == "die" {
+          let has = fd.svar.vattr.iter().any(fn(a) { a.name == "noreturn" })
+          assert_true(has)
+          saw_noreturn = true
+        }
+      _ => ()
+    }
+  }
+  assert_true(saw_noreturn)
+}
+
+///|
 /// `NULL` is a null pointer constant, and the check is often in the SAME
 /// expression as the allocation (`if ((p = malloc(..)) == NULL)`), not in
 /// the next statement. MEASURED on riantr/moonbit_openssh@0.2.4: with the

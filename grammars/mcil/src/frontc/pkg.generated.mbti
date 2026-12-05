@@ -428,6 +428,7 @@ pub enum SpecElem {
   SpecInline
   SpecType(TypeSpecifier)
   SpecPattern(String)
+  SpecNoreturn
 }
 
 #derive(Show)
