@@ -82,10 +82,10 @@ that says whether the build should be blocked.
 
   | Backend | `moon check` | `moon test` | What it can do |
   |---|---|---|---|
-  | `native` | 330 warnings / **0 errors** | **278 / 278** | everything: directory scans, `moon fetch`, report files |
-  | `wasm` | 330 warnings / **0 errors** | **278 / 278** | everything, and this is the artifact the registry serves |
-  | `js` | 11 warnings / **0 errors** | **219 / 219** | inline sources only (`--source`) |
-  | `wasm-gc` | 10 warnings / **0 errors** | **218 / 218** | inline sources only (`--source`) |
+  | `native` | 330 warnings / **0 errors** | **281 / 281** | everything: directory scans, `moon fetch`, report files |
+  | `wasm` | 330 warnings / **0 errors** | **281 / 281** | everything, and this is the artifact the registry serves |
+  | `js` | 11 warnings / **0 errors** | **220 / 220** | inline sources only (`--source`) |
+  | `wasm-gc` | 10 warnings / **0 errors** | **219 / 219** | inline sources only (`--source`) |
 
   The difference comes from **upstream**: `moonbitlang/core/async/fs` and
   `.../process` exist on `native` and `wasm` only (the toolchain declares
@@ -123,9 +123,14 @@ that says whether the build should be blocked.
   The same input twice produces **byte-identical** output. Measured: three
   consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
   `findings.json` —
-  `C5DC88CFA897DF8F0F6CABDEFF7BAB16C1CAE10518D5067B7C22762825DD1140` — and so
+  `862441C54B86DF3A5CBC79B1A329F46D884F4E9AA7F717156EDA26BD63EE1A21` — and so
   does a run of the **published** wasm artifact over the same tree, because
   the native build and the wasm build compute the same bytes.
+
+  That digest is the **0.4.5** one, and it moves with the release: the report
+  carries the analyzer version, so the same tree under 0.4.4 hashes to
+  `C5DC88CFA897DF8F0F6CABDEFF7BAB16C1CAE10518D5067B7C22762825DD1140` — the
+  two files differ in exactly **one byte**, the version string.
 
   The means are: a sort key that covers every field, no timestamps, paths
   normalized relative and POSIX, shard hashes computed with FNV-1a over UTF-8
@@ -159,10 +164,13 @@ that says whether the build should be blocked.
   **The cache is a shortcut, never a second opinion.** Measured over the same
   four runs — cold, nothing changed, one file changed, restored — the
   **findings** are identical every time (the same 85 findings, the same
-  fingerprints, SHA-256 `F4809407BC7C4B7C…` over the finding tuples). What
-  moves is `bytes_scanned`, because a file whose size moved has a different
-  size. The same tree twice is byte-identical; a changed tree is not, and it
-  should not be.
+  fingerprints, and the same digest over them: SHA-256
+  `F4809407BC7C4B7C05ABCED294E050BB21FC7C17B27B6D693F69C8AF99AAA72D` over
+  the findings of the `tests/fixtures` tree, each finding reduced to
+  `rule_id|path|line|column|fingerprint` and the 85 lines joined with `\n`,
+  UTF-8). What moves is `bytes_scanned`, because a file whose size moved has
+  a different size. The same tree twice is byte-identical; a changed tree is
+  not, and it should not be.
 
   The cache is **opt-in**, and it is keyed on `(size, mtime)`: `mtime` is not
   a content proof, which is what `--fast-cache` says out loud.
@@ -197,10 +205,17 @@ that says whether the build should be blocked.
   | `markdown` | `findings.md` | **one Markdown report with Mermaid diagrams**: numbered sections, tables, diagrams |
 
   Measured on the `tests/fixtures` tree of the Example below (252 files, 85
-  findings), with all six formats produced in one run (`--format
+  findings), with all six formats produced in one run from the **module
+  root** (`scan tests/fixtures --format
   console,json,junit,sarif,html,markdown --out out`): `findings.json`
-  28,103 B, `findings.sarif` 36,569 B, `findings.md` 22,301 B, `junit.xml`
+  28,103 B, `findings.sarif` 36,569 B, `findings.md` 22,148 B, `junit.xml`
   15,000 B, `findings.html` 10,251 B.
+
+  Four of those five sizes are a property of the **tree**. `findings.md` is
+  not: it prints the target in its title, in §1 and in §10, so its byte count
+  follows the length of the path it was given — the same tree scanned under
+  an absolute path yields a larger `findings.md` and the **same** other four.
+  The size above is the one for the relative target of the example.
 
 * The Markdown report
 
@@ -575,7 +590,8 @@ The same target, the first lines of the Markdown report (measured output,
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
-stops** — the same three columns `riantr/LunaFlow` publishes:
+stops** — the same three columns `riantr/LunaFlow` publishes. It has six
+rows; the first two of them:
 
 ```markdown
 | Capability | Engine | Precision statement |
@@ -584,7 +600,10 @@ stops** — the same three columns `riantr/LunaFlow` publishes:
 | Rule matching | data-driven tree-sitter queries plus host-side predicates, and for three rules a native #match? inside the query | a match survives only if the rule's predicates accept it; the pack encodes patterns, and a pattern is not a proof |
 ```
 
-and section 10 is the command that reproduces the run, with the analysis
+The other four rows are the C front end (MCIL), taint analysis, scoring and
+suppression, and fingerprints — each with the same kind of limit.
+
+Section 10 is the command that reproduces the run, with the analysis
 parameters that were in effect:
 
 ````markdown
