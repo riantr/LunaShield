@@ -213,7 +213,7 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.4
+  LunaShield 0.4.5
   files: 56 scanned, 17 skipped, 8 raw hits
   findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
   ...
@@ -275,7 +275,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.4`) that declares the sources, sinks and propagation
+  package version `0.4.5`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -341,14 +341,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.4
+moon add riantr/LunaShield@0.4.5
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.4",
+  "riantr/LunaShield@0.4.5",
 }
 ```
 
@@ -463,7 +463,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.4.4
+LunaShield 0.4.5
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -521,7 +521,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.4
+LunaShield 0.4.5
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -536,7 +536,7 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.4
+LunaShield 0.4.5
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -571,7 +571,7 @@ The same target, the first lines of the Markdown report (measured output,
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.4.4 |
+| Analyzer | LunaShield 0.4.5 |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -597,7 +597,7 @@ A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.4",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.5",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}},
  {"id":"MB001","shortDescription":{"text":"Command injection: process.run with untrusted command"}}]}},
@@ -699,8 +699,8 @@ code enforces, not aspirations.
 | Taint | intra-function confirmation only: a source-to-sink path is looked for **inside one function**, by variable name, in source order. No CFG, no path sensitivity, no inter-procedural reasoning. Off by default; `report` annotates the confidence, `strict` prunes what the analysis refutes. |
 | File reading | a file larger than **8 MiB** is skipped, and so is a binary (a NUL byte) or an invalid-UTF-8 file — each with its own reason in report §8. A syntax error produces a parse warning and the scan continues; at most **20** parse warnings are kept per file. |
 | Ignore files | the **root-level** `.gitignore` and `.sastignore` are read; a **nested** `.gitignore` is not. A checkout therefore holds files the published package does not, and the counts differ — see [The self-check](#the-self-check). |
-| C rules (MCIL) | the IR-level rules read a **plain C source** through the vendored MCIL front end, and since 0.4.3 that means real C. Three front-end changes make that possible: a typedef that lives in a header becomes an **opaque type** — the analysis needs the structure, not the types — a `#define` that continues onto the next line is skipped with its directive, and a token's location is taken **after** the whitespace, so a finding points at the line of its **own** statement instead of the line above it. The two IR rules are about the **pointer value**, not about the name: `C009` (unchecked `malloc`) and `C010` (use after `free`) follow that value through the CFG — a `NULL` comparison on a path that reaches the use cancels the finding, `free(p); return NULL;` is not a use after free, and `*out = malloc(...)` is an unchecked result even though the pointer is in no local variable. Two limits stay: the front end does **not** expand macros, so a macro that expands to a statement (`F(0)`) still fails to parse and the file is reported as a warning instead of analyzed; and an IR finding carries no snippet, so the per-`(path, fingerprint)` dedupe leaves **one** finding per file and rule. The IR pass exists on `native` and `wasm` only. |
-| MoonBit grammar | the vendored grammar carries three local patches: hyphenated package names, `!(...)` and **CRLF line endings**. Since 0.4.1 a CRLF checkout parses — before it the automatic-semicolon scanner accepted only `\n`, so every CRLF file reported a syntax error that was not in the source, and the MoonBit rules matched nothing at all. A bare `try { ... }` with **no** `catch` clause is still not accepted. |
+| C rules (MCIL) | the IR-level rules read a **plain C source** through the vendored MCIL front end, and since 0.4.3 that means real C. **Five** front-end changes make that possible: a typedef that lives in a header becomes an **opaque type** — the analysis needs the structure, not the types — a `#define` that continues onto the next line is skipped with its directive, a token's location is taken **after** the whitespace, so a finding points at the line of its **own** statement instead of the line above it, a **UTF-8 BOM** is skipped as the whitespace it is, and the body of an **`#if 0`** is skipped as the **dead code** it is — the preprocessor never compiles it, so the scanner must not analyse it either. The two IR rules are about the **pointer value**, not about the name: `C009` (unchecked `malloc`) and `C010` (use after `free`) follow that value through the CFG — a `NULL` comparison on a path that reaches the use cancels the finding, `free(p); return NULL;` is not a use after free, and `*out = malloc(...)` is an unchecked result even though the pointer is in no local variable. Two limits stay: the front end does **not** expand macros, so a macro that expands to a statement (`F(0)`) still fails to parse and the file is reported as a warning instead of analyzed; and an IR finding carries no snippet, so the per-`(path, fingerprint)` dedupe leaves **one** finding per file and rule. The tree-sitter C grammar is a **separate** vendored component and evaluates no condition, so a header that uses a macro as a statement inside an `#if 0` still reports a `syntax error` from **that** parser even when the MCIL front end reads the file. The IR pass exists on `native` and `wasm` only. |
+| MoonBit grammar | the vendored grammar carries three local patches: hyphenated package names, the **ASI** decision on a line that starts with `!`, and **CRLF line endings**. Since 0.4.1 a CRLF checkout parses — before it the automatic-semicolon scanner accepted only `\n`, so every CRLF file reported a syntax error that was not in the source, and the MoonBit rules matched nothing at all. The ASI patch is the same shape: upstream removes the semicolon when a line starts with `!` followed by `(`, `!` or `=`, and that is right for `!=` — a **binary** operator — and wrong for `!(x)` and `!!(x)`, which are **prefix** expressions and start a statement of their own. With the semicolon left out, a `!(...)` line after a block was glued to the block and the whole file was reported as a syntax error that was not in the source. The **MoonBit compiler** is the authority and it splits the two, so the patch follows the compiler. A bare `try { ... }` with **no** `catch` clause is still not accepted. |
 | Reports | six formats, one analysis. The findings table is **never truncated** — every finding is rendered. The Markdown report's diagrams draw the first **12** findings and say so; the skipped-files table names **8** examples per reason. |
 | Sharding | `--shard i/n` splits by a FNV-1a hash of the relative path, so the shards agree across platforms. The merged shard report is **byte-identical** to a single run. |
 | Baselines | `--baseline <report.json>` matches on the finding fingerprint, so a formatting-only edit does not count as a new finding. |
@@ -735,8 +735,8 @@ fixed order, and CI runs the very same script.
 Measured on the current tree: `scripts/check_golden.py` reports a **detection
 rate of 100 % (84/84) and a false-positive rate of 0 %** on the negative
 cases. The coverage gate: `libs/**` aggregates **91.2 %** (floor 90 %) and
-every file is ≥ 75 % (floor 75 %). The unit suite is **278 / 278** on `native`
-and `wasm`, **219 / 219** on `js` and **218 / 218** on `wasm-gc`; `moon check`
+every file is ≥ 75 % (floor 75 %). The unit suite is **281 / 281** on `native`
+and `wasm`, **220 / 220** on `js` and **219 / 219** on `wasm-gc`; `moon check`
 is **330 / 330 / 11 / 10 warnings and 0 errors** on the four backends.
 
 Steps 4 and 5 run all four backends because the module declares four backends
@@ -759,7 +759,7 @@ not hide the other's result (`fail-fast: false`).
 **The MoonBit grammar is checked against a real tree, not only the fixtures.**
 Measured on the **git checkout** of `riantr/moonbit_doubleML` at tag `v0.158.0`
 — 247 `.mbt` files, every one of them CRLF, the shape a Windows clone with
-`core.autocrlf=true` produces — the published **0.4.4** artifact reports **0
+`core.autocrlf=true` produces — the published **0.4.5** artifact reports **0
 parse warnings** and all 247 files parse. The published **0.4.0** artifact
 reports **1,138** warnings across **245** files on that same tree: the
 automatic-semicolon scanner accepted only `\n`, so on CRLF it never inserted a
@@ -791,22 +791,24 @@ endings and the registry serves the blobs as they are.
   detector). The pack had exactly **one** rule of 84 with **no condition at
   all**, and it was `PY010`: a rule that fires on every `assert` in a codebase
   has a precision that is a property of the codebase, not of the rule. The
-  published **0.4.4** artifact reports **1** on that same checkout — the 14
+  published **0.4.5** artifact reports **1** on that same checkout — the 14
   numeric asserts are gone because `PY010` now needs a security word in the
   `assert`, and the one that remains is the MD5 fingerprint, which is
   **accepted**: no rule on this evidence can tell a content fingerprint from a
   password digest, and one that claims to is lying. The fixture gate cannot
   measure this class of thing, because each fixture is a handful of
   hand-written lines. **The registry's package of that version is a different
-  tree** — 218 `.mbt` files, no Python files — and the published 0.4.4 reports
+  tree** — 218 `.mbt` files, no Python files — and the published 0.4.5 reports
   **0** findings on it.
 - **The C front end is measured on one tree, and the C rules are not covered
   by the fixture gate the way the other rules are.** Measured on
   `riantr/moonbit_openssh@0.2.4` — a tree with **68** C/H files — **60** of
   them failed to parse before 0.4.3 (a typedef that lived in a header was an
   unknown type name), so the C rules fired on **nothing** and the C FFI layer of
-  that tree was never read at all. After the front-end fix **61** of the 68
-  parse and are analyzed; the **7** that still fail all fail for the same
+  that tree was never read at all. After the front-end fix **63** of the 68
+  parse and are analyzed — **61** after 0.4.3, and **63** after 0.4.5, which
+  reads the body of an `#if 0` as the dead code it is. The **5** that still fail
+  all fail for the same
   reason — a macro that expands to a statement — and each is reported as a
   warning instead of being analyzed. The IR rules then reported **9** `C009`
   and **9** `C010` findings there, and **all 18** were checked by hand against
@@ -815,7 +817,7 @@ endings and the registry serves the blobs as they are.
   after free) and **3** were true positives. After the rules were rewritten to
   follow the pointer value through the CFG, the tree reports **3** `C009`
   findings and **0** `C010`. That is a measurement of **one** tree and **two**
-  rules: the C precision is not characterized, the 7 files that fail to parse
+  rules: the C precision is not characterized, the 5 files that fail to parse
   are not analyzed at all, and the 3 findings are 3 files — a second unchecked
   `malloc` in `triple_check/sha256/main.c` is **not** reported, because an IR
   finding carries no snippet and the dedupe is per `(path, fingerprint)`.
@@ -844,17 +846,23 @@ The published wasm artifact is **not self-contained**. It asks the host for
 | `wasi_snapshot_preview1` | 2 | the host runtime's WASI |
 
 Measured on **this tree's** `wasm` build — `_build/wasm/debug/build/apps/scan/scan.wasm`,
-**8,858,830 B** — by `scripts/qa/wasm_imports.mjs`, which reads the artifact's
+**8,864,408 B** — by `scripts/qa/wasm_imports.mjs`, which reads the artifact's
 own import section; it is not inferred from the source. The release workflow
 builds the published artifact from the same commit with the same pinned
 toolchain, so it is the same contract.
 
 The artifact the registry actually serves is a different file — the **module**
-build, `LunaShield.wasm`, **5,841,801 B** — and it is that one a reader gets.
-It asks for the same **109 symbols**: read out of the published
-`LunaShield.wasm` of 0.4.4 with the same helper, the section is
-`moonbitlang/async` 94, `__moonbit_fs_unstable` 13 and `wasi_snapshot_preview1`
-2.
+build, `LunaShield.wasm` — and it is that one a reader gets. It asks for the
+same **109 symbols**: read out of the published `LunaShield.wasm` of 0.4.4 with
+the same helper, the section is `moonbitlang/async` 94,
+`__moonbit_fs_unstable` 13 and `wasi_snapshot_preview1` 2, and this tree's
+release build asks for the same 109.
+
+The registry builds the artifact itself, so the published file is **not**
+byte-identical to a local build, and its size is a fact about that build and
+not about this tree. MEASURED: a local release build of the v0.4.4 source is
+**6,257,444 B**, where the published 0.4.4 artifact is **5,841,801 B**. Quote
+the registry's own number when you need the size of the published file.
 
 What the host provides is the **user's** toolchain, not this module's pin, so
 the floor is the **toolchain version** and not a dependency version.
@@ -920,7 +928,7 @@ moonx riantr/LunaShield@latest riantr/LunaShield@latest
 Measured on the **published** artifact, scanning the **published** module:
 
 ```text
-LunaShield 0.4.4
+LunaShield 0.4.5
 files: 416 scanned, 112 skipped, 91 raw hits
 findings: 88 (critical 0, high 64, medium 21, low 3, info 0)
 warnings: 9
@@ -946,6 +954,11 @@ counts above are the ones a user of the published module gets.
 - `moon test` pins the fixture's findings: the C, Python, JavaScript and
   MoonBit rule families, the fingerprint of a finding, and the suppression
   comments.
+- `moon test` also pins the **grammar patches**, one regression per patch:
+  the MoonBit automatic semicolon before a line that starts with `!(`, the
+  UTF-8 BOM in the C lexer, and the body of an `#if 0` as dead code. Each
+  test fails against the unpatched grammar — MEASURED: all three fail on the
+  pre-fix sources and pass on the fixed ones.
 - `scripts/verify.sh` fails on a formatter drift, an unpatched vendored
   grammar, a failing backend, a coverage drop below 90 %, a shard mismatch, a
   golden regression or a Mermaid diagram that does not parse.

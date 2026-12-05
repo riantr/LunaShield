@@ -110,7 +110,7 @@ test "markdown: the acquisition table names the target, the version and the pack
   )
   assert_true(text.contains("| Rule pack | embedded in the artifact |"))
   assert_true(text.contains("| Taint mode | off |"))
-  assert_true(text.contains("| Analyzer | LunaShield 0.4.4 |"))
+  assert_true(text.contains("| Analyzer | LunaShield 0.4.5 |"))
 }
 
 ///|
