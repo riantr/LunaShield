@@ -65,6 +65,23 @@ test "parser: MoonBit grammar accepts hyphenated package identifiers" {
 }
 
 ///|
+/// A line that starts with `!(...)` is a statement of its own: `!(x)` is a
+/// PREFIX expression, not a call. The automatic-semicolon scanner used to
+/// remove the semicolon before it -- to keep the legacy `f\n!(args)` form --
+/// and that glued the line to the previous one, so a `!(...)` line after a
+/// block was a syntax error. MEASURED on riantr/moonbit_openssh@0.2.4:
+/// src/keyfile/public.mbt was reported as "482:3 syntax error" and the whole
+/// file was left unanalysed. The MoonBit compiler is the authority and it
+/// starts a new statement there.
+test "parser: MoonBit grammar reads a line that starts with a prefix not" {
+  let src = "fn f(x : Int) -> Bool {\n  let y = match g(x) {\n    None => 0\n    Some(b) => b\n  }\n  !(x == 1)\n}\n"
+  let spec = @lang.spec_by_id("moonbit").unwrap()
+  let parsed = @parser.parse(spec, src, "src/asi.mbt")
+  assert_true(parsed.tree is Some(_))
+  assert_eq(parsed.warnings.length(), 0)
+}
+
+///|
 test "parser: tsx grammar accepts JSX while typescript grammar rejects it" {
   let src = "const el = <div className=\"x\" />;\n"
   let tsx = @parser.parse(@lang.spec_by_id("tsx").unwrap(), src, "a.tsx")

@@ -48,6 +48,21 @@ Behavioural patches, all measured:
   statement belongs to that statement, so the statement's location is the
   right one.
 
+- **A UTF-8 BOM is not code** (`lexer.mbt`). The BOM decodes to U+FEFF, and the
+  lexer's fallback turns every unknown character into an identifier -- so the BOM
+  became a stray name and the declaration that followed it was read as its
+  continuation. MEASURED: a C file whose first three bytes are `EF BB BF` failed
+  with "Expected ';', got '{'", and the same file without the BOM parsed.
+- **The body of an `#if 0` is dead code** (`lexer.mbt`). The preprocessor never
+  compiles it, so the front end must not analyse it either: the lexer skipped the
+  directive LINE but parsed the block that follows it as live code. MEASURED on
+  `riantr/moonbit_openssh@0.2.4`: `verify_c/bsd-sha2.h` keeps `__BEGIN_DECLS` and
+  `__END_DECLS` inside such a block, the two bare identifiers were read as live
+  code, and the whole file failed with "Expected ';', got end of file". The block
+  now ends at the `#endif` that MATCHES it -- the nesting is counted -- and an
+  `#else` or an `#elif` ends the dead part instead, because the condition is false
+  and the `#else` branch is the live one.
+
 Still not supported, and it is a whole subsystem rather than a patch: the
 front end does **not** expand macros, and it does not run the C
 preprocessor. A macro invocation that expands to a statement therefore fails
@@ -56,6 +71,15 @@ to parse (MEASURED on the same tree: `triple_check/c/ed25519.c`, whose
 preprocessor would need a compiler and the right SDK headers on the machine
 that runs the scan, and the front end's own `preprocess.mbt` is unused by
 the scan path.
+
+That boundary reaches the TREE-SITTER C grammar too, and that grammar is a
+different component: `grammars/ts/c` is the vendored community grammar, it
+evaluates no condition, and it parses the body of an `#if 0` as live code. A
+header that guards an old API with `#if 0` AND uses a macro as a statement --
+`verify_c/bsd-sha2.h` uses `__BEGIN_DECLS` -- therefore still reports a
+`syntax error` from THAT parser. MEASURED: the same file with the `#if 0`
+removed and nothing else changed fails in BOTH parsers, so what is left is the
+macro boundary and not the dead-code one.
 
 The fork is a package of THIS module -- `riantr/LunaShield/grammars/mcil`, with
 no `moon.mod` of its own -- so it cannot collide with the upstream registry

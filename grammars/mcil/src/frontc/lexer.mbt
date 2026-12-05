@@ -281,12 +281,31 @@ fn Lexer::skip_whitespace(self : Lexer) -> Unit {
     let c = self.peek()
     if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
       let _ = self.advance()
+    } else if c == '\u{FEFF}' {
+      // LOCAL PATCH (see grammars/mcil/README.md).
+      //
+      // A UTF-8 BOM decodes to U+FEFF. It is not code: the fallback in
+      // `next_token` turns every unknown character into an identifier, so
+      // the BOM becomes a stray name and the declaration that follows it
+      // is read as its continuation. MEASURED: a C file whose first
+      // three bytes are EF BB BF fails with "Expected ';', got '{'", and
+      // the same file without the BOM parses.
+      let _ = self.advance()
     } else if c == '#' {
       // A preprocessor directive. It CONTINUES onto the next line when the
       // line ends with a backslash, and the continuation line belongs to the
       // directive -- so it is skipped with it. Without this the body of a
       // multi-line macro is parsed as C code, and the parse fails on the
       // macro's own operators.
+      //
+      // `#if 0` is the one directive that opens a BLOCK, and the block is
+      // DEAD code: the C preprocessor never compiles it, so the scanner
+      // must not analyse it either. MEASURED on
+      // riantr/moonbit_openssh@0.2.4: `verify_c/bsd-sha2.h` keeps
+      // `__BEGIN_DECLS` and `__END_DECLS` inside such a block, the two
+      // bare identifiers are read as live code, and the whole file fails
+      // with "Expected ';', got end of file".
+      let dead = self.at_dead_if()
       let mut more = true
       while more {
         more = false
@@ -305,6 +324,9 @@ fn Lexer::skip_whitespace(self : Lexer) -> Unit {
           let _ = self.advance()
           more = true
         }
+      }
+      if dead {
+        self.skip_dead_block()
       }
     } else if c == '/' && self.peek_next() == '/' {
       while not(self.is_eof()) && self.peek() != '\n' {
@@ -335,6 +357,151 @@ fn is_ident_start(c : Char) -> Bool {
 ///|
 fn is_ident_char(c : Char) -> Bool {
   is_ident_start(c) || is_digit(c)
+}
+
+///|
+/// Skip to the end of the current line, and consume the newline.
+fn Lexer::skip_line(self : Lexer) -> Unit {
+  while !self.is_eof() && self.peek() != '\n' {
+    let _ = self.advance()
+  }
+  if !self.is_eof() {
+    let _ = self.advance()
+  }
+}
+
+///|
+/// The index of the directive NAME in the directive that starts at
+/// `index`, or `None` when there is no directive there.
+///
+/// A directive is a `#` at the start of a line, optionally followed by
+/// spaces, and then the name.
+fn Lexer::directive_name_at(self : Lexer, index : Int32) -> Int32? {
+  if index >= self.source.length() {
+    return None
+  }
+  if self.source[index].to_char().unwrap() != '#' {
+    return None
+  }
+  let mut i = index + 1
+  while i < self.source.length() {
+    let c = self.source[i].to_char().unwrap()
+    if c != ' ' && c != '\t' {
+      break
+    }
+    i = i + 1
+  }
+  Some(i)
+}
+
+///|
+/// Does the text at `index` start with `word`?
+///
+/// The word must not be followed by another identifier character, so
+/// `#ifdef` is not `#if` and `#endifx` is not `#endif`.
+fn Lexer::word_at(self : Lexer, index : Int32, word : String) -> Bool {
+  let mut i = index
+  let mut j = 0
+  while j < word.length() {
+    if i >= self.source.length() {
+      return false
+    }
+    if self.source[i].to_char().unwrap() != word[j].to_char().unwrap() {
+      return false
+    }
+    i = i + 1
+    j = j + 1
+  }
+  i >= self.source.length() || !is_ident_char(self.source[i].to_char().unwrap())
+}
+
+///|
+/// Is the directive at the cursor an `#if 0`?
+///
+/// `#if 0` opens a block of DEAD code. The C preprocessor never compiles
+/// it, so the scanner must not analyse it either. The condition has to
+/// be the literal zero: `#if 0x1` is a condition, not dead code.
+fn Lexer::at_dead_if(self : Lexer) -> Bool {
+  match self.directive_name_at(self.pos) {
+    None => false
+    Some(name) => {
+      if !self.word_at(name, "if") {
+        return false
+      }
+      let mut i = name + 2
+      while i < self.source.length() {
+        let c = self.source[i].to_char().unwrap()
+        if c != ' ' && c != '\t' {
+          break
+        }
+        i = i + 1
+      }
+      if i >= self.source.length() || self.source[i].to_char().unwrap() != '0' {
+        return false
+      }
+      i = i + 1
+      if i < self.source.length() &&
+        is_ident_char(self.source[i].to_char().unwrap()) {
+        return false
+      }
+      // nothing but whitespace and a comment may follow, up to the end
+      // of the directive
+      while i < self.source.length() {
+        let c = self.source[i].to_char().unwrap()
+        if c == ' ' || c == '\t' || c == '\r' {
+          i = i + 1
+        } else {
+          break
+        }
+      }
+      if i >= self.source.length() {
+        return true
+      }
+      let c = self.source[i].to_char().unwrap()
+      if c == '\n' {
+        return true
+      }
+      // a comment after the zero is still the zero
+      c == '/' &&
+      i + 1 < self.source.length() &&
+      self.source[i + 1].to_char().unwrap() == '*'
+    }
+  }
+}
+
+///|
+/// Skip the body of a `#if 0` block.
+///
+/// The block ends at the `#endif` that MATCHES it, so the nesting is
+/// counted. An `#else` or an `#elif` ends the dead part instead: the
+/// condition is false, so the `#else` branch is the live one and the code
+/// after it has to be analysed.
+fn Lexer::skip_dead_block(self : Lexer) -> Unit {
+  let mut depth = 1
+  while depth > 0 && !self.is_eof() {
+    // the rest of the line the `#if 0` is on
+    self.skip_line()
+    if self.is_eof() {
+      break
+    }
+    let line = self.pos
+    self.skip_line()
+    match self.directive_name_at(line) {
+      None => ()
+      Some(name) =>
+        if self.word_at(name, "endif") {
+          depth = depth - 1
+        } else if self.word_at(name, "if") ||
+          self.word_at(name, "ifdef") ||
+          self.word_at(name, "ifndef") {
+          depth = depth + 1
+        } else if depth == 1 &&
+          (self.word_at(name, "else") || self.word_at(name, "elif")) {
+          // the `#else` branch is live code
+          return
+        }
+    }
+  }
 }
 
 ///|

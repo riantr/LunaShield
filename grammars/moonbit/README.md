@@ -21,11 +21,26 @@ extended with `-`:
 Without this patch every qualified call, constant or pattern with a hyphenated package
 name produces a `syntax error` warning, even though the tree remains usable.
 
-A second local change normalizes `!(...)` to `not(...)` in `scanner.mbt`. Upstream's
-ASI scanner treats `!(` as a fallible-call marker and suppresses the semicolon after
-`if` / `while` / `for` blocks, so a statement starting with `!(` after such a block
-fails to parse. `not(...)` is the equivalent prefix operator and avoids the ambiguity
-without changing scanner state semantics.
+A second local change is in the ASI scanner (`scanner.mbt`). Upstream removes the
+automatic semicolon whenever a line starts with `!` followed by `(`, `!` or `=`. The `=`
+case is right: `!=` is a BINARY operator, so an expression on one line and `!= b` on the
+next is one expression and the semicolon must not be inserted. The `(` and `!` cases are
+wrong: `!(x)` and `!!(x)` are PREFIX expressions, so a line that starts with one is a
+statement of its own.
+
+Upstream keeps the semicolon OUT, which glues the line to the previous one. That is
+harmless when the previous token can be called -- `f` on one line and `!(args)` on the
+next then reads as the apply-operator call `f!(args)` -- and a SYNTAX ERROR when it
+cannot. MEASURED on `riantr/moonbit_openssh@0.2.4`: `src/keyfile/public.mbt` ends a
+function with a bare `!(...)` after a `match` block, and the whole file was reported as
+`src/keyfile/public.mbt:482:3 syntax error` and left unanalysed.
+
+The MoonBit compiler is the authority here, and it splits the two. MEASURED with
+`moon check` on a two-line package: `f` on one line and `!(1)` on the next is reported
+as "`f` -- this expression has type (Int) -> Int raise, its value cannot be implicitly
+ignored", so `f` is a statement of its own and `!(1)` is the next one; the same holds
+for `!!(1)`. The local patch therefore removes the semicolon only for `=` and inserts it
+for `(` and `!`, which is what the compiler does.
 
 A third local change makes the ASI scanner accept a CRLF line ending. The
 automatic-semicolon branch skips blanks with `iswblank` -- space and tab only -- and

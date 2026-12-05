@@ -201,6 +201,36 @@ test "lang-c: a multi-line define is skipped with its continuation lines" {
 }
 
 ///|
+/// The body of an `#if 0` is DEAD code: the C preprocessor never compiles
+/// it, so the front end must not analyse it either. The lexer skipped the
+/// directive LINE but parsed the block that follows it as live code, so a
+/// bare identifier inside the block was read as a declaration.
+/// MEASURED on riantr/moonbit_openssh@0.2.4: verify_c/bsd-sha2.h keeps
+/// __BEGIN_DECLS and __END_DECLS inside such a block and the whole file
+/// failed with "Expected ';', got end of file".
+test "lang-c: the body of an #if 0 is dead code" {
+  let source = "#if 0\n__BEGIN_DECLS\nvoid f(SHA2_CTX *);\n__END_DECLS\n#endif /* 0 */\n\nint g(int a) {\n  return a + 1;\n}\n"
+  let result = @lang-c.analyze("x.c", source, [
+    ir_rule("C009", "unchecked malloc"),
+  ])
+  assert_eq(result.warnings.length(), 0)
+}
+
+///|
+/// A UTF-8 BOM decodes to U+FEFF and is not code. The lexer's fallback
+/// turns every unknown character into an identifier, so the BOM became a
+/// stray name and the declaration after it was read as its continuation.
+/// MEASURED: a C file whose first three bytes are EF BB BF failed with
+/// "Expected ';', got '{'", and the same file without the BOM parsed.
+test "lang-c: a UTF-8 BOM is skipped" {
+  let source = "\u{FEFF}int add(int a, int b) {\n  return a + b;\n}\n"
+  let result = @lang-c.analyze("x.c", source, [
+    ir_rule("C009", "unchecked malloc"),
+  ])
+  assert_eq(result.warnings.length(), 0)
+}
+
+///|
 /// `NULL` is a null pointer constant, and the check is often in the SAME
 /// expression as the allocation (`if ((p = malloc(..)) == NULL)`), not in
 /// the next statement. MEASURED on riantr/moonbit_openssh@0.2.4: with the

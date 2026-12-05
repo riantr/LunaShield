@@ -303,9 +303,31 @@ fn can_insert_semi(lexer : @runtime.Lexer, state : ScannerState) -> AsiResult {
       while iswblank(lexer.lookahead) {
         advance(lexer)
       }
-      if lexer.lookahead == '(' ||
-        lexer.lookahead == '!' ||
-        lexer.lookahead == '=' {
+      // LOCAL PATCH (see grammars/moonbit/README.md).
+      //
+      // Upstream removes the automatic semicolon whenever the line starts
+      // with `!` followed by `(`, `!` or `=`. The `=` case is right: `!=`
+      // is a BINARY operator, so `a\n!= b` is one expression and the
+      // semicolon must not be inserted. The `(` and `!` cases are wrong:
+      // `!(x)` and `!!(x)` are PREFIX expressions, so a line that starts
+      // with one is a statement of its own.
+      //
+      // Upstream keeps the semicolon OUT, which glues the line to the
+      // previous one. That is harmless when the previous token can be
+      // called -- `f\n!(args)` then reads as the apply-operator call
+      // `f!(args)` -- and a SYNTAX ERROR when it cannot. MEASURED: a
+      // function whose last statement before the `!` line is a block, so
+      // the previous token is `}`, is reported as
+      // "src/keyfile/public.mbt:482:3 syntax error" and the whole file
+      // is left unanalysed.
+      //
+      // The MoonBit compiler is the authority and it splits them: MEASURED
+      // with `moon check` on a two-line package, `f` followed by `!(1)`
+      // is reported as "`f` -- this expression has type (Int) -> Int
+      // raise, its value cannot be implicitly ignored", so `f` is a
+      // statement of its own and `!(1)` is the next one. The same holds
+      // for `!!(1)`. So the semicolon belongs HERE.
+      if lexer.lookahead == '=' {
         Remove
       } else {
         Insert
