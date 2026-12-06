@@ -107,6 +107,26 @@ test "lang-c: C009 accepts reversed null comparison" {
 }
 
 ///|
+test "lang-c: C009 accepts a negated null guard" {
+  let rule = ir_rule("C009", "unchecked malloc")
+  // `if (!p)` is the same check as `if (p == NULL)`, and it is the way most
+  // C files test an allocation. MEASURED on riantr/moonbit_PlatformIO:
+  // `process/native.c` writes exactly this and the rule reported it.
+  let good = @lang-c.analyze(
+    "x.c",
+    "void f(void) { int *p = malloc(4); if (!p) { return; } *p = 1; }",
+    [rule],
+  )
+  assert_eq(good.hits.length(), 0)
+  let bad = @lang-c.analyze(
+    "x.c",
+    "void f(void) { int *p = malloc(4); *p = 1; }",
+    [rule],
+  )
+  assert_eq(bad.hits.length(), 1)
+}
+
+///|
 test "lang-c: C010 follows pointer use through arithmetic and call args" {
   let rule = ir_rule("C010", "use after free")
   let arithmetic = analyze(
@@ -184,6 +204,38 @@ test "lang-c: a finding points at the line of the statement that caused it" {
   )
   assert_eq(free_hit.hits.length(), 1)
   assert_eq(free_hit.hits[0].primary.line, 2)
+}
+
+///|
+/// An allocation inside a RETURN statement belongs to that statement, so
+/// the finding points at the line the `return` is on. The instructions of a
+/// return carried no location at all, so the finding landed on line 1 of
+/// the file -- a place a reader cannot act on.
+/// MEASURED on riantr/moonbit_PlatformIO: `internal/nativemem/stub.c`
+/// returns `(int64_t)(uintptr_t)malloc(..)` and the finding was reported
+/// at line 1.
+test "lang-c: a finding in a return statement points at the return" {
+  let result = @lang-c.analyze(
+    "x.c",
+    "int64_t f(void) {\n  return (int64_t)(uintptr_t)malloc(4);\n}\n",
+    [ir_rule("C009", "unchecked malloc")],
+  )
+  assert_eq(result.hits.length(), 1)
+  assert_eq(result.hits[0].primary.line, 2)
+}
+
+///|
+/// The rule follows the POINTER VALUE, so a negated guard on ANOTHER pointer
+/// is not a guard of this one: `!q` says that `q` is null, and the malloc
+/// landed in `p`. A rule that read the shape of the check instead of the
+/// value would cancel the finding here.
+test "lang-c: a negated guard on another pointer does not cancel the finding" {
+  let result = @lang-c.analyze(
+    "x.c",
+    "void f(int *q) {\n  int *p = malloc(4);\n  if (!q) { return; }\n  *p = 1;\n}\n",
+    [ir_rule("C009", "unchecked malloc")],
+  )
+  assert_eq(result.hits.length(), 1)
 }
 
 ///|

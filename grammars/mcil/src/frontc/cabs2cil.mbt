@@ -2011,7 +2011,9 @@ pub fn conv_stmt(
       if cond_instrs.is_empty() {
         @cil.mk_stmt(@cil.If(cond_exp, then_block, else_block, loc))
       } else {
-        let instr_stmt = @cil.mk_stmt(@cil.Instr(cond_instrs))
+        let instr_stmt = @cil.mk_stmt(
+          @cil.Instr(stamp_instrs(cond_instrs, loc)),
+        )
         let if_stmt = @cil.mk_stmt(
           @cil.If(cond_exp, then_block, else_block, loc),
         )
@@ -2030,7 +2032,9 @@ pub fn conv_stmt(
         if cond_instrs.is_empty() {
           [body_stmt]
         } else {
-          let instr_stmt = @cil.mk_stmt(@cil.Instr(cond_instrs))
+          let instr_stmt = @cil.mk_stmt(
+            @cil.Instr(stamp_instrs(cond_instrs, loc)),
+          )
           [instr_stmt, body_stmt]
         }
       } else {
@@ -2044,7 +2048,9 @@ pub fn conv_stmt(
         if cond_instrs.is_empty() {
           [cond_stmt, body_stmt]
         } else {
-          let instr_stmt = @cil.mk_stmt(@cil.Instr(cond_instrs))
+          let instr_stmt = @cil.mk_stmt(
+            @cil.Instr(stamp_instrs(cond_instrs, loc)),
+          )
           [instr_stmt, cond_stmt, body_stmt]
         }
       }
@@ -2057,7 +2063,7 @@ pub fn conv_stmt(
         FcExp(e) => {
           let (instrs, _, _) = conv_exp(env, e)
           if not(instrs.is_empty()) {
-            init_stmts.push(@cil.mk_stmt(@cil.Instr(instrs)))
+            init_stmts.push(@cil.mk_stmt(@cil.Instr(stamp_instrs(instrs, loc))))
           }
         }
         FcDecl(def) =>
@@ -2098,7 +2104,11 @@ pub fn conv_stmt(
                       env, e, lv, var_type,
                     )
                     if not(right_instrs.is_empty()) {
-                      init_stmts.push(@cil.mk_stmt(@cil.Instr(right_instrs)))
+                      init_stmts.push(
+                        @cil.mk_stmt(
+                          @cil.Instr(stamp_instrs(right_instrs, loc)),
+                        ),
+                      )
                     }
                   }
                   _ => ()
@@ -2118,11 +2128,15 @@ pub fn conv_stmt(
       let cond_stmt = @cil.mk_stmt(
         @cil.If(not_cond, break_block, empty_block, loc),
       )
-      let update_stmt = @cil.mk_stmt(@cil.Instr(update_instrs))
+      let update_stmt = @cil.mk_stmt(
+        @cil.Instr(stamp_instrs(update_instrs, loc)),
+      )
       let loop_stmts = if cond_instrs.is_empty() {
         [cond_stmt, body_stmt, update_stmt]
       } else {
-        let instr_stmt = @cil.mk_stmt(@cil.Instr(cond_instrs))
+        let instr_stmt = @cil.mk_stmt(
+          @cil.Instr(stamp_instrs(cond_instrs, loc)),
+        )
         [instr_stmt, cond_stmt, body_stmt, update_stmt]
       }
       let loop_block : @cil.Block = { battrs: [], bstmts: loop_stmts, }
@@ -2200,7 +2214,15 @@ pub fn conv_stmt(
           if instrs.is_empty() {
             Some(exp)
           } else {
-            let instr_stmt = @cil.mk_stmt(@cil.Instr(instrs))
+            // The instructions of a return statement belong to that statement,
+            // so they carry ITS location -- the same rule the computation
+            // branch follows. Without the stamp they keep the unknown
+            // location of the expression converter, and a finding that points
+            // at one lands on line 1 of the file, which is not a place a
+            // reader can act on. MEASURED on riantr/moonbit_PlatformIO:
+            // `internal/nativemem/stub.c` returns `(int64_t)(uintptr_t)
+            // malloc(..)` and the finding was reported at line 1.
+            let instr_stmt = @cil.mk_stmt(@cil.Instr(stamp_instrs(instrs, loc)))
             let ret_stmt = @cil.mk_stmt(@cil.Return(Some(exp), loc))
             let blk : @cil.Block = {
               battrs: [],

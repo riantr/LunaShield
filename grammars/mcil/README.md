@@ -47,6 +47,18 @@ Behavioural patches, all measured:
   file, which is not a place a reader can act on. Every instruction of a
   statement belongs to that statement, so the statement's location is the
   right one.
+- **A statement's instructions carry its location in EVERY branch**
+  (`cabs2cil.mbt`). The rule above was applied to the COMPUTATION branch and
+  to the declaration branch, but the RETURN branch and the control-flow
+  branches -- `if`, `while` and `for`, with its init expression, its init
+  declaration, its condition and its update -- built their instruction lists
+  without the stamp, so those instructions kept `unknown_location`. A
+  finding that pointed at one landed on line 1 of the file, and the file it
+  named was not the file the finding was about. MEASURED on
+  `riantr/moonbit_PlatformIO@0.1.0`: `internal/nativemem/stub.c` returns
+  `(int64_t)(uintptr_t)malloc(..)` and the `C009` finding was reported at
+  line 1; in a sweep of 41 trees, **4** of the **51** findings pointed at
+  line 1, and every one of them was an allocation inside a `return`.
 
 - **A UTF-8 BOM is not code** (`lexer.mbt`). The BOM decodes to U+FEFF, and the
   lexer's fallback turns every unknown character into an identifier -- so the BOM

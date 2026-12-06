@@ -172,6 +172,14 @@ fn exp_is_lval(exp : @cil.Exp, target : @cil.LVal) -> Bool {
 /// (`if (p == NULL)`) or NESTED in it (`if ((p = malloc(..)) == NULL || ..)`),
 /// and the nested one is the case a top-level check misses.
 ///
+/// The comparison can also be a NEGATION of the lval (`if (!p)`), which is
+/// the same check written the other way round: for a pointer, "not p" is
+/// "p is NULL". That is the commonest way a C file checks an allocation, so
+/// a rule that does not read it reports a checked malloc as unchecked.
+/// MEASURED on riantr/moonbit_PlatformIO@0.1.0: `process/native.c` writes
+/// `WCHAR *quoted = (WCHAR *)malloc(capacity * sizeof(WCHAR)); if (!quoted)
+/// return NULL;` and the rule reported it anyway.
+///
 /// The comparison is made on the LVAL, not on the variable name, because
 /// the place a malloc lands in is not always a plain variable:
 /// `*valp = malloc(..)` lands in the memory `valp` points at, and
@@ -189,7 +197,14 @@ fn has_null_comparison(exp : @cil.Exp, target : @cil.LVal) -> Bool {
       }
       direct || has_null_comparison(a, target) || has_null_comparison(b, target)
     }
-    @cil.Exp::UnOp(_, inner, _) => has_null_comparison(inner, target)
+    @cil.Exp::UnOp(op, inner, _) => {
+      let negated = match op {
+        @cil.UnOp::LNot => true
+        _ => false
+      }
+      (negated && exp_is_lval(inner, target)) ||
+      has_null_comparison(inner, target)
+    }
     @cil.Exp::CastE(_, inner) => has_null_comparison(inner, target)
     @cil.Exp::Question(a, b, c, _) =>
       has_null_comparison(a, target) ||
