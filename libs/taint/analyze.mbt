@@ -60,12 +60,6 @@ fn identifiers(text : String) -> Array[String] {
 }
 
 ///|
-fn simple_identifier(text : String) -> Bool {
-  let tokens = identifiers(text)
-  tokens.length() == 1 && tokens[0] == text
-}
-
-///|
 fn intersects(a : Array[String], b : Array[String]) -> Bool {
   for x in a {
     for y in b {
@@ -129,6 +123,12 @@ fn enclosing_function(node : @treesitter.Node) -> @treesitter.Node {
 /// visible in the tree. Falls back to the first identifier inside the source
 /// text (`req.query.x` -> `req`) so that inline sources such as
 /// `eval(req.query.x)` can still be matched against the sink argument.
+///
+/// The binding is read with the SAME rules as an assignment's target, so a
+/// C declaration (`char *p = getenv(..)`) and a MoonBit `let` bind the same
+/// way in every grammar. MEASURED: with the old field list (`name`, `left`
+/// only) a C declaration bound nothing, and a source that the spec DOES name
+/// -- `getenv`, `get_user_path` -- was found but never reached its sink.
 fn bound_variable(node : @treesitter.Node, source : Bytes) -> String {
   let text = @parser.text_of_node(node, source)
   let mut cur = node.parent()
@@ -138,20 +138,12 @@ fn bound_variable(node : @treesitter.Node, source : Bytes) -> String {
       None => break
       Some(ancestor) => {
         let kind = ancestor.kind()
-        if contains_substring(kind, "declarator") ||
+        if kind == "value_definition" ||
+          kind == "let_expression" ||
+          kind == "let_mut_expression" ||
+          contains_substring(kind, "declarator") ||
           contains_substring(kind, "assignment") {
-          for field in ["name", "left"] {
-            match ancestor.child_by_field_name(field) {
-              Some(target) => {
-                let name = @parser.text_of_node(target, source)
-                if simple_identifier(name) {
-                  return name
-                }
-              }
-              None => ()
-            }
-          }
-          return ""
+          return assignment_target(ancestor, source)
         }
         cur = ancestor.parent()
         depth += 1
@@ -184,7 +176,6 @@ priv struct SanitizerEvent {
   start : Int32
   end : Int32
   name : String
-  tokens : Array[String]
 }
 
 ///|
@@ -240,6 +231,32 @@ fn single_name(text : String) -> String {
 }
 
 ///|
+/// The name an indexed target writes into: `name[n]` -> `name`.
+///
+/// A byte-by-byte copy is a copy: `name[n] = path[n]` puts the caller's
+/// value into `name`, and `fopen(name, ..)` then opens it. MEASURED on
+/// riantr/moonbit_KernelHWAddressSanitizer: `internal/nativemem/stub.c`
+/// copies the caller's path into a buffer one byte at a time, and the
+/// finding was pruned as if the program had built the name itself.
+fn base_name(node : @treesitter.Node, source : Bytes) -> String {
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => {
+        let name = single_name(@parser.text_of_node(child, source))
+        if name.length() > 0 {
+          return name
+        }
+      }
+      None => ()
+    }
+    i += 1
+  }
+  ""
+}
+
+///|
 /// The variable an assignment binds, if it binds a plain name.
 ///
 /// The grammars name the two sides differently: `left`/`right` for an
@@ -258,45 +275,223 @@ fn assignment_target(node : @treesitter.Node, source : Bytes) -> String {
   }
   match target {
     None => ""
-    Some(found) => single_name(@parser.text_of_node(found, source))
+    Some(found) => {
+      let name = single_name(@parser.text_of_node(found, source))
+      if name.length() > 0 {
+        name
+      } else {
+        base_name(found, source)
+      }
+    }
+  }
+}
+
+///|
+/// The node of the value an assignment binds.
+///
+/// The value is the field the grammar names (`right`, `value`), and the
+/// MoonBit grammar names none -- its `let x = e` is flat, and the value is
+/// its last child. The "last child" rule is NOT general: a C
+/// `function_declarator` also ends with its parameter list, and reading that
+/// as a value made the function's own name an alias of a parameter.
+fn assignment_value_node(node : @treesitter.Node) -> @treesitter.Node? {
+  match child_by_fields(node, ["right", "value"]) {
+    Some(found) => Some(found)
+    None => {
+      let kind = node.kind()
+      if kind == "let_expression" ||
+        kind == "let_mut_expression" ||
+        kind == "value_definition" {
+        let count = node.child_count()
+        if count > 0 {
+          return node.child(count - 1)
+        }
+      }
+      None
+    }
   }
 }
 
 ///|
 /// The value an assignment binds, as text.
-///
-/// The value is the LAST child of the node: the grammars put it last, and
-/// the MoonBit one puts a type annotation BEFORE it, so "the last child" is
-/// the value and not the type.
 fn assignment_value(node : @treesitter.Node, source : Bytes) -> String {
-  let value = match child_by_fields(node, ["right", "value"]) {
-    Some(found) => Some(found)
-    None => {
-      let count = node.child_count()
-      if count == 0 {
-        None
-      } else {
-        node.child(count - 1)
-      }
-    }
-  }
-  match value {
-    None => ""
+  match assignment_value_node(node) {
     Some(found) => @parser.text_of_node(found, source)
+    None => ""
   }
 }
 
 ///|
-/// The variables the function assigns FROM one of its parameters.
+/// The identifiers of every TYPE under the node.
+fn collect_type_identifiers(
+  node : @treesitter.Node,
+  source : Bytes,
+  out : Array[String],
+) -> Unit {
+  if contains_substring(node.kind(), "type") {
+    for id in identifiers(@parser.text_of_node(node, source)) {
+      if !out.contains(id) {
+        out.push(id)
+      }
+    }
+    return
+  }
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => collect_type_identifiers(child, source, out)
+      None => ()
+    }
+    i += 1
+  }
+}
+
+///|
+/// The names the parameter list DECLARES.
 ///
-/// The analysis binds a source to the variable it is assigned to, and that
-/// is one hop. A parameter needs the same hop: `command = user` makes
-/// `command` another name for the caller's value, and without the hop the
-/// parameter never reaches a sink that names the copy.
+/// The identifiers of the list are not the names: a signature carries the
+/// TYPES as well (`const char *path`), and a type is not a value the caller
+/// supplied.
+///
+/// MEASURED: with the types included, every local whose declaration mentions
+/// the type -- `char *copy = ..` -- was taken to be an alias of the
+/// parameter, so the parameter source claimed the function's own name and
+/// every global besides, and the analysis confirmed findings it had no
+/// business confirming.
+fn parameter_names(list : @treesitter.Node, source : Bytes) -> Array[String] {
+  let types : Array[String] = []
+  collect_type_identifiers(list, source, types)
+  let names : Array[String] = []
+  for id in identifiers(@parser.text_of_node(list, source)) {
+    if types.contains(id) {
+      continue
+    }
+    // The receiver is not caller-supplied data: it is the object the method
+    // was called on.
+    if id == "self" || id == "this" || id == "cls" {
+      continue
+    }
+    if !names.contains(id) {
+      names.push(id)
+    }
+  }
+  names
+}
+
+///|
+/// The argument nodes of a call.
+fn call_argument_nodes(node : @treesitter.Node) -> Array[@treesitter.Node] {
+  let out : Array[@treesitter.Node] = []
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) =>
+        if contains_substring(child.kind(), "argument") {
+          let n = child.child_count()
+          let mut j = 0
+          while j < n {
+            match child.child(j) {
+              Some(arg) => out.push(arg)
+              None => ()
+            }
+            j += 1
+          }
+          return out
+        }
+      None => ()
+    }
+    i += 1
+  }
+  out
+}
+
+///|
+/// The arguments of a call, as text.
+fn call_arguments(node : @treesitter.Node, source : Bytes) -> Array[String] {
+  let out : Array[String] = []
+  for arg in call_argument_nodes(node) {
+    out.push(@parser.text_of_node(arg, source))
+  }
+  out
+}
+
+///|
+/// The node whose text is the given text, searched depth-first.
+///
+/// The capture holds TEXT, and the analysis needs the POSITION of that
+/// text inside the sink's expression: a sanitizer covers the sink's
+/// argument when the sanitizer's own expression contains it. Text alone
+/// cannot decide that -- the text of `escape(user)` CONTAINS the text of
+/// the argument `user`, so a text test would say that `eval(user)` is
+/// sanitized by an `escape(user)` two lines above it. The NODE says
+/// otherwise.
+fn find_text_node(
+  node : @treesitter.Node,
+  source : Bytes,
+  text : String,
+) -> @treesitter.Node? {
+  if @parser.text_of_node(node, source) == text {
+    return Some(node)
+  }
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) =>
+        match find_text_node(child, source, text) {
+          Some(found) => return Some(found)
+          None => ()
+        }
+      None => ()
+    }
+    i += 1
+  }
+  None
+}
+
+///|
+/// Whether the text is exactly one identifier and nothing else -- a NAME,
+/// not a literal and not an expression.
+///
+/// A call argument is a name only when it IS one: `"r"` is a string, and
+/// reading it as a name would make every literal in a call an alias of
+/// whatever that call carries.
+fn is_bare_name(text : String) -> Bool {
+  let ids = identifiers(text)
+  ids.length() == 1 && ids[0] == text
+}
+
+///|
+/// The variables that carry a tainted value into the function body.
+///
+/// Two shapes carry it:
+///
+/// - a BINDING: `command = user` makes `command` another name for the
+///   caller's value. This is the same one hop the engine already took for a
+///   named source. A binding is spelled differently in every grammar --
+///   `assignment` (Python), `assignment_expression` (JavaScript),
+///   `init_declarator` (C), `let_expression` (MoonBit) -- so the DECLARATOR
+///   kinds are read as bindings too. MEASURED: with the assignment kinds
+///   only, `const c = user` (JavaScript) and `char *c = u` (C) were not
+///   bindings at all, and the copy of the caller's value never reached the
+///   sink.
+/// - an ARGUMENT of a call that receives a tainted value:
+///   `memcpy(name, path, len)` -- the call may WRITE into `name`, and the
+///   value it writes is the tainted `path`. The engine does not know which
+///   argument a call writes into, so every variable the call is given is
+///   carried. That is conservative on purpose: it errs towards KEEPING a
+///   finding. A literal argument is not a variable and is not carried.
+///
+/// MEASURED on riantr/moonbit_AddressSanitizer: `internal/nativemem/stub.c`
+/// fills a buffer with `memcpy(name, path, len)` where `path` is a
+/// PARAMETER, and opens `fopen(name, "ab")`. The path is the caller's, and
+/// without this hop the finding was pruned as if the program had built it.
 fn collect_aliases(
   node : @treesitter.Node,
   source : Bytes,
-  param_names : Array[String],
+  tainted : Array[String],
   out : Array[String],
 ) -> Unit {
   let kind = node.kind()
@@ -306,10 +501,30 @@ fn collect_aliases(
     contains_substring(kind, "assignment") ||
     contains_substring(kind, "declarator") {
     let value = assignment_value(node, source)
-    if value.length() > 0 && intersects(identifiers(value), param_names) {
+    if value.length() > 0 && intersects(identifiers(value), tainted) {
       let target = assignment_target(node, source)
       if target.length() > 0 && !out.contains(target) {
         out.push(target)
+      }
+    }
+  }
+  if is_call_kind(kind) {
+    let args = call_arguments(node, source)
+    let mut carries = false
+    for arg in args {
+      if intersects(identifiers(arg), tainted) {
+        carries = true
+        break
+      }
+    }
+    if carries {
+      for arg in args {
+        if !is_bare_name(arg) {
+          continue
+        }
+        if !out.contains(arg) {
+          out.push(arg)
+        }
       }
     }
   }
@@ -317,7 +532,7 @@ fn collect_aliases(
   let mut i = 0
   while i < count {
     match node.child(i) {
-      Some(child) => collect_aliases(child, source, param_names, out)
+      Some(child) => collect_aliases(child, source, tainted, out)
       None => ()
     }
     i += 1
@@ -361,7 +576,6 @@ fn collect_events(
           start: node.start_byte(),
           end: node.end_byte(),
           name: rule.name,
-          tokens: identifiers(text),
         })
         break
       }
@@ -438,10 +652,11 @@ fn find_parameter_list(
 /// named `user_input` reported the finding. The difference between a true
 /// positive and a false negative was the spelling of a parameter.
 ///
-/// The identifiers of the WHOLE list are used, so a parameter whose name
-/// collides with a type in the signature is also a source. That errs towards
-/// KEEPING a finding, which is the safe direction for a mode whose job is
-/// to prune.
+/// The names the parameter list DECLARES are the sources, and every name
+/// the body copies them into is a source too. A type in the signature is
+/// not a name the caller supplied, and the receiver (`self`, `this`,
+/// `cls`) is not caller-supplied data either -- both are excluded, or a
+/// local declared with that type would carry the parameter's taint.
 fn parameter_source(
   scope : @treesitter.Node,
   parsed : @parser.ParsedFile,
@@ -455,38 +670,143 @@ fn parameter_source(
   match find_parameter_list(scope, 0) {
     None => None
     Some(list) => {
-      let text = @parser.text_of_node(list, parsed.source)
-      let names = identifiers(text)
-      let aliases : Array[String] = []
-      collect_aliases(scope, parsed.source, names, aliases)
-      let tokens = names.copy()
-      for copy_name in aliases {
-        if !tokens.contains(copy_name) {
-          tokens.push(copy_name)
+      let names = parameter_names(list, parsed.source)
+      // The alias set grows until it stops growing. A copy can be TWO hops
+      // away -- `a = user; b = a; eval(b)` -- and a single pass over the
+      // tree cannot see that when the second copy comes later in the
+      // source. The fixpoint is what makes the hop count irrelevant.
+      let tainted = names.copy()
+      let mut rounds = 0
+      let mut grew = true
+      while grew && rounds < 8 {
+        grew = false
+        let found : Array[String] = []
+        collect_aliases(scope, parsed.source, tainted, found)
+        for name in found {
+          if !tainted.contains(name) {
+            tainted.push(name)
+            grew = true
+          }
         }
+        rounds += 1
       }
       Some({
         loc: @parser.loc_of_node(parsed.path, list),
         start: list.start_byte(),
         end: list.end_byte(),
         name: "parameter",
-        bound: if aliases.is_empty() {
-          ""
-        } else {
-          aliases[0]
-        },
-        tokens,
+        bound: "",
+        tokens: tainted,
       })
     }
   }
 }
 
 ///|
+/// The names a sanitizer's RESULT is bound to inside the function.
+///
+/// The sanitizer's result is what reaches the sink when the program keeps
+/// it: `safe = escape(user); use(safe)`. The binding's VALUE node contains
+/// the sanitizer's node, and the binding's TARGET is the name the sink
+/// then names.
+fn sanitizer_result_names(
+  node : @treesitter.Node,
+  source : Bytes,
+  sanitizer : SanitizerEvent,
+  out : Array[String],
+) -> Unit {
+  let kind = node.kind()
+  if kind == "value_definition" ||
+    kind == "let_expression" ||
+    kind == "let_mut_expression" ||
+    contains_substring(kind, "assignment") ||
+    contains_substring(kind, "declarator") {
+    match assignment_value_node(node) {
+      Some(value) =>
+        if sanitizer.start <= value.start_byte() &&
+          sanitizer.end >= value.end_byte() {
+          let target = assignment_target(node, source)
+          if target.length() > 0 && !out.contains(target) {
+            out.push(target)
+          }
+        }
+      None => ()
+    }
+  }
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => sanitizer_result_names(child, source, sanitizer, out)
+      None => ()
+    }
+    i += 1
+  }
+}
+
+///|
+/// The sanitizer that neutralizes a source, if one does.
+///
+/// A sanitizer neutralizes a source when it is applied to the value that
+/// REACHES THE SINK. There are three ways that can be true:
+///
+/// - the sanitizer is applied to the source itself:
+///   `eval(escapeHtml(req.query.x))`;
+/// - the sink's argument IS the sanitized expression, or is part of it:
+///   `eval(escapeHtml(x))`, `eval(escapeHtml(x).trim())`;
+/// - the sanitizer's result is what the sink names:
+///   `safe = escape(user); eval(safe)`.
+///
+/// MEASURED: the older rule -- "a sanitizer between the source and the sink
+/// that mentions the same NAME" -- also cleared the case where the program
+/// escaped a COPY and then used the raw value: `safe = escape(user);
+/// eval(user)` was pruned, and the value that reached `eval` was the
+/// caller's, unsanitized. That is a true positive, and it was a false
+/// negative.
+fn neutralizing_sanitizer(
+  source : SourceEvent,
+  sanitizers : Array[SanitizerEvent],
+  result_names : Array[Array[String]],
+  sink_arg_node : @treesitter.Node?,
+  sink_tokens : Array[String],
+) -> SanitizerEvent? {
+  let mut i = 0
+  while i < sanitizers.length() {
+    let san = sanitizers[i]
+    // The sanitizer is applied to the source itself.
+    if san.start <= source.start && san.end >= source.end {
+      return Some(san)
+    }
+    // The sink's argument IS the sanitized expression, or is part of it.
+    match sink_arg_node {
+      Some(arg) => {
+        let arg_start = arg.start_byte()
+        let arg_end = arg.end_byte()
+        let inside = san.start <= arg_start && san.end >= arg_end
+        let around = arg_start <= san.start && san.end <= arg_end
+        if inside || around {
+          return Some(san)
+        }
+      }
+      None => ()
+    }
+    // The sanitizer's result is what the sink names.
+    for name in result_names[i] {
+      if sink_tokens.contains(name) {
+        return Some(san)
+      }
+    }
+    i += 1
+  }
+  None
+}
+
+///|
 /// Confirm (or refute) one hit using the taint manifest of its language.
 ///
 /// - `NotApplicable` -> no language block, no tree, or rule is not a sink.
-/// - `Confirmed`     -> source reaches the sink argument un-sanitized.
-/// - `Sanitized`     -> a sanitizer sits between the reaching source and sink.
+/// - `Confirmed`     -> a source reaches the sink argument un-sanitized.
+/// - `Sanitized`     -> every source that reaches the sink is neutralized.
 /// - `NoSource`      -> no source reaches the sink argument in this function.
 pub fn analyze(
   parsed : @parser.ParsedFile,
@@ -519,7 +839,8 @@ pub fn analyze(
   let sanitizers : Array[SanitizerEvent] = []
   collect_events(scope, lang, parsed, sources, sanitizers)
   // The parameters are added LAST, so a source inside the body still comes
-  // first in `reaching` and the sanitizer logic keeps the order it had.
+  // first in `reaching` and is the one the verdict names. The verdict itself
+  // does not depend on the order: one source that survives is enough.
   match parameter_source(scope, parsed) {
     Some(event) => sources.push(event)
     None => ()
@@ -534,7 +855,20 @@ pub fn analyze(
     }
   }
   let sink_tokens = identifiers(sink_arg)
-  let sink_end = sink_statement(sink_node).end_byte()
+  let sink_call = sink_statement(sink_node)
+  let sink_end = sink_call.end_byte()
+  // The node of the argument the rule captured, so that a sanitizer can be
+  // matched against the VALUE that reaches the sink and not against the
+  // text that merely mentions the same word.
+  let sink_arg_node = find_text_node(sink_call, parsed.source, sink_arg)
+  // The names each sanitizer's RESULT is bound to, so that a sanitizer can
+  // be matched against a value the program kept.
+  let result_names : Array[Array[String]] = []
+  for san in sanitizers {
+    let names : Array[String] = []
+    sanitizer_result_names(scope, parsed.source, san, names)
+    result_names.push(names)
+  }
 
   // A source reaches the sink when it sits inside the same function before the
   // end of the sink statement (inline sources are nested in the sink argument,
@@ -566,36 +900,53 @@ pub fn analyze(
     }
   }
 
-  // A sanitizer neutralizes a reaching source when it mentions the same name
-  // and either wraps the source (`escapeHtml(req.query.x)`) or appears after
-  // it but before the sink (`const x = src; eval(escapeHtml(x))`). Both are
-  // source-order facts, so they fit the v0 approximation.
-  let first = reaching[0]
-  let names : Array[String] = []
-  if first.bound.length() > 0 {
-    names.push(first.bound)
-  }
-  for token in first.tokens {
-    names.push(token)
-  }
-  for san in sanitizers {
-    let wraps = san.start <= first.start && san.end >= first.end
-    let follows = san.start >= first.end && san.end <= sink_end
-    if (wraps || follows) && intersects(san.tokens, names) {
-      return {
-        verdict: Sanitized,
-        source: Some(first.loc),
-        sanitizer: Some(san.loc),
-        detail: "sanitizer '\{san.name}' neutralizes source '\{first.name}' before rule '\{hit.rule_id}'",
-      }
+  // A sanitizer neutralizes ONE source. It does not clear the others: a
+  // sanitizer that covers `a` says nothing about `b`, and a sanitizer for
+  // the FIRST source that reaches the sink cannot prove that a DIFFERENT
+  // source is safe. The verdict is Confirmed as soon as ONE reaching source
+  // survives, and Sanitized only when every one of them is covered.
+  //
+  // MEASURED: `x = escape(user_input); eval(user_input)` was pruned as
+  // Sanitized, because the first reaching source was the escaped copy and
+  // the raw `user_input` that reached the sink was never asked about.
+  let mut survivor : SourceEvent? = None
+  let mut neutralizer : SanitizerEvent? = None
+  for source in reaching {
+    let san = neutralizing_sanitizer(
+      source, sanitizers, result_names, sink_arg_node, sink_tokens,
+    )
+    if san is None {
+      survivor = Some(source)
+      break
+    }
+    if neutralizer is None {
+      neutralizer = san
     }
   }
-
+  match survivor {
+    Some(source) =>
+      return {
+        verdict: Confirmed,
+        source: Some(source.loc),
+        sanitizer: None,
+        detail: "source '\{source.name}' reaches '\{sink_arg}' for rule '\{hit.rule_id}'",
+      }
+    None => ()
+  }
+  let first = reaching[0]
+  let sanitizer_loc = match neutralizer {
+    Some(san) => Some(san.loc)
+    None => None
+  }
+  let sanitizer_name = match neutralizer {
+    Some(san) => san.name
+    None => ""
+  }
   {
-    verdict: Confirmed,
+    verdict: Sanitized,
     source: Some(first.loc),
-    sanitizer: None,
-    detail: "source '\{first.name}' reaches '\{sink_arg}' for rule '\{hit.rule_id}'",
+    sanitizer: sanitizer_loc,
+    detail: "sanitizer '\{sanitizer_name}' neutralizes source '\{first.name}' before rule '\{hit.rule_id}'",
   }
 }
 
