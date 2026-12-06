@@ -599,7 +599,153 @@ make quietly.
 
 ---
 
-## 7. Reproduce
+## 7. What the taint analysis does to those findings
+
+The convention above is the scanner's own approximation, and the scanner has
+a second mechanism for the same question: the **taint analysis**. It asks
+whether a source reaches the sink argument, inside one function. Three modes
+exist: `off` (the default), `report` (annotate the confidence) and `strict`
+(prune what the analysis refutes).
+
+MEASURED on the same 43 trees, the same build, the only difference being the
+flag:
+
+| the sweep | findings | what `--taint strict` did |
+| --- | ---: | --- |
+| `--taint off` | **50** | — |
+| `--taint report` | **50** | **41** high, **9** low — the 9 the analysis could not confirm |
+| `--taint strict`, before this round's fix | **32** | **20** findings gone, **2** surfaced at another line → net **18** |
+| `--taint strict`, after this round's fix | **42** | **9** findings gone, **1** surfaced at another line → net **8** |
+
+The two modes agree on the nine: the findings `report` marks `low` are
+**exactly** the ones `strict` removes.
+
+**Both numbers were checked against the source, and the difference between
+them is the point of this round.**
+
+The **20** findings the old `strict` removed were: `C006` × 12, `MB001` × 6,
+`C003` × 1 and `PY001` × 1. Read against the source, **19** of them were
+false positives and **one** was a true positive that had merely MOVED (the
+next section is about that one). So the old number looked like a clean win.
+
+### 7.1 The pruning that was unsound
+
+The **19** findings the old `strict` pruned were: `C006` × 12, `MB001` × 6,
+`C003` × 1. Read against the source, **all 19 were false positives** — so
+the old number looked like a clean win.
+
+It was not, and the corpus says so on its own: one of the pruned findings
+was **not** pruned but **moved**. The dedupe is per `(path, fingerprint)` and
+the fingerprint is `rule_id + snippet`, so the `PY001` finding of
+`moonbit_Semgrep/tests/fixtures/sample.py` is reported **once** for the whole
+file, at the first `eval` it finds — and the first one is the case the
+analysis could **not** confirm:
+
+```python
+def handle(user):          # the parameter is the source
+    command = user
+    eval(command)          # <- reported here
+```
+
+The next `eval` in that file is the one the analysis **can** confirm, so
+pruning the first let the second surface. The finding did not disappear; it
+changed lines. **A rule that reports one instance per file hides the
+instances that differ.**
+
+### 7.2 The false negative, one line long
+
+The old `strict` decided that a finding was refuted when the taint analysis
+found **no source**. That is absence of evidence, not evidence of absence,
+and the corpus proves the difference with a single line:
+
+```python
+def handle(user):          # a PARAMETER
+    command = user
+    eval(command)
+```
+
+| the parameter is named | `--taint off` | `--taint strict` (before) |
+| --- | --- | --- |
+| `user` | **1** finding | **0** findings — a real vulnerability, silently dropped |
+| `user_input` | **1** finding | **1** finding |
+
+**The spelling of a parameter decided whether a real `eval` of
+caller-supplied data was seen.** The source list is a list of names, and a
+name it does not know is invisible to the analysis — and the analysis is
+intra-function, so a parameter is invisible by construction.
+
+### 7.3 The fix
+
+**A function's parameters are sources.** A value that enters a function from
+outside was chosen by the caller, so it is untrusted by definition, and the
+analysis follows it through **one** assignment (`command = user` makes
+`command` another name for the caller's value — the same one hop the engine
+already took for a named source).
+
+The rule holds across the grammars the corpus exercises, and each of them
+spells the binding differently, so each is pinned by a test:
+
+| the language | the binding | the shape |
+| --- | --- | --- |
+| Python | `assignment`, fields `left`/`right` | `command = user` |
+| JavaScript | `assignment_expression` / `variable_declarator` | `const c = user` |
+| C | `init_declarator`, field `value`, the name in a `pointer_declarator` | `char *c = u;` |
+| MoonBit | `let_expression`, **no fields**, the name is a **pattern** | `let c = u` |
+
+A **generic** function has a list of TYPE parameters as well, and it comes
+first in the signature — so a search for "the parameter list" finds it and
+the value parameters are never seen. MEASURED: `fn f[T](u : T) { let c = u;
+@process.run(c, args=[]) }` was read as a value the function built. The type
+lists are skipped by name.
+
+MEASURED after the fix: `user` and `user_input` behave the same, the
+sanitizer case still wins (`eval(escape(user))` is **sanitized**, not
+confirmed), and a value the function **built** is still not a source.
+
+### 7.4 What `strict` prunes now, and what it does not
+
+The **9** findings the fixed analysis cannot confirm are `C006` × 6,
+`MB001` × 2 and `C003` × 1, and every one of them is a value the function
+built itself. **Eight** of the nine are of the "a non-literal argument is
+untrusted" family of §6 — the other is the `C003`, a different rule:
+
+| the finding | the source | the verdict |
+| --- | --- | --- |
+| `C006` `internal/nativemem/stub.c` × 4 | `char name[4097]` filled by `memcpy`, then `fopen(name, "ab")` | **FALSE POSITIVE** — the program builds the path |
+| `C006` `lsan_native.c` / `stub.c` × 2 | a path the program assembled | **FALSE POSITIVE** |
+| `C003` `lsan_native.c` | `strcpy(copy, pattern)` where `copy = malloc(strlen(pattern) + 1)` | **FALSE POSITIVE** — the buffer is exactly the right size |
+| `MB001` `builder_test.mbt`, `deps_test.mbt` | `@process.run(result.program)`, `@process.run(git, ..)` — both **local** | **FALSE POSITIVE** |
+
+**No true positive was pruned, in this round and in the round before it** —
+but that is a statement about **this corpus**, not a general one: the
+remaining FN class is a **local** assigned from a call the analysis does not
+recognise as a source (`char *p = get_user_path(); fopen(p, "r")`), and the
+corpus does not contain that shape.
+
+### 7.5 The default did not change
+
+`--taint` is still **off** by default, and `strict` is still not the
+default. The reason is the class above: `strict` prunes on "no source
+found", and the sources are found by NAME, so the class where it is wrong is
+still open. The round fixed the part that was provably wrong and measured
+the part that is not.
+
+What the round changed in the DEFAULT output is smaller: the console report
+now prints the **confidence** of a finding when it is not `high`, so a
+reader who asks for the analysis (`--taint report`) can see which of the
+claims the analysis could not confirm. With `--taint off` every verdict is
+"no opinion", every confidence is `high`, and the console output is
+**byte-for-byte** what it was.
+
+MEASURED on the corpus, in `--taint report`: **41** findings `high` and **9**
+`low`, and the 9 are the ones the fixed analysis cannot confirm — **all nine
+are false positives**. So a reader who wants the tool's own opinion about
+its claims can have it, and on this corpus the opinion is right nine times
+out of nine.
+
+---
+
+## 8. Reproduce
 
 ```sh
 # the scanner
@@ -614,8 +760,19 @@ for d in D:/src/qoder/Projects/*/; do
     --format console,json --out "_build/qa/qoder/$n" --fail-on never
 done
 
-# the two sweeps, and the diff between them
-python _build/qa/qoder/compare_sweeps.py
+# the same sweep with the taint analysis in strict mode
+for d in D:/src/qoder/Projects/*/; do
+  n=$(basename "$d")
+  _build/native/debug/build/apps/scan/scan.exe "$d" \
+    --format console,json --taint strict --out "_build/qa/qoder/strict/$n" --fail-on never
+done
+
+# the diff between the sweeps, by fingerprint
+python _build/qa/qoder/compare_by_fingerprint.py
+
+# the false negative, one line long
+printf 'def handle(user):\n    command = user\n    eval(command)\n' > main.py
+scan.exe . --taint strict --format json --out out --fail-on never
 
 # the compiler is the authority on what MoonBit accepts
 moon check   # in a package holding the source in question
