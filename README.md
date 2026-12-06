@@ -123,15 +123,26 @@ that says whether the build should be blocked.
   The same input twice produces **byte-identical** output. Measured: three
   consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
   `findings.json` —
-  `FCEA9BBD75D097ED69114B7E26A1BAAE82D40C13BCF316C62B54E7787B99708A` — and so
-  does a run of the **published** wasm artifact over the same tree, because
-  the native build and the wasm build compute the same bytes.
+  `3FF533D1C8E158C65AE6C5F9C4D56537FBB6C5CE57D5E9E73DB12D0865C16502` — and so
+  does a run of the **wasm** build over the same tree, because the native build
+  and the wasm build compute the same bytes.
 
-  That digest is the **0.4.6** one, and it moves with the release: the report
-  carries the analyzer version, so the same tree under 0.4.5 hashes to
-  `862441C54B86DF3A5CBC79B1A329F46D884F4E9AA7F717156EDA26BD63EE1A21` and under
-  0.4.4 to `C5DC88CFA897DF8F0F6CABDEFF7BAB16C1CAE10518D5067B7C22762825DD1140`
-  — the files differ in exactly **one byte**, the version string.
+  That digest moves with the release, and with **two** things, not one: the
+  analyzer version the report carries, and the tree, because the rule pack's
+  own fixtures live in it. Measured on this tree, the **published 0.4.6**
+  artifact hashes to
+  `D15E7C081BD836EC17E7049ACA01EA56513E28FB5FDE0FB36BFD3899D10AB6BD` and this
+  tree's **0.4.7** build hashes to
+  `3FF533D1C8E158C65AE6C5F9C4D56537FBB6C5CE57D5E9E73DB12D0865C16502`: the two
+  reports differ in the version string and in **one** finding, the `MB002` on
+  `MB002/negative.mbt`, which 0.4.7 stops reporting because it reads the
+  literal-path guard. A release that moves neither the rules nor the tree
+  differs in exactly **one byte**, the version string; the older digests were
+  measured when they were current, on the trees of their time —
+  `862441C54B86DF3A5CBC79B1A329F46D884F4E9AA7F717156EDA26BD63EE1A21` under
+  0.4.5 and
+  `C5DC88CFA897DF8F0F6CABDEFF7BAB16C1CAE10518D5067B7C22762825DD1140` under
+  0.4.4.
 
   The means are: a sort key that covers every field, no timestamps, paths
   normalized relative and POSIX, shard hashes computed with FNV-1a over UTF-8
@@ -229,7 +240,7 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.6
+  LunaShield 0.4.7
   files: 56 scanned, 17 skipped, 8 raw hits
   findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
   ...
@@ -295,7 +306,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.6`) that declares the sources, sinks and propagation
+  package version `0.4.7`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -361,14 +372,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.6
+moon add riantr/LunaShield@0.4.7
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.6",
+  "riantr/LunaShield@0.4.7",
 }
 ```
 
@@ -492,7 +503,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.4.6
+LunaShield 0.4.7
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -550,7 +561,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.6
+LunaShield 0.4.7
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -565,7 +576,7 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.6
+LunaShield 0.4.7
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -600,7 +611,7 @@ The same target, the first lines of the Markdown report (measured output,
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.4.6 |
+| Analyzer | LunaShield 0.4.7 |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -630,7 +641,7 @@ A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.6",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.7",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}},
  {"id":"MB001","shortDescription":{"text":"Command injection: process.run with untrusted command"}}]}},
@@ -834,7 +845,7 @@ endings and the registry serves the blobs as they are.
   measure this class of thing, because each fixture is a handful of
   hand-written lines. **The registry's package of that version is a different
   tree** — 218 `.mbt` files, no Python files — and the published 0.4.5 reports
-  **0** findings on it, as does this tree's 0.4.6 build.
+  **0** findings on it, as does this tree's 0.4.7 build.
 - **The C front end is measured on one tree, and the C rules are not covered
   by the fixture gate the way the other rules are.** Measured on
   `riantr/moonbit_openssh@0.2.4` — a tree with **68** C/H files — **60** of
@@ -921,7 +932,7 @@ The published wasm artifact is **not self-contained**. It asks the host for
 | `wasi_snapshot_preview1` | 2 | the host runtime's WASI |
 
 Measured on **this tree's** `wasm` build — `_build/wasm/debug/build/apps/scan/scan.wasm`,
-**8,864,408 B** — by `scripts/qa/wasm_imports.mjs`, which reads the artifact's
+**8,899,869 B** — by `scripts/qa/wasm_imports.mjs`, which reads the artifact's
 own import section; it is not inferred from the source. The release workflow
 builds the published artifact from the same commit with the same pinned
 toolchain, so it is the same contract.
@@ -1007,10 +1018,12 @@ The target slot pointed at this module itself:
 moonx riantr/LunaShield@latest riantr/LunaShield@latest
 ```
 
-Measured on the **published** artifact, scanning the **published** module:
+Measured on the **published** artifact scanning the **published** module, and
+on this tree's build scanning the same module — every count agrees, and only
+the version line differs:
 
 ```text
-LunaShield 0.4.6
+LunaShield 0.4.7
 files: 416 scanned, 112 skipped, 91 raw hits
 findings: 88 (critical 0, high 64, medium 21, low 3, info 0)
 warnings: 9
