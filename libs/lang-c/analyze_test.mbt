@@ -239,6 +239,33 @@ test "lang-c: a negated guard on another pointer does not cancel the finding" {
 }
 
 ///|
+/// The rule checks that a NULL comparison GUARDS the allocation, and it
+/// does not model which branch the comparison guards: a dereference INSIDE
+/// the null branch is the bug the check is there to prevent, and the rule
+/// does not report it.
+///
+///     int *p = malloc(4);
+///     if (!p) { *p = 1; }   // the dereference is on the NULL path
+///
+/// This is a KNOWN boundary, and it is not new with the negated guard: the
+/// same code with `if (p == NULL)` has always been read as "checked". The
+/// rule follows the pointer VALUE through the CFG and looks for a
+/// comparison on a path that leaves the statement; it does not compute
+/// dominators, so it cannot tell which side of the comparison a use is on.
+///
+/// MEASURED on riantr/moonbit_PlatformIO: `process/native.c` writes
+/// `if (!quoted) return NULL;` and the value is used AFTER the check, which
+/// is the shape the rule is for.
+test "lang-c: a use inside the null branch is a known boundary" {
+  let result = @lang-c.analyze(
+    "x.c",
+    "void f(void) { int *p = malloc(4); if (!p) { *p = 1; } }",
+    [ir_rule("C009", "unchecked malloc")],
+  )
+  assert_eq(result.hits.length(), 0)
+}
+
+///|
 /// A `#define` whose line ends with a backslash CONTINUES onto the next
 /// line, and the continuation line belongs to the directive. Without that,
 /// the body of a multi-line macro is parsed as C code. MEASURED on

@@ -188,6 +188,143 @@ priv struct SanitizerEvent {
 }
 
 ///|
+/// The child of a node that the first of these fields names.
+fn child_by_fields(
+  node : @treesitter.Node,
+  fields : Array[String],
+) -> @treesitter.Node? {
+  for field in fields {
+    match node.child_by_field_name(field) {
+      Some(target) => return Some(target)
+      None => ()
+    }
+  }
+  None
+}
+
+///|
+/// The first direct child whose kind contains the needle.
+fn first_child_with_kind(
+  node : @treesitter.Node,
+  needle : String,
+) -> @treesitter.Node? {
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) =>
+        if contains_substring(child.kind(), needle) {
+          return Some(child)
+        }
+      None => ()
+    }
+    i += 1
+  }
+  None
+}
+
+///|
+/// The variable a node names, if it names exactly one.
+///
+/// The name is often not a bare identifier in the text: a C declarator is
+/// `*name` or `**name`, and the pointers are part of the declaration, not
+/// of the name. The identifiers of the text are taken, and a node that names
+/// more than one thing is not a name.
+fn single_name(text : String) -> String {
+  let ids = identifiers(text)
+  if ids.length() == 1 {
+    ids[0]
+  } else {
+    ""
+  }
+}
+
+///|
+/// The variable an assignment binds, if it binds a plain name.
+///
+/// The grammars name the two sides differently: `left`/`right` for an
+/// assignment expression, `name`/`value` for a declarator, `declarator`/
+/// `value` for a C initialiser. The MoonBit grammar has no fields at all --
+/// `let x = e` is a flat `let_expression` whose name is a PATTERN -- so the
+/// name is the first identifier or pattern child.
+fn assignment_target(node : @treesitter.Node, source : Bytes) -> String {
+  let target = match child_by_fields(node, ["left", "name", "declarator"]) {
+    Some(found) => Some(found)
+    None =>
+      match first_child_with_kind(node, "identifier") {
+        Some(found) => Some(found)
+        None => first_child_with_kind(node, "pattern")
+      }
+  }
+  match target {
+    None => ""
+    Some(found) => single_name(@parser.text_of_node(found, source))
+  }
+}
+
+///|
+/// The value an assignment binds, as text.
+///
+/// The value is the LAST child of the node: the grammars put it last, and
+/// the MoonBit one puts a type annotation BEFORE it, so "the last child" is
+/// the value and not the type.
+fn assignment_value(node : @treesitter.Node, source : Bytes) -> String {
+  let value = match child_by_fields(node, ["right", "value"]) {
+    Some(found) => Some(found)
+    None => {
+      let count = node.child_count()
+      if count == 0 {
+        None
+      } else {
+        node.child(count - 1)
+      }
+    }
+  }
+  match value {
+    None => ""
+    Some(found) => @parser.text_of_node(found, source)
+  }
+}
+
+///|
+/// The variables the function assigns FROM one of its parameters.
+///
+/// The analysis binds a source to the variable it is assigned to, and that
+/// is one hop. A parameter needs the same hop: `command = user` makes
+/// `command` another name for the caller's value, and without the hop the
+/// parameter never reaches a sink that names the copy.
+fn collect_aliases(
+  node : @treesitter.Node,
+  source : Bytes,
+  param_names : Array[String],
+  out : Array[String],
+) -> Unit {
+  let kind = node.kind()
+  if kind == "value_definition" ||
+    kind == "let_expression" ||
+    kind == "let_mut_expression" ||
+    contains_substring(kind, "assignment") ||
+    contains_substring(kind, "declarator") {
+    let value = assignment_value(node, source)
+    if value.length() > 0 && intersects(identifiers(value), param_names) {
+      let target = assignment_target(node, source)
+      if target.length() > 0 && !out.contains(target) {
+        out.push(target)
+      }
+    }
+  }
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => collect_aliases(child, source, param_names, out)
+      None => ()
+    }
+    i += 1
+  }
+}
+
+///|
 /// Walk the function subtree in source order (pre-order DFS) and collect the
 /// events that matter for the approximation.
 fn collect_events(
@@ -242,6 +379,109 @@ fn collect_events(
 }
 
 ///|
+/// The parameter list of the enclosing function, if it has one.
+///
+/// The list is the FIRST node whose kind names VALUE parameters --
+/// `parameters` (Python, MoonBit), `formal_parameters` (JavaScript, Java,
+/// TypeScript), `parameter_list` (C, C++, Go) -- and the search stops at the
+/// first one, because a parameter LIST always comes before the parameters
+/// inside it. The search is bounded to the signature: a function's own list
+/// precedes every lambda and nested function in its body.
+///
+/// A list of TYPE parameters (`type_parameters`, `template_parameters`) also
+/// names parameters, and it comes FIRST in the signature -- so it has to be
+/// skipped, or a generic function's value parameters are never seen.
+/// MEASURED: `fn f[T](u : T) { let c = u; @process.run(c, args=[]) }` was
+/// read as a value the function built, and the parameter never reached the
+/// sink.
+fn find_parameter_list(
+  node : @treesitter.Node,
+  depth : Int32,
+) -> @treesitter.Node? {
+  if depth > 4 {
+    return None
+  }
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => {
+        let kind = child.kind()
+        if contains_substring(kind, "parameter") &&
+          !contains_substring(kind, "type_parameter") &&
+          !contains_substring(kind, "template_parameter") {
+          return Some(child)
+        }
+        match find_parameter_list(child, depth + 1) {
+          Some(found) => return Some(found)
+          None => ()
+        }
+      }
+      None => ()
+    }
+    i += 1
+  }
+  None
+}
+
+///|
+/// The parameters of the function the sink sits in, as a source event.
+///
+/// A value that ENTERS a function from outside is untrusted by definition:
+/// the caller supplied it, and the callee did not choose it. The analysis
+/// is intra-function, so it cannot see where a parameter came from, and a
+/// parameter whose NAME the source list does not know was invisible to it --
+/// which turned a real finding into a false negative.
+///
+/// MEASURED: `def handle(user): command = user; eval(command)` reported
+/// NOTHING under `--taint strict`, while the same code with the parameter
+/// named `user_input` reported the finding. The difference between a true
+/// positive and a false negative was the spelling of a parameter.
+///
+/// The identifiers of the WHOLE list are used, so a parameter whose name
+/// collides with a type in the signature is also a source. That errs towards
+/// KEEPING a finding, which is the safe direction for a mode whose job is
+/// to prune.
+fn parameter_source(
+  scope : @treesitter.Node,
+  parsed : @parser.ParsedFile,
+) -> SourceEvent? {
+  // The scope is the ROOT when the sink is at the top level: there is no
+  // function, and a search from the root would find some NESTED function's
+  // parameters instead.
+  if scope.parent() is None {
+    return None
+  }
+  match find_parameter_list(scope, 0) {
+    None => None
+    Some(list) => {
+      let text = @parser.text_of_node(list, parsed.source)
+      let names = identifiers(text)
+      let aliases : Array[String] = []
+      collect_aliases(scope, parsed.source, names, aliases)
+      let tokens = names.copy()
+      for copy_name in aliases {
+        if !tokens.contains(copy_name) {
+          tokens.push(copy_name)
+        }
+      }
+      Some({
+        loc: @parser.loc_of_node(parsed.path, list),
+        start: list.start_byte(),
+        end: list.end_byte(),
+        name: "parameter",
+        bound: if aliases.is_empty() {
+          ""
+        } else {
+          aliases[0]
+        },
+        tokens,
+      })
+    }
+  }
+}
+
+///|
 /// Confirm (or refute) one hit using the taint manifest of its language.
 ///
 /// - `NotApplicable` -> no language block, no tree, or rule is not a sink.
@@ -278,6 +518,12 @@ pub fn analyze(
   let sources : Array[SourceEvent] = []
   let sanitizers : Array[SanitizerEvent] = []
   collect_events(scope, lang, parsed, sources, sanitizers)
+  // The parameters are added LAST, so a source inside the body still comes
+  // first in `reaching` and the sanitizer logic keeps the order it had.
+  match parameter_source(scope, parsed) {
+    Some(event) => sources.push(event)
+    None => ()
+  }
 
   let sink_arg = if sink.capture.length() == 0 {
     hit.snippet

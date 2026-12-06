@@ -144,8 +144,18 @@ pub fn render_console(result : @core.ScanResult) -> String {
     "findings: \{result.findings.length()} (critical \{severity_count(result.findings, @core.Critical)}, high \{severity_count(result.findings, @core.High)}, medium \{severity_count(result.findings, @core.Medium)}, low \{severity_count(result.findings, @core.Low)}, info \{severity_count(result.findings, @core.Info)})",
   )
   for f in result.findings {
+    // The confidence is shown ONLY when it is not the default. A finding the
+    // taint analysis could not confirm is worth saying out loud, and the
+    // Markdown report has a column for it -- but a scan without the taint
+    // analysis has no opinion, and its output stays byte-for-byte what it
+    // was.
+    let note = if f.confidence == @core.High {
+      ""
+    } else {
+      " (confidence: \{@core.confidence_name(f.confidence)})"
+    }
     lines.push(
-      "\{f.primary.path}:\{f.primary.line}:\{f.primary.column} \{f.rule_id} [\{@core.severity_name(f.severity)}] \{f.message}",
+      "\{f.primary.path}:\{f.primary.line}:\{f.primary.column} \{f.rule_id} [\{@core.severity_name(f.severity)}] \{f.message}\{note}",
     )
   }
   lines.push("warnings: \{result.warnings.length()}")
