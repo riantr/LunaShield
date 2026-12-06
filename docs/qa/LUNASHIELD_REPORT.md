@@ -1512,4 +1512,398 @@ python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects --taint off \
 bash scripts/verify.sh
 ```
 
+# The Workbuddy corpus round, LunaShield side — 67 trees, a scanner inside the corpus, and two repairs
+
+**Date:** 2026-12-06.
+**Corpus:** `D:\src\Workbuddy` — **67** trees.
+**Tool:** this tree, **0.4.6** plus the two repairs this document describes.
+**Scanner:** `_build/native/debug/build/apps/scan/scan.exe` (native).
+
+The target named `D:/src/Workbuddy/Projects`. **That path does not exist.**
+The trees sit directly under `D:\src\Workbuddy`, and the sweep measured
+**67** of them — `scripts/qa/sweep_corpus.py` prints `trees=67` on stderr, and
+a directory listing agrees.
+
+The trees hold **32,445** files. The scanner **read 1,423** of them and
+**skipped 1,362** with a named reason; the rest sit in the dependency caches
+and the build outputs under `.mooncakes/`, `_build/` and `.repos/`, which it
+does not descend into. The corpus's own code — everything outside those three
+directories — is **1,467** source files: **1077** `.mbt`, **190** `.json`,
+**49** `.js`, **45** `.py`, **27** `.c` and **3** `.h`, **20** `.java`,
+**20** `.cpp`, **11** `.ts`, **10** `.tsx`, **9** `.cs`, **2** `.php`,
+**2** `.go`, **2** `.rs` — in **13** languages.
+
+That is the first difference from the three rounds above: the qoder corpus was
+MoonBit and C, so the per-language name conventions the fourth round
+tightened were **never measured on real code**. This corpus has Python,
+JavaScript, TypeScript, TSX and Java in it, and they are measured now.
+
+## 1. What was measured
+
+| | the number |
+| --- | ---: |
+| the trees | **67** |
+| the files the scanner **read** | **1,423** |
+| the files it **skipped**, with a reason | **1,362** |
+| the corpus's own source files | **1,467** |
+| the findings, `--taint report` | **120** before → **115** after |
+| the findings, `--taint strict` | **97** before → **96** after |
+| the findings **removed**, strict | **1** |
+| the findings **added**, strict | **0** |
+| the findings **removed**, report | **6** |
+| the findings **added**, report | **1** — and §5 says why that one is not a new finding |
+
+## 2. The 97, by what they are
+
+| the findings | n | what they are |
+| --- | ---: | --- |
+| `sast-mbt/tests/fixtures/<RULE_ID>/positive.*` | **73** | the embedded scanner's own **golden fixtures** — deliberately vulnerable code, one per rule |
+| `benchmarks/owasp-subset/vulnerable/vuln-0*.js` | **4** | deliberately vulnerable **benchmarks** |
+| `sast-mbt/tests/integration/fixtures/*.js` | **2** | deliberately vulnerable **integration fixtures** |
+| `p0-spike/p0-e2e/fixture/danger.js`, `p0-spike/mcil/sample.c` | **2** | deliberately vulnerable **spike samples** |
+| `sast-mbt/libs/**`, `sast-mbt/apps/rules-validate/main.mbt`, `sast-mbt/tests/integration/pipeline.mbt` | **6** | the embedded **older copy of this scanner** — findings on ITS code, not on this tree |
+| eight other trees' own code | **10** | the only findings that are about a program this corpus was scanned for |
+
+**So 81 of the 97 are true positives by construction**: the corpora's own
+deliberately vulnerable samples, and the scanner found them. **Six** are
+findings on a copy of this scanner that another tree carries — an older
+version of it, with a `moon.work` workspace and `@fs.read_file` where this
+tree has `@fs.read_text` — and they are that copy's problems, not this
+tree's. **Ten** are about eight other trees' code, and §3 takes them one by
+one.
+
+### 2.1 Why the corpus carries a copy of the scanner
+
+`moonbit_KuiwanCodeSecurity` carries `sast-mbt/` — a **workspace**
+(`moon.work`, not a nested `moon.mod`) whose packages are `libs/core-model`,
+`libs/rule`, `libs/parser`, `libs/query-engine`, `libs/taint`, … the same
+names this module has. It is an **older copy of this very scanner**, and the
+six findings on it are the interesting part. They are `MB002` on
+
+```
+sast-mbt/apps/rules-validate/main.mbt:61
+sast-mbt/libs/cache/cache.mbt:209
+sast-mbt/libs/orchestrator/scan.mbt:76
+sast-mbt/libs/source-file/discover.mbt:196
+sast-mbt/libs/source-file/read.mbt:30
+sast-mbt/tests/integration/pipeline.mbt:29
+```
+
+and every one of them is `@fs.read_file(<a path the caller supplied>)`. This
+tree reads the same files with `@fs.read_text`, so **none of the six fires
+here** — and that is the whole point of §6: the rule is right that the path
+is untrusted, and it cannot tell a path the program was told to read from a
+path that escapes the directory it meant to stay in.
+
+## 3. The ten that are about other trees' code
+
+| the finding | what it is |
+| --- | --- |
+| `moonbit_EMET` `MB002` `cmd/emetctl/main.mbt:133` | `@fs.read_file(args[1])` — **a true positive**: the path is the user's own command line. The rule's premise holds. |
+| `moonbit_TCPDump` `C006` `src/platform/platform.c:62` | `fopen((const char *)path, "rb")` — the path arrives from the MoonBit side. A review prompt, not a defect in the C alone. |
+| `moonbit_WindowsSandbox` `MB001` `native/executor.mbt:32` | `@process.run(plan.program[:], plan.args[:], …)` — the program comes from a plan. The taint analysis confirms it because a **parameter** is a source. |
+| `moonbit_TCPViewer` `C009` `src/native.c:1013` | **a false positive** — the allocation is checked on the next line, with `if (p)`. §4.1 repairs it. |
+| `MB008` × **6** — AddressSanitizer, TCPDump, TCPViewer, ThreadSanitizer, WriteProcessMemory, winappdbg | "FFI boundary: external C linkage" — the rule marks where a file crosses into C. It is a **locator**, not a defect claim, and §6 is about how many of them one file reports. |
+
+## 4. The two repairs, each one measured
+
+### 4.1 `C009` did not read a truthiness guard
+
+C's truthiness rule makes `if (p)` the same test as `if (p != NULL)`: a
+pointer used as a condition is true exactly when it is not null, so the
+comparison is **implicit** — there is no `BinOp` in the condition and no
+`NULL` to match. `libs/lang-c/analyze.mbt` read `p == NULL`, `0 == p` and
+`!p`, and did not read `p`.
+
+MEASURED on riantr/moonbit_TCPViewer: `src/native.c` reads
+
+```c
+char *p = (char *)malloc((size_t)fsz + 1);
+if (p) {
+```
+
+and C009 reported the allocation as unchecked. The golden fixture only
+covered `if (p != 0)`, so the shape was never exercised.
+
+The repair is `is_truthiness_guard`, in the **`If` branch** of
+`has_null_guard` and nowhere else: a plain copy (`q = p`) is not a check,
+and a rule that read it as one would cancel the finding on every allocation
+that is copied around. The unit suite carries the case, and it carries the
+two shapes that must NOT be cancelled — a truthiness test on **another**
+pointer, and an allocation with no guard at all.
+
+| | before | after |
+| --- | ---: | ---: |
+| `moonbit_TCPViewer` `C009` `src/native.c:1013`, strict | reported | **gone** |
+| the strict set over 67 trees | **97** | **96** |
+| findings **added**, strict | — | **0** |
+
+### 4.2 `MB002` reported a path the program wrote itself
+
+`MB002` is the MoonBit twin of `C006` and `CPP005` — the same CWE-22 path
+traversal, on a file the program opens. `C006` and `CPP005` carry the
+literal guard, and `CPP005`'s own negative fixture is `fopen("data.txt",
+"r")`. `MB002` carried **no** argument predicate at all, so
+`@fs.read_file("grammar/grammar.json")` was reported as a traversal of a
+path the program wrote itself.
+
+MEASURED on riantr/Workbuddy/moonbit_KuiwanCodeSecurity: **five** findings
+sat on literal paths —
+
+| the file | the line | the call |
+| --- | ---: | --- |
+| `p0-spike/moonbit-grammar/bin/main.mbt` | 5 | `@fs.read_file("grammar/grammar.json")` |
+| `p0-spike/moonbit-grammar/rules_check/main.mbt` | 107 | `@fs.read_file("rules_moonbit.json")` |
+| `p0-spike/moonbit-grammar/verify/main.mbt` | 11 | `@fs.read_file("corpus/cases.json")` |
+| `sast-mbt/libs/taint/taint_test.mbt` | 242 | `@fs.read_file("../../rulepacks/official/rules.json")` |
+| `sast-mbt/tests/integration/pipeline.mbt` | 14 | `@fs.read_file("../../rulepacks/official/rules.json")` |
+
+— and **all five** were visible in the report. The repair is one predicate,
+`cond("arg")`: the pack's own helper for "the capture is not a string
+literal", which **25** other rules already use on a call argument.
+
+The golden fixture carries the guard: `tests/fixtures/MB002/negative.mbt`
+now reads a literal path as well, so the negative case fails without the
+predicate.
+
+**What it costs.** A path built by **concatenation** from a literal —
+`@fs.read_file("dir/" + name)` — starts with a quote and is not reported
+either. That is the pack's convention for every other sink-argument rule,
+not a new policy, and it is the trade this repair makes.
+
+## 5. What the report mode was hiding
+
+The report diff is **6 removed and 1 added**, and the added row is not a new
+finding:
+
+```
+moonbit_KuiwanCodeSecurity | MB002 | sast-mbt/tests/integration/pipeline.mbt | 29 | 14 | high
+```
+
+Before the repair that file's **`pipeline.mbt:14`** — the literal path — was
+reported and **`:29`** was not, though both are the same rule on the same
+file. MEASURED with the pre-change scanner on `sast-mbt/tests/integration`:
+
+| | the findings |
+| --- | --- |
+| before | `JS001` `fixtures/danger.js:2`, `JS001` `fixtures/suppressed.js:3`, `MB002` `pipeline.mbt:14` (**low**) |
+| after | `JS001` `fixtures/danger.js:2`, `JS001` `fixtures/suppressed.js:3`, `MB002` `pipeline.mbt:29` (**high**) |
+
+**So the before-report understated one high-confidence finding**, and the
+repair replaced a low-confidence one with the high-confidence one that was
+always there. The strict set is unaffected either way: `strict` prunes the
+weak verdict **before** the dedupe, so `:29` was already the survivor there.
+
+## 6. The limitation the corpus exposed, measured and not repaired
+
+### 6.1 One finding per file, when the rule's snippet is a constant
+
+The fingerprint is `sha256(rule_id + "|" + snippet)` and the snippet is the
+**primary capture**. A rule whose primary capture is a **constant** therefore
+gives every one of its findings in a file the same fingerprint, and the
+dedupe — which is per `(path, fingerprint)` — keeps the first.
+
+The README already writes this down for the **IR** rules, which carry no
+snippet at all. It is not written down for the **tree-sitter** rules, and the
+corpus measures it. The counts are over the corpus's **own** code:
+`.mooncakes/`, `_build/` and `.repos/` are skipped by the scanner and are not
+counted, and the table counts only the files that hold **more than one**
+match — a file with a single match loses nothing.
+
+| the rule | the snippet | the matches | the files | the reported |
+| --- | --- | ---: | ---: | ---: |
+| `MB008` (`extern "C"`) | `"C"` | **126** | **6** | **6** |
+| `MB002` (`@fs.read_file`) | `@fs` | **8** | **4** | **4** |
+| `MB001` (`@process.run`) | `@process` | **3** | **1** | **1** |
+| `JS001` (`eval`) | `eval` | **6** | **3** | **3** |
+
+The `JS001` row counts the six `eval` calls that the inline `// sast-ignore`
+directive does not already remove, and `MB008`'s **126** is the sum over
+`winappdbg/ffi.mbt` (**52**), `TCPDump/src/platform/platform.mbt` (**25**),
+`TCPViewer/src/ffi.mbt` (**23**), `AddressSanitizer/native/bridge.mbt`
+(**17**), `ThreadSanitizer/native/bridge.mbt` (**6**) and
+`WriteProcessMemory_DebugActiveProcess/src/ffi.native.mbt` (**3**).
+
+The sharpest instance is the corpus's own: `winappdbg/ffi.mbt` declares
+**52** `extern "C"` functions and the scanner reports **one**. And
+`sast-mbt/tests/integration/fixtures/suppressed.js` says, in its own first
+line, `// baseline: two eval calls` — and the scanner reports **one** of
+them. (The third `eval` in that file is dropped by an inline
+`// sast-ignore: JS001`, which is the directive working.)
+
+The cost is a real false negative and not only a count.
+`moonbit_EMET/cmd/emetctl/main.mbt` reads **two** user-supplied paths:
+
+```moonbit
+let config_text = @fs.read_file(args[1]).text()
+...
+let observations_text = @fs.read_file(args[2]).text()
+```
+
+and **only the first is ever reported**. MEASURED with both scanners, before
+and after §4.2, on `cmd/emetctl`: one finding, `MB002` `main.mbt:133`, high.
+
+**This round did not repair it, and the reason is worth naming.** The
+dedupe's key is the fingerprint, and the **baseline** comparison depends on
+that fingerprint: `--baseline` matches on it, so that a formatting-only edit
+is not a new finding. Changing the dedupe key moves **every** count the
+corpus has, and the question it opens — "is one finding per file a
+**locator** the product wants, or a **suppression** it does not?" — is a
+decision about the gate, not a repair. It is written down here and in the
+README instead.
+
+### 6.2 Two limits that are limits, not defects
+
+The taint analysis is **intra-function**, and the corpus shows its reach
+twice. `moonbit_QiAnXin/native/native.mbt:349` runs `@process.run(
+template.program, …)` inside a **closure**, and the closure has no
+parameters of its own, so the enclosing function's `template` is one hop out
+of reach and the finding is **low** confidence. `moonbit_PlatformIO/src/
+device/device.mbt:133` runs `@process.run(self.command, …)`, and the
+receiver is not caller-supplied data, so the same is true there. Both are
+the analysis's documented boundary and neither is repaired this round.
+
+`MB008` is a **locator**: it says where a file crosses into C and it claims
+nothing about whether that crossing is safe. Six findings across the corpus's
+other trees is what that rule says about them.
+
+## 7. The default output, tree by tree
+
+`--taint` defaults to `off`, and `C009` and `MB002` are **host-side** rules,
+so this round's repairs **do** move the default output — the C009 finding is
+one the default printed. The claim to check is therefore not "byte-identical"
+but "**only the trees the repairs name, and there only the rows the repairs
+name**".
+
+The two scanners — the one built from `391124d` and the one this round
+produces — were both run over all **67** trees in the default mode, and the
+two console outputs were compared **per tree, by SHA-256**:
+
+| | the number |
+| --- | ---: |
+| the trees compared | **67** |
+| **identical** | **65** |
+| different | **2** |
+
+The two that differ differ **only** by the rows the repairs name:
+
+| the tree | the rows |
+| --- | --- |
+| `moonbit_TCPViewer` | **removed**: `src/native.c:1013:1 C009 [high] Unchecked malloc result` — the false positive of §4.1. The findings line goes **2 → 1**. |
+| `moonbit_KuiwanCodeSecurity` | **removed**: the five literal-path `MB002` rows of §4.2 — `p0-spike/moonbit-grammar/bin/main.mbt:5`, `rules_check/main.mbt:107`, `verify/main.mbt:11`, `sast-mbt/libs/taint/taint_test.mbt:242`, `sast-mbt/tests/integration/pipeline.mbt:14`. **added**: `sast-mbt/tests/integration/pipeline.mbt:29:14 MB002 [high]` — the finding the dedupe had masked (§5). The findings line goes **107 → 103**. |
+
+**No other tree's output moved by a byte.** The repairs are host-side rules,
+so they are visible in the default output — that is the point of measuring it
+rather than asserting it.
+
+### 7.1 The 43-tree sweep, measured again
+
+The README's claim that the qoder corpus's default output is byte-for-byte
+stable is a **measured** claim, and this round changed the rule pack, so it
+was measured again rather than assumed: the same two scanners over the same
+**43** trees, in the default mode, compared per tree by SHA-256.
+
+| | the number |
+| --- | ---: |
+| the trees compared | **43** |
+| **identical** | **43** |
+| different | **0** |
+
+**Zero** of **43** moved. The reason is worth naming, because the rule pack
+did change: the qoder corpus's two `MB002` findings are
+`@fs.read_file(path)` and `@fs.read_file(full_path)` — paths the program
+**computed**, not literal ones — so the new literal guard does not reach
+them. And its six `C009` findings are unguarded allocations, three of them
+inside a `return`, so the new truthiness guard does not reach them either.
+
+The two corpora together make the point the README now makes: a repair that
+**does** reach a finding moves the default output, and a repair that does
+not, does not.
+
+## 8. The gate on this tree
+
+`bash scripts/verify.sh` — **14 steps, ALL CHECKS PASSED**:
+
+| the gate | the number |
+| --- | --- |
+| `moon check` on the four backends | **330 / 330 / 11 / 10 warnings, 0 errors** — unchanged |
+| the unit suite | **313 / 313** on `native` and `wasm`, **242 / 242** on `js`, **241 / 241** on `wasm-gc` |
+| the cram suite | **37 / 37** |
+| the golden rule pack | **84** rules, detection **100.0 %**, false-positive **0.0 %** |
+| the coverage gate | `libs/**` aggregates **2277 / 2488 = 91.5 %** (floor 90 %), every file ≥ 75 % |
+| the C IR regression | **23 / 23** |
+| the WASM build and the resident daemon | both **PASSED** |
+
+The unit suite is **+1** on `native` and `wasm`, and **+1** is exactly the
+number of cases this round added to `libs/lang-c` (`analyze_test.mbt`). The
+package is `+native+wasm` — it drives the vendored MCIL front end, whose
+package imports `moonbitlang/core/async/process`, and a process exists on
+those two backends alone. The C IR regression is **+1** for the same reason:
+it is the same package's suite.
+
+**And the README carried a stale number.** It said the cram step runs
+**32 cases**; the gate measures **37** — `2 document(s) with 37 testcase(s):
+37 succeeded, 0 failed and 0 skipped`. The number is now the measured one.
+
+**And the publish dry run.** `moon publish --dry-run` builds the package from
+source the way the registry will, and it reported **Check passed** — the
+artifact builds against its published dependencies, which is the check that
+matters and the one the vendored grammars exist for. It then stopped at the
+registry with **409 Conflict**: *"The version you are attempting to upload
+(0.4.6) is duplicated with an existing version (0.4.6)."*
+
+That is the expected result — **0.4.6 is already published** — and it is the
+second time this document has to say the same thing: **the next release must
+bump the version**, because this round moved `rules.json` as well as the
+manifest the fourth round moved.
+
+**And the pack's bytes moved.** `rules_sha256` is
+`f67f75b61b8253f7030d36b52a0eefd3f816561eb2b7d8cddfd2aa0f64bb8d94`, and it
+**was** `31f1ae6dff6349b81c178e0a226f6a2ac5b9763b0d520047fe4c5646de7b290e`
+— the value the fourth round recorded, because that round changed only the
+taint manifest. `taint_sha256` did not move this round, and it is
+`60f8dc57684df6b8b35a47dc4a53490a421231a2170fa5f20feb402e46eabb1d`. **The
+next release must bump the version**: it now has to carry a changed
+`rules.json` as well as a changed `taint.json`.
+
+## 9. Reproduce
+
+```sh
+# the scanner
+moon build --target native apps/scan
+
+# the corpus, one tree at a time, in the two modes
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy \
+  --taint report --out .tmp-fp/wb-report.tsv
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy \
+  --taint strict --out .tmp-fp/wb-strict.tsv
+
+# the before/after: check the previous commit out, build it, keep the
+# scanner, and sweep again
+git checkout 391124d && moon build --target native apps/scan
+cp _build/native/debug/build/apps/scan/scan.exe .tmp-fp/scan-wb-before.exe
+git checkout master && moon build --target native apps/scan
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint strict \
+  --exe .tmp-fp/scan-wb-before.exe --out .tmp-fp/wb-strict-before.tsv
+diff .tmp-fp/wb-strict-before.tsv .tmp-fp/wb-strict.tsv
+
+# the masking the report mode hid, on the file it happened on
+scan.exe D:/src/Workbuddy/moonbit_KuiwanCodeSecurity/sast-mbt/tests/integration \
+  --taint report --format json
+
+# the probes, and the table they must match
+python scripts/qa/gen_taint_probes.py
+python scripts/qa/run_taint_probes.py --expect scripts/qa/taint/expected.tsv
+
+# the default output, per tree, by SHA-256: the same two scanners, the
+# default mode, and the two console sweeps compared tree by tree
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint off \
+  --exe .tmp-fp/scan-wb-before.exe --console-dir .tmp-fp/wb-off-before
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint off \
+  --console-dir .tmp-fp/wb-off-after
+
+# the gate
+bash scripts/verify.sh
+```
+
 
