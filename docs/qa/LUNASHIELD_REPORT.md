@@ -1488,16 +1488,21 @@ python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects \
 python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects \
   --taint strict --out .tmp-fp/corpus-strict.tsv
 
-# the two sweeps differ by one row
-diff .tmp-fp/corpus-report.tsv .tmp-fp/corpus-after.tsv
+# the before/after: check the previous commit out, build it, keep the
+# scanner, and sweep again -- the two strict sweeps differ by ONE row
+git checkout bf0c8d4 && moon build --target native apps/scan
+cp _build/native/debug/build/apps/scan/scan.exe .tmp-fp/scan-before.exe
+git checkout master && moon build --target native apps/scan
+python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects \
+  --taint strict --exe .tmp-fp/scan-before.exe --out .tmp-fp/corpus-strict-before.tsv
+diff .tmp-fp/corpus-strict-before.tsv .tmp-fp/corpus-strict.tsv
 
 # the probes, and the table they must match
 python scripts/qa/gen_taint_probes.py
 python scripts/qa/run_taint_probes.py --expect scripts/qa/taint/expected.tsv
 
-# the default output, byte for byte: build the scanner from the previous
-# commit, keep it, build the scanner from this tree, and compare the two
-# console sweeps per tree, by SHA-256
+# the default output, byte for byte: the same two scanners, the default
+# mode, and the two console sweeps compared per tree by SHA-256
 python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects --taint off \
   --exe .tmp-fp/scan-before.exe --console-dir .tmp-fp/off-before
 python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects --taint off \
