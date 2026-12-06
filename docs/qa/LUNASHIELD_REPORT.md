@@ -1108,3 +1108,403 @@ powershell -File _build/qa/qoder/gram/run_probes.ps1 report
 bash scripts/verify.sh
 ```
 
+---
+
+# The qoder corpus round, fourth time — the false positives the taint analysis kept
+
+**Date:** 2026-12-05.
+**Corpus:** `D:\src\qoder\Projects` — the same **43** trees as the three rounds above.
+**Tool:** this tree, **0.4.6** plus the three repairs this document describes.
+**Scanner:** `_build/native/debug/build/apps/scan/scan.exe` (native).
+
+This is the round the third one pointed at. Its §5 named two things it did
+**not** change and said where they belonged: **§5.1** — "MoonBit's call node is
+not a call kind … It is the first item of the false-positive round" — and
+**§5.2**, the per-language name convention, where "the gap is named, the probe
+that shows it is named, and the next version has to answer it with a number".
+
+This round answers both with numbers, and it answers the third question the
+round before it left open: **of the findings the analysis kept alive, which
+ones were kept alive by a mechanism the analysis can see, and which by one it
+cannot?**
+
+The short answer: of the **26** findings whose rule is a taint sink, **one** was
+kept alive by a mechanism the analysis could see, and it is now refused; **one**
+was already refused; and the other **24** were kept alive by the **caller**, by
+the **rule**, by the **manifest**, or by the analysis being
+**flow-insensitive** — four things that are one hop out of an intra-function
+analysis, and four things this round did not pretend to fix.
+
+## 1. The three questions and the three answers
+
+| the question | the answer | where |
+| --- | --- | --- |
+| **1.** Which of the taint sinks' findings were kept alive by something the analysis can see? | **1** of **26**: a name heuristic. The other **24** are the caller's, the rule's, the manifest's, or the analysis's flow-insensitivity, and **1** was already refused. | §2 |
+| **2.** Is MoonBit's `apply_expression` a call? | **Yes** — in three places at once: the sanitizer, the call's argument, and the sink's boundary. The corpus does not see it; the probes do. | §3.2 |
+| **3.** The name convention per language. | **3** conventions were too wide and **5** languages had none. | §3.3 |
+
+## 2. The 26, one by one: what kept each of them alive
+
+The family is the findings on this corpus whose rule is a **taint sink** in
+`taint.json` — the findings the analysis was asked about at all. It is **26**
+in `report` mode and **24** in `strict` mode.
+
+| the findings | n | what kept them alive | could the analysis refute it? |
+| --- | ---: | --- | --- |
+| `C006` — the `internal/nativemem/stub.c` family (**6**: AddressSanitizer, HWAddressSanitizer, KernelHWAddressSanitizer, MemTagSanitizer, RealtimeSanitizer, ThreadSanitizer), LeakSanitizer `lsan_native.c:353`, CppDepend `fileio.c:62`, DependencyWalker `fs_native.c:47` and `local_zone_native.c:238`, Firejail `fjsys.c:100`, Sangfor `platform_native.c:206` | **12** | the value is a **function parameter** (`char *path` in `cppdepend_read_file`, `uint8_t *path` in `fj_read_file`), and the caller feeds it the program's own option | **No** — one hop out of reach |
+| `C006` — Firejail `tools/installfilter.c:40` | **1** | `argv` is a **source in the manifest** (CWE-73), and `fopen(argv[1], "r")` uses it | **No** — the manifest says so |
+| `C003` — LeakSanitizer `lsan_native.c:379` | **1** | the **taint is right** (the value comes from a file) and the **rule is wrong** (`copy = malloc(strlen(pattern) + 1)` is the right size, not a fixed buffer) | **No** — only the rule can refute it |
+| `MB002` — Merico `report/config.mbt:203` and `source/scan.mbt:179` | **2** | the path is a **parameter**, and the caller fills it with the **root the user named on the command line** | **No** — and the rule's premise **holds**: the path really is the user's |
+| `MB001` — PlatformIO `builder/builder.mbt:476`, `cli/cli.mbt:291`, `uploader/uploader.mbt:153` | **3** | the command is a **parameter** (`run(program, arguments, directory, verbose)`), and the caller supplies the program it just built | **No** — one hop out of reach |
+| `MB001` — PlatformIO `deps/deps.mbt:148` | **1** | the parameter `name` is **referenced inside the match arm's interpolated error string**, and the analysis is **flow-insensitive**, so the command becomes an alias of it | **No** — flow-insensitivity, not a name |
+| `MB001` — PlatformIO `deps/deps_test.mbt:37` | **1** | the **name heuristic**: MoonBit's `var_path` matched the match arm's local `path` (`Some(path) => path`), and the local's *binding* is the command | **YES — fixed in this round** |
+| `MB001` — PlatformIO `builder/builder_test.mbt:108` | **1** | the program built it — the test's own build output | already refused |
+| `JS001` ×2, `PY001` ×1, `PY005` ×1 — Semgrep's `tests/fixtures/` and Snyk's `examples/vulnerable-npm/` | **4** | **true positives by construction**: the corpora trees' own deliberately vulnerable fixtures | correctly kept |
+
+**So the false-positive budget of this round is one finding**, and it is the
+only one of the 26 whose mistake was inside the analysis.
+
+### 2.1 The one that was not the caller's fault
+
+`deps/deps_test.mbt:37` is worth writing out, because the third round's table
+already said it was a false confirmation and did not yet say why:
+
+```moonbit
+// moonbit_PlatformIO/deps/deps_test.mbt:33-37
+let git = match @platform.find_tool("git", search_paths=[]) {
+  Some(path) => path
+  None => fail("git is required for this test")
+}
+ignore(@process.run(git, args=["init", source.to_string()]))
+```
+
+`git` is the **git executable's** path. The analysis confirmed the finding
+because MoonBit's `var_path` source matched **any** identifier containing
+`path` — and the match arm's local is called `path`. The local's *binding* is
+`git`, so the source reached the sink by name.
+
+That is a **name** saying "path" where the code says "the program found a
+tool". §3.3 narrows the convention to the one the C and C++ blocks already
+use.
+
+### 2.2 The one that is not a name
+
+`deps/deps.mbt:148` has the same shape and was **not** fixed by §3.3, and the
+reason is worth naming, because it is the difference between a bug and a
+limit:
+
+```moonbit
+// moonbit_PlatformIO/deps/deps.mbt:138-148
+let git = match @platform.find_tool("git", search_paths=[]) {
+  Some(path) => path
+  None =>
+    raise DependencyError("Git dependency '\{name}' requires git on PATH")
+}
+...
+@process.run(git, args=["clone", "--recursive", url, path])
+```
+
+The parameter `name` is **referenced inside the error string**, and the
+analysis is flow-insensitive: it reads the whole match expression as the
+value of `git`, so `git` becomes an alias of the tainted parameter `name`, and
+the command is confirmed. Narrowing the name convention does not touch it —
+the reference is real, it is in the other branch, and only a flow-sensitive
+analysis could tell the two apart. **This is a limit of the analysis, not a
+defect of it**, and it is recorded as one.
+
+## 3. The three repairs, each one measured
+
+### 3.1 A labelled argument is not a write target
+
+A call carries a tainted value into one of its arguments, because the engine
+cannot know which one the call writes into. But a **labelled** argument names
+its parameter — `args=[..]`, `key=value`, `..?` — and a value inside it does
+not land in a sibling argument.
+
+MEASURED, on the corpus's own code: `@process.run(git, args=["clone",
+"--recursive", url, path])` marked **`git`** — the command, which the program
+built itself with `find_tool("git")` — as carrying the tainted `url`, and the
+finding on that command was confirmed because of it.
+
+The probe that pins it:
+
+| the probe | the shape | before | after |
+| --- | --- | --- | --- |
+| `copy/py_keyword_arg` | `prog = build(); eval(prog, globals=user)` | **kept** | **refused** |
+| `copy/c_positional_write` | `memcpy(name, path, strlen(path)); fopen(name, "r")` | kept | **kept** |
+
+The second row is the shape the copy hop exists for, and it is the row that
+says the repair did not cut the wrong thing.
+
+**And what it costs.** A call that receives a tainted value in a **labelled**
+argument no longer carries it into a sibling: `f(dst, src=tainted)` does not
+mark `dst` as tainted, so a finding on `dst` is pruned where it used to be
+kept. That is a false negative this repair buys on purpose, and it is the one
+shape in this round that loses a finding. MEASURED: **nothing** moved in that
+direction — on the corpus the `--taint report` sweep is byte-for-byte
+identical before and after §3.1 and §3.2 together, and the twelve probes that
+moved in the whole round (§5) are six pruned and six kept, none of them in
+this direction.
+
+### 3.2 MoonBit's call is a call
+
+MoonBit spells a call `apply_expression` (`f(..)`, `@pkg.f(..)`,
+`obj.f(..)`), and no name of that shape holds `call`. The engine did not see
+it as one, so a **sanitizer was never collected** and a **call never
+propagated its argument**.
+
+MEASURED, on the probes: `fn f(user : String) { let c = escape_shell(user);
+@process.run(c, args=[]) }` was reported as **CONFIRMED** on a value the
+program had escaped.
+
+| the probe | the shape | before | after |
+| --- | --- | --- | --- |
+| `sanitize/mb_sanitized` | `let c = escape_shell(user); @process.run(c, args=[])` | **kept** | **refused** |
+| `sanitize/mb_sanitized_inline` | `@process.run(escape_shell(user), args=[])` | **kept** | **refused** |
+| `sanitize/mb_sanitized_copy` | `let safe = escape_shell(user); @process.run(user, args=[])` | kept | **kept** — the raw value still reaches the sink |
+
+The third row is the one that says the repair did not turn a sanitizer into a
+blanket excuse.
+
+**And the corpus does not see this repair at all**: the `--taint report`
+sweep of all **43** trees is **byte-for-byte identical** before and after
+§3.1 and §3.2 together. The third round's §5.1 predicted exactly that — that
+the corpus's MoonBit findings are unaffected by it — and the measurement
+agrees. It is also why the probes had to be built at all: the corpus is
+MoonBit and C, and every finding it produces is one the taint analysis
+already had an opinion about.
+
+### 3.3 The name convention, per language
+
+The manifest is **hand-written** and lists, per language, the names it treats
+as sources. Two things were wrong with it, and both were measured.
+
+**Too wide, in three places.** The matching is a substring match, so a
+convention that says `path` also says `full_path`, `build_path` and
+`outpath`; a convention that says `id` also says `valid`, `void` and
+`provided`; a convention that says `uid` also says `guid`.
+
+| the language | the convention | was | now | the probe |
+| --- | --- | --- | --- | --- |
+| MoonBit | `path` | `path` | **`user_path`** | `fp/mb_path_local` — **kept** → **refused** |
+| Java | `id` | `id` | **`userId`** | `fp/java_valid_local` — **kept** → **refused** |
+| Python | `uid` | `uid` | **`user_id`** | `fp/py_guid_local` — **kept** → **refused** |
+
+Each of the three now spells the convention the way the language spells it,
+and the C and C++ blocks already spelled it that way (`user_path`).
+
+**And the pack's own positives move with them.** The gate's sharded check
+holds the pack to a contract: *every* positive fixture must have a source the
+manifest supplies, or `strict` prunes the pack's own positive and the check
+fails. MEASURED: the first run of the gate after the three narrowings failed
+exactly there —
+
+```
+strict pruned declared positives: ['JAVA002/positive.java', 'MB002/positive.mbt', 'PY006/positive.py']
+```
+
+— and those three fixtures named their source `id`, `path` and `uid`, which
+are the three names that were narrowed. So the fixtures were rewritten to name
+their source the way the manifest now names it (`userId`, `user_path`,
+`user_id`), and the generator — which owns every fixture — was the place to do
+it. The **rules** did not move: `JAVA002` fires on the `+` in the argument and
+`MB002` fires on the call, and neither predicate looks at a name, so the
+golden detection numbers are unchanged (**84** rules, **100.0 %**, **0.0 %**)
+and `rules_sha256` did not move either.
+
+**What the narrowing costs.** A MoonBit program that keeps a user-controlled
+path in a variable named `path` is no longer reported: the convention is now
+`user_path`, the one the C and C++ blocks already used. That is the trade,
+and it is the reason the three fixtures had to move with it — a convention the
+pack's own positives cannot use is a convention that does not describe the
+programs the pack is for.
+
+**Missing, in five languages.** C and C++ had a `path` convention; Python,
+JavaScript, TypeScript, TSX and Java did not, so `get_user_path()` was a
+source in C and **invisible** everywhere else.
+
+| the language | the convention | the probe | before | after |
+| --- | --- | --- | --- | --- |
+| Python | `user_path` | `source/py_userpath` | **refused** | **kept** |
+| JavaScript | `userPath` | `source/js_userpath` | **refused** | **kept** |
+| TypeScript | `userPath` | `source/ts_userpath` | **refused** | **kept** |
+| TSX | `userPath` | `source/tsx_userpath` | **refused** | **kept** |
+| Java | `userPath` | `source/java_userpath` | **refused** | **kept** |
+
+The spelling follows the language: `user_path` in the snake_case languages,
+`userPath` in the camelCase ones — which is what the pack's other user-input
+conventions already do (`user_input` in Python, `userInput` in JavaScript).
+
+**What this changes in the published artifact.** The manifest's exact bytes
+travel **inside** the artifact (`rulepacks/official/embedded.mbt`), so
+`taint_sha256` moved and the pack's bytes are not the bytes of the published
+`0.4.6`. `rules_sha256` did **not** move — it is still
+`31f1ae6dff6349b81c178e0a226f6a2ac5b9763b0d520047fe4c5646de7b290e` — because
+not one rule changed. **The next release must bump the version**; this round
+does not, because a release is its own commit with its own checklist.
+
+MEASURED, `moon publish --dry-run` on this tree: the registry's own check —
+it rebuilds the package **from source**, with the dependencies **as
+published** — says **`Check passed`** (330 warnings, 0 errors), and the upload
+is then refused with
+
+```
+Server status: 409 Conflict, detail: Version Error: The version you are
+attempting to upload (0.4.6) is duplicated with an existing version (0.4.6).
+```
+
+which is the version bump's business and not this round's: the tree still says
+`0.4.6`, the registry already has one, and `scripts/bump_version.py` is the
+checklist for the release that moves it.
+
+## 4. What the corpus says, and what it cannot say
+
+| | before | after |
+| --- | ---: | ---: |
+| the trees | **43** | **43** |
+| the findings (`--taint report`) | **50** | **50** |
+| of which the analysis confirms | **49** | **48** |
+| of which the analysis refuses | **1** | **2** |
+| the findings (`--taint strict`) | **49** | **48** |
+
+**Exactly one finding moved**, and it is the one §2.1 names:
+
+```
+moonbit_PlatformIO  MB001  deps/deps_test.mbt  37  10  high  ->  low
+```
+
+Nothing else on the corpus changed, and — the check that matters most —
+**nothing that was confirmed became refused**, so the round took **no** false
+negative with it. The two refusals are now **both** false positives:
+`builder/builder_test.mbt:108` (the test's own build output) and
+`deps/deps_test.mbt:37` (the name heuristic).
+
+**What the corpus cannot say.** It holds **no Python and no JavaScript code**
+beyond three fixture files, so the five new name conventions of §3.3 are
+measured **on the probes only**. That is the same sentence the third round
+wrote about §5.2, and the answer this round is: the probes are the
+measurement, the corpus is the regression check, and the two together are
+what the question needed.
+
+## 5. What was measured on the probes
+
+The probes are **45 directories** under `scripts/qa/taint/probes/`, each one a
+file, and they are **generated** — `scripts/qa/gen_taint_probes.py` owns the
+directory and deletes what it no longer produces. They drive the analysis with
+the **real** manifest and the **real** rule pack, which is the half the unit
+tests cannot reach: the unit tests in `libs/taint` use a hand-made spec, and
+the hand-made spec is what hid the MoonBit sanitizer for three rounds.
+
+Run against the **old** build (`bf0c8d4`) and the **new** one, **12 of the 45
+changed** and **33 did not**:
+
+| the probe | the shape | old | new |
+| --- | --- | --- | --- |
+| `copy/py_keyword_arg` | a labelled argument does not carry into a positional sibling | kept | **refused** |
+| `fp/mb_path_local` | `let path = "/tmp/build/out"` — a path the program built | kept | **refused** |
+| `fp/java_valid_local` | `String valid = "x"` — `valid` is not a user id | kept | **refused** |
+| `fp/py_guid_local` | `guid = "x"` — `guid` is not a user id | kept | **refused** |
+| `sanitize/mb_sanitized` | the sanitizer's own result reaches the sink | kept | **refused** |
+| `sanitize/mb_sanitized_inline` | the sanitizer wraps the argument | kept | **refused** |
+| `source/py_userpath` | a user path in Python | refused | **kept** |
+| `source/py_userpath_getter` | a getter that spells the words | refused | **kept** |
+| `source/js_userpath` | a user path in JavaScript | refused | **kept** |
+| `source/ts_userpath` | a user path in TypeScript | refused | **kept** |
+| `source/tsx_userpath` | a user path in TSX | refused | **kept** |
+| `source/java_userpath` | a user path in Java | refused | **kept** |
+
+The **33 that did not move** are the negative controls, and they are the point:
+`fp/py_path_local` and `fp/js_path_local` are still refused (a path the
+program built is still not a source), `source/c_plain` is still refused, and
+`source/java_input_local` is still **kept** — Java's `input` convention is
+deliberately broader than its `userId` one, and `inputData` is about input.
+
+The expected table is tracked at `scripts/qa/taint/expected.tsv`, and
+`python scripts/qa/run_taint_probes.py --expect scripts/qa/taint/expected.tsv`
+is the check.
+
+**And the probes are not in the gate.** `scripts/verify.sh` is **14 steps**,
+and its contract is the order of those steps; adding a fifteenth is a
+decision about the gate, not about the taint analysis, so this round did not
+make it. The gate's protection of the taint engine is the unit suite, which
+gained **5** cases this round (`libs/taint/taint_call_test.mbt`), and the
+probes are the measurement the ledger cites.
+
+## 6. What did not change: the default output, byte for byte
+
+`--taint off` is the default, and the README claims its console output is
+**byte-for-byte** what it always was. That claim is **checked** here, not
+asserted: the scanner was built from the tree at `bf0c8d4` (the commit this
+round starts from) and from the tree this round produces, and both were run
+over all **43** trees with the default mode. The two console outputs were
+compared **per tree, by SHA-256**:
+
+| | the number |
+| --- | ---: |
+| the trees compared | **43** |
+| **identical** | **43** |
+| different | **0** |
+
+The chain therefore holds: this round's output is the previous round's, and
+the previous round's was the release's.
+
+The reason it holds is that the default path never calls the taint analysis,
+and the manifest's bytes — which did move, §3.3 — are only read when it does.
+
+## 7. The gate on this tree
+
+`bash scripts/verify.sh` — **14 steps, ALL CHECKS PASSED**:
+
+| the gate | the number |
+| --- | --- |
+| `moon check` on the four backends | **330 / 330 / 11 / 10 warnings, 0 errors** — unchanged |
+| the unit suite | **312 / 312** on `native` and `wasm`, **242 / 242** on `js`, **241 / 241** on `wasm-gc` |
+| the cram suite | **37 / 37** |
+| the golden rule pack | **84** rules, detection **100.0 %**, false-positive **0.0 %** |
+| the coverage gate | `libs/**` aggregates **91.5 %** (2275/2486, floor 90 %), every file ≥ 75 % |
+| the C IR regression | **22 / 22** |
+| the WASM build and the resident daemon | both **PASSED** |
+
+The unit suite is **+5** on every backend, and **+5** is exactly the number of
+cases this round added to `libs/taint` (`taint_call_test.mbt`).
+
+**And the gate caught one thing this round did not see coming.** The first run
+failed at step **11**, and not on the taint analysis: the sharded check holds
+the pack to the contract that *every* positive fixture must have a source the
+manifest supplies, and narrowing three name conventions moved the sources of
+three fixtures out from under it (§3.3). The fixtures were rewritten with the
+generator that owns them, and the rules did not move — their predicates do not
+look at a name.
+
+## 8. Reproduce
+
+```sh
+# the scanner
+moon build --target native apps/scan
+
+# the corpus, one tree at a time, in the two modes
+python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects \
+  --taint report --out .tmp-fp/corpus-report.tsv
+python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects \
+  --taint strict --out .tmp-fp/corpus-strict.tsv
+
+# the two sweeps differ by one row
+diff .tmp-fp/corpus-report.tsv .tmp-fp/corpus-after.tsv
+
+# the probes, and the table they must match
+python scripts/qa/gen_taint_probes.py
+python scripts/qa/run_taint_probes.py --expect scripts/qa/taint/expected.tsv
+
+# the default output, byte for byte: build the scanner from the previous
+# commit, keep it, build the scanner from this tree, and compare the two
+# console sweeps per tree, by SHA-256
+python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects --taint off \
+  --exe .tmp-fp/scan-before.exe --console-dir .tmp-fp/off-before
+python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects --taint off \
+  --console-dir .tmp-fp/off-after
+
+# the gate
+bash scripts/verify.sh
+```
+
+
