@@ -1255,6 +1255,11 @@
         "kind": "text_equals",
         "capture": "fn",
         "value": ".read_file"
+      },
+      {
+        "kind": "not_has_prefix",
+        "capture": "arg",
+        "value": "\""
       }
     ],
     "message": "Path traversal: fs.read_file with untrusted path",

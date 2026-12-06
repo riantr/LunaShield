@@ -167,6 +167,28 @@ fn exp_is_lval(exp : @cil.Exp, target : @cil.LVal) -> Bool {
 }
 
 ///|
+/// Whether the condition of an `if` IS the pointer, with no comparison in it.
+///
+/// C's truthiness rule makes `if (p)` the SAME test as `if (p != NULL)`: a
+/// pointer used as a condition is true exactly when it is not null, so the
+/// comparison is IMPLICIT. There is no `BinOp` to read and no `NULL` to
+/// match -- the condition IS the lval.
+///
+/// MEASURED on riantr/moonbit_TCPViewer: `src/native.c` reads
+/// `char *p = (char *)malloc((size_t)fsz + 1);` and guards the result with
+/// `if (p) {`, and C009 reported the allocation as unchecked. It is the
+/// commonest way a C file checks an allocation, and the golden fixture only
+/// covered `if (p != 0)`.
+///
+/// This is the CONDITION of an `if` and nothing else. A plain copy
+/// (`q = p`) is not a check: it says nothing about whether `p` is null, and
+/// a rule that read it as one would cancel the finding on every allocation
+/// that is copied around.
+fn is_truthiness_guard(cond : @cil.Exp, target : @cil.LVal) -> Bool {
+  exp_is_lval(cond, target)
+}
+
+///|
 /// Whether the expression compares the lval with a null pointer constant
 /// anywhere inside it. The comparison can be the WHOLE condition
 /// (`if (p == NULL)`) or NESTED in it (`if ((p = malloc(..)) == NULL || ..)`),
@@ -325,7 +347,8 @@ fn has_null_guard(start : @cil.Stmt, target : @cil.LVal) -> Bool {
   for s in reachable_from(start, false) {
     match s.skind {
       @cil.StmtKind::If(cond, _, _, _) =>
-        if has_null_comparison(cond, target) {
+        if has_null_comparison(cond, target) ||
+          is_truthiness_guard(cond, target) {
           return true
         }
       @cil.StmtKind::Instr(instrs) =>

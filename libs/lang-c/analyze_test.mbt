@@ -127,6 +127,41 @@ test "lang-c: C009 accepts a negated null guard" {
 }
 
 ///|
+/// C's truthiness rule makes `if (p)` the same test as `if (p != NULL)`: a
+/// pointer used as a condition is true exactly when it is not null, so the
+/// comparison is IMPLICIT and there is nothing in the condition to match
+/// against a `NULL`.
+///
+/// MEASURED on riantr/moonbit_TCPViewer: `src/native.c` reads
+/// `char *p = (char *)malloc((size_t)fsz + 1);` and guards the result with
+/// `if (p) {`, and C009 reported the allocation as unchecked.
+test "lang-c: C009 accepts a truthiness guard" {
+  let rule = ir_rule("C009", "unchecked malloc")
+  // The measured shape: a cast on the allocation and `if (p)` on the next
+  // line.
+  let good = @lang-c.analyze(
+    "x.c",
+    "void f(void) {\n  char *p = (char *)malloc(4);\n  if (p) { *p = 1; }\n}\n",
+    [rule],
+  )
+  assert_eq(good.hits.length(), 0)
+  // A truthiness test on ANOTHER pointer is not a guard of this one.
+  let other = @lang-c.analyze(
+    "x.c",
+    "void f(int *q) {\n  char *p = (char *)malloc(4);\n  if (q) { *p = 1; }\n}\n",
+    [rule],
+  )
+  assert_eq(other.hits.length(), 1)
+  // The allocation with no guard at all is still reported.
+  let bad = @lang-c.analyze(
+    "x.c",
+    "void f(void) {\n  char *p = (char *)malloc(4);\n  *p = 1;\n}\n",
+    [rule],
+  )
+  assert_eq(bad.hits.length(), 1)
+}
+
+///|
 test "lang-c: C010 follows pointer use through arithmetic and call args" {
   let rule = ir_rule("C010", "use after free")
   let arithmetic = analyze(

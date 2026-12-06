@@ -501,12 +501,23 @@ RULES = [
         'fn main {\n  @process.run(cmd, args)\n}\n',
         'fn main {\n  @process.run("ls", args)\n}\n',
     ),
+    # MB002 is the MoonBit twin of C006 and CPP005: the same CWE-22 path
+    # traversal, on a file the program opens. Those two carry the literal
+    # guard and MB002 did not, so `@fs.read_file("grammar/grammar.json")` was
+    # reported as a traversal of a path the program wrote itself.
+    #
+    # MEASURED on riantr/Workbuddy/moonbit_KuiwanCodeSecurity: five findings
+    # in that one tree sat on literal paths -- `p0-spike/moonbit-grammar/bin/
+    # main.mbt:5`, `p0-spike/moonbit-grammar/rules_check/main.mbt:107`,
+    # `p0-spike/moonbit-grammar/verify/main.mbt:11`, and two under
+    # `sast-mbt/` -- and all five were visible in the report.
     (
         "MB002", "moonbit", "high", [22], ["A01:2021"], MB_CALL_PKG,
-        [p("text_equals", "pkg", "@fs"), p("text_equals", "fn", ".read_file")],
+        [p("text_equals", "pkg", "@fs"), p("text_equals", "fn", ".read_file"),
+         cond("arg")],
         "Path traversal: fs.read_file with untrusted path",
         'fn main {\n  let d = @fs.read_file(user_path)\n}\n',
-        'fn main {\n  let d = @fs.write_file(path, data)\n}\n',
+        'fn main {\n  let d = @fs.write_file(path, data)\n  let e = @fs.read_file("config/rules.json")\n}\n',
     ),
     (
         "MB003", "moonbit", "high", [798], ["A07:2021"], MB_CONST_STR,
