@@ -743,6 +743,12 @@ are false positives**. So a reader who wants the tool's own opinion about
 its claims can have it, and on this corpus the opinion is right nine times
 out of nine.
 
+**Those numbers moved in the next round.** The nine are false positives, but
+six of them are false positives **in the caller**, not in the file the finding
+is in — and the analysis was not wrong about the file, it could not see one
+hop further out. The next section says which hop, and what the corpus says is
+on the other side of it.
+
 ---
 
 ## 8. Reproduce
@@ -780,3 +786,325 @@ moon check   # in a package holding the source in question
 # the gate
 bash scripts/verify.sh
 ```
+
+---
+
+# The qoder corpus round, third time — the false negatives the taint analysis was hiding
+
+**Date:** 2026-12-06.
+**Corpus:** `D:\src\qoder\Projects` — the same **43** trees as the round above.
+**Tool:** this tree, native. The **before** sweep is the tree of the round above
+(`dd0915a`), the **after** sweep is this tree's build, and the fix is not
+released yet.
+**Scanner:** `_build/native/debug/build/apps/scan/scan.exe` (native).
+
+The instruction was **「先解决漏报再解决误报」** — the false negatives first, the
+false positives after. The round above fixed one false negative (a parameter was
+invisible to the analysis). This round asks the same question of everything the
+analysis still refuses to confirm, and it answers it with the source of every
+finding it touches.
+
+---
+
+## 1. The number that moved
+
+Same 43 trees, same build, the only difference being the flag:
+
+| the sweep | findings | what the analysis says |
+| --- | ---: | --- |
+| `--taint off` | **50** | — |
+| `--taint report`, before this round | **50** | **41** high, **9** low — the 9 it could not confirm |
+| `--taint report`, after this round | **50** | **49** high, **1** low |
+| `--taint strict`, before this round | **42** | **9** findings gone |
+| `--taint strict`, after this round | **49** | **1** finding gone |
+
+**The analysis's refusals went from 9 to 1.** The two modes still agree: the
+finding `report` marks `low` is exactly the one `strict` removes.
+
+That is the whole of the movement, and the rest of this section is where each
+of the 9 went and why. The 1 that stays `low` is the **right** refusal:
+
+```moonbit
+// moonbit_PlatformIO/builder/builder_test.mbt:108
+let result = @builder.build(root.to_string(), environment, libraries=installed)
+...
+assert_eq(@process.run(result.program), 0)
+```
+
+`result.program` is the **test's own build output** — the program built the
+value, so there is nothing to confirm. The analysis refuses it, and the refusal
+is correct.
+
+**What did not move is the default.** `--taint off` is the default, and the
+README claims its console output is **byte-for-byte** what it always was. That
+claim is checked here rather than asserted: the sweep was run again on the
+final tree, in the same working directory, and the console output of **all
+43** trees is byte-for-byte identical to the previous round's off sweep
+(`_build/qa/qoder/round2` vs `_build/qa/qoder/round5_off`, compared by SHA-256
+per tree).
+
+## 2. The eight that moved, one by one
+
+| the finding | the shape in the source | the verdict now | what that means |
+| --- | --- | --- | --- |
+| `C006` `internal/nativemem/stub.c` × **6** — AddressSanitizer:257, HWAddressSanitizer:257, KernelHWAddressSanitizer:333, MemTagSanitizer:536, RealtimeSanitizer:816, ThreadSanitizer:537 | `file_append(path, ..)` → `memcpy(name, path, ..)` → `fopen(name, "ab")`, and **`path` is a parameter** | **Confirmed** | the value is supplied by the **caller**. At the C boundary that is now visible, and it was not before. |
+| `C003` `lsan_native.c:379` | `strcpy(copy, pattern)`, `copy = malloc(strlen(pattern) + 1)`, `pattern` out of `fgets` | **Confirmed** | the **taint is right** — the value comes from a file — and the **rule is wrong**: the buffer is exactly the right size, so it is not a fixed buffer. A taint analysis cannot refute that; only the rule can. |
+| `MB001` `deps/deps_test.mbt:37` | `let git = match @platform.find_tool("git", ..) { Some(path) => path .. }` → `@process.run(git, ..)` | **Confirmed** | a **false confirmation**. MoonBit's `var_path` source matches any identifier containing `path`, and the match arm's local is named `path`. The value is the **git executable's** path, not user input. |
+
+**None of the eight is a recovered true positive, and the round spent the
+false-positive budget on purpose.** All eight are still false positives as
+findings:
+
+- the six `C006` are false positives whose mistake is in the **caller** — the
+  taint verdict is right at the C boundary and the finding is still wrong;
+- the `C003` is a **rule-level** false positive (the buffer is not fixed), and
+  the taint analysis is right about the value and cannot see the rule's
+  premise;
+- the `MB001` is a **false confirmation** produced by a name heuristic.
+
+So the trade of the round is plain: `--taint strict` keeps **8** findings it
+used to drop, and **all eight** are false positives. That is what "the false
+negatives first" costs. It is the direction the instruction asked for, but it
+is a cost and not a clean win, and the false-positive round has to pay it back.
+
+The six `C006` are **not** false confirmations either — at the C boundary the
+path really does come from outside. But the origin is one hop further out, and
+the corpus says what it is:
+
+```moonbit
+// moonbit_AddressSanitizer/report.mbt:332
+let path = "\{self.options.log_path}.\{process_id()}"
+write_log_file(path, text)
+```
+
+The path is the program's **own command-line option** (`--log_path`), not
+anything a request carried. So these six remain false positives for the
+program as a whole — but the mistake is now located in the **caller**, and the
+analysis says so.
+
+**This corrects a sentence in the round above.** It wrote of these findings
+that "the program builds the path". At the level of the C file that was wrong:
+the C file does not build the path, the caller supplies it. The two readings
+differ in exactly the place this round was asked to look.
+
+## 3. Six mechanisms, each one measured
+
+### 3.1 A declaration is a binding
+
+Every grammar spells a binding differently, and the analysis only read the
+assignment kinds — so a **declaration** was invisible:
+
+| the language | the binding node | the shape | before | after |
+| --- | --- | --- | --- | --- |
+| Python | `assignment`, fields `left`/`right` | `command = user` | read | read |
+| JavaScript | `variable_declarator`, fields `name`/`value` | `const c = user` | **not read** | read |
+| C | `init_declarator`, field `value`, the name inside a `pointer_declarator` | `char *c = u;` | **not read** | read |
+| MoonBit | `let_expression`, **no fields**, the name is a **pattern** | `let c = u` | read | read |
+
+MEASURED with the probes: `js_alias` and `c_alias` went from `low` back to
+`high`, and the values the program built itself (`c_local`, `c_plain`) stayed
+`low`.
+
+### 3.2 The copy can be more than one hop
+
+`a = user; b = a; eval(b)` is the caller's value two hops away, and one pass
+over the tree cannot see a second copy that comes **later** in the source. The
+alias set is now a **fixpoint**: it grows until it stops growing.
+
+MEASURED: the probe `py_two_hop` went from `low` to `high`.
+
+### 3.3 A call that receives a tainted value writes into one of its arguments
+
+`memcpy(name, path, len)` — the call may **write** into `name`, and the value
+it writes is the tainted `path`. The engine does not know which argument a
+call writes into, so every variable the call is given is carried. That is
+conservative on purpose: it errs towards **keeping** a finding. A literal
+argument is not a variable and is not carried.
+
+MEASURED on the corpus: the six `C006` of §2.
+
+### 3.4 An indexed copy names the array
+
+```c
+name[n] = (char)path[n];   /* a byte-by-byte copy */
+...
+fopen(name, "ab");
+```
+
+An indexed assignment names no plain variable, so the copy was invisible and
+the finding was pruned as if the program had built the name itself.
+
+MEASURED on riantr/moonbit_KernelHWAddressSanitizer:
+`internal/nativemem/stub.c:333` — the same shape as its five siblings, and it
+now agrees with them.
+
+The same rule reaches the languages the corpus does not exercise: a **member**
+assignment (`o.x = user`) names no plain variable either, and the object it
+writes into is what carries the value. MEASURED: the probe `js_member` is
+`high` and `js_member_fixed` — the same code with a value the program built —
+is `low`.
+
+### 3.5 A sanitizer applies to the value it is applied to
+
+The old rule was "a sanitizer between the source and the sink that mentions
+the same **name**". That also cleared the case where the program escaped a
+**copy** and then used the raw value:
+
+```python
+def handle(user):
+    safe = escape(user)   # the COPY is escaped
+    eval(user)             # the RAW value reaches eval
+```
+
+The value that reached `eval` was the caller's, unsanitized — a true positive,
+and a false negative. The rule is now: the sanitizer neutralizes a source when
+it is applied to the value that **reaches the sink** — it wraps the source, it
+covers the sink's argument, or its result is the name the sink uses.
+
+MEASURED: the probe `py_copy_sanitized` went from `low` to `high`, and
+`py_sanitized_copy` (the same code with `eval(safe)`) stayed `low`.
+
+The rule needs the **position** of the sink's argument, not its text: the text
+of `escape(user)` **contains** the text of the argument `user`, so a text test
+would say that `eval(user)` is sanitized by an `escape(user)` two lines above
+it. The position is found by looking the captured text up in the sink
+statement's own subtree.
+
+MEASURED: the probes `py_twice` (`eval(user, user)` — the argument's text
+appears twice) and `py_twice_sanitized` (`safe = escape(user); eval(user,
+user)`) are both `high`, so the repeated text does not pick the wrong node and
+does not bring the sanitizer back.
+
+### 3.6 A type is not a value the caller supplied
+
+The signature carries the **types** as well as the names, and a type is not
+something the caller supplied. With the types in the set, every local declared
+with that type was carried, and the analysis confirmed findings it had no
+business confirming.
+
+MEASURED on the same function, before and after:
+
+| the function | the parameter's name set, before | after |
+| --- | --- | --- |
+| `lsan_load_suppressions_file` (moonbit_LeakSanitizer/lsan_native.c) | `const`, `char`, `path`, **`lsan_load_suppressions_file`**, `file`, `copy` | `path`, `file`, `line`, `len`, `pattern`, `copy` |
+
+The type names and **the function's own name** are gone, and the aliases are
+now the real data flow (`path` → `file` → `line` → `len` → `pattern` → `copy`)
+instead of an artifact of the type names. `copy` is in both sets, but for a
+different reason: before it was there because the cast `(char *)` mentioned a
+type name, and now it is there because the chain reaches it.
+
+MEASURED on riantr/moonbit_AddressSanitizer:
+`mbasan_raw_file_append` → `path path_len text text_len name f` — the four
+parameter names and the two copies, with no type and no function name.
+
+## 4. What was measured on the probes
+
+The probes are one file each, under `_build/qa/qoder/gram/`, and they are the
+unit of the taint analysis. `high` is a confirmation, `low` is a refusal:
+
+| the probe | the shape | the verdict |
+| --- | --- | --- |
+| `taintprobe/param_user` | `def handle(user): command = user; eval(command)` | **high** |
+| `taintprobe/param_user_input` | the same, the parameter named `user_input` | **high** |
+| `taintprobe2/c_alias` | `char *c = u; fopen(c, "r")` | **high** |
+| `taintprobe2/js_alias` | `const c = user; eval(c)` | **high** |
+| `taintprobe2/c_local` | `char n[8]; fopen(n, "r")` — the program built it | **low** |
+| `taintprobe2/js_sanitized` | `eval(escapeHtml(req.query.x))` | **low** |
+| `taintprobe2/py_sanitized` | `eval(escape(user))` | **low** |
+| `taintprobe3/mb_noarg` | `@process.run()` with no argument | **low** |
+| `taintprobe5/py_two_hop` | `a = user; b = a; eval(b)` | **high** |
+| `taintprobe5/py_copy_sanitized` | `safe = escape(user); eval(user)` | **high** |
+| `taintprobe5/py_sanitized_copy` | `safe = escape(user); eval(safe)` | **low** |
+| `fnprobe/c_userpath` | `get_user_path()` — a source the C manifest names | **high** |
+| `fnprobe/c_plain` | `build_path()` — a source it does not | **low** |
+| `fnprobe/py_userpath` | `get_user_path()` in Python | **low** — see §5.2 |
+| `fnprobe/js_userpath` | `get_user_path()` in JavaScript | **low** — see §5.2 |
+| `taintprobe6/js_member` | `o.x = user; eval(o.x)` — the copy is a **member** | **high** |
+| `taintprobe6/js_member_fixed` | `o.x = "fixed"; eval(o.x)` — the member is the program's own | **low** |
+| `taintprobe6/py_twice` | `eval(user, user)` — the argument's text appears twice | **high** |
+| `taintprobe6/py_twice_sanitized` | `safe = escape(user); eval(user, user)` | **high** |
+
+## 5. Two things this round did **not** change, and why
+
+### 5.1 MoonBit's call node is not a call kind
+
+MoonBit spells a call `apply_expression`, and that name contains no `call`, so
+the engine does not see it as one. Two consequences: MoonBit's **sanitizers are
+never detected** (`escape_shell`, `to_int`, `is_allowed_path`), and MoonBit's
+sink boundary is the enclosing statement rather than the call.
+
+Adding `apply_expression` to the call kinds would make the sanitizer half work
+— and it would **prune more**, which is the false-positive direction. The
+instruction was the false negatives first, so this round **measured** it and
+**left it**: the MoonBit probes (`mb_direct`, `mb_alias`, `mb_generic`,
+`mb_noarg`) behave correctly either way, and the corpus's six MoonBit findings
+are unaffected by it. It is the first item of the false-positive round.
+
+### 5.2 The taint manifest lists a name convention per language
+
+The manifest is **hand-written** and lists, per language, the names it treats as
+sources. C and C++ list a `path` convention (`user_path`); Python,
+JavaScript, TypeScript and Java do not. So `get_user_path()` is a source in C
+and **not** in Python or JavaScript — which is why the last two probes are
+`low`.
+
+Adding a name convention is **not** a local change: the manifest's exact bytes
+travel **inside** the published artifact (`rulepacks/official/embedded.mbt`), so
+it changes what the registry serves. And it cannot be measured here — this
+corpus holds **no Python and no JavaScript code**, so a new name convention
+would ship unmeasured.
+
+So it is **recorded, not guessed**: the gap is named, the probe that shows it is
+named, and the next version has to answer it with a number.
+
+## 6. The gate on this tree
+
+`bash scripts/verify.sh` — **14 steps, ALL CHECKS PASSED**:
+
+| the gate | the number |
+| --- | --- |
+| `moon check` on the four backends | **330 / 330 / 11 / 10 warnings, 0 errors** — unchanged |
+| the unit suite | **307 / 307** on `native` and `wasm`, **237 / 237** on `js`, **236 / 236** on `wasm-gc` |
+| the golden rule pack | **84** rules, detection **100.0 %**, false-positive **0.0 %** |
+| the coverage gate | `libs/**` aggregates **91.5 %** (floor 90 %), every file ≥ 75 % |
+
+The unit suite is **+8** on every backend, which is exactly the number of
+cases this round added to `libs/taint`.
+
+**And this corrects the README.** It carried **285 / 220 / 219** — the numbers
+of the round **before** the last one, which added six cases and did not
+update them. The measured numbers on the tree that was `dd0915a` were
+**299 / 229 / 299 / 228**. A README that quotes a count of a tree that no
+longer exists is a claim about nothing, so it is corrected here.
+
+## 7. Reproduce
+
+```sh
+# the scanner
+moon build --target native apps/scan
+
+# one sweep, one tree at a time, in the two modes
+for d in D:/src/qoder/Projects/*/; do
+  n=$(basename "$d")
+  _build/native/debug/build/apps/scan/scan.exe "$d" --format console,json \
+    --taint report --out "_build/qa/qoder/round5/report/$n" --fail-on never
+  _build/native/debug/build/apps/scan/scan.exe "$d" --format console,json \
+    --taint strict --out "_build/qa/qoder/round5/strict/$n" --fail-on never
+done
+
+# the findings the analysis could not confirm
+grep -r "confidence: low" _build/qa/qoder/round5/report/*/console.txt
+
+# the default sweep, and the byte-for-byte check against the previous round
+powershell -File _build/qa/qoder/scan_round5_off.ps1
+# then compare _build/qa/qoder/round5_off/<tree>/console.txt with
+# _build/qa/qoder/round2/<tree>/console.txt, by SHA-256 per tree
+
+# the probes, one file each (PowerShell)
+powershell -File _build/qa/qoder/gram/run_probes.ps1 report
+
+# the gate
+bash scripts/verify.sh
+```
+
