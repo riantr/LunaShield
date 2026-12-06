@@ -314,7 +314,7 @@ RULES = [
         "PY006", "python", "high", [89], ["A03:2021"], PY_METHOD,
         [p("text_equals", "prop", "execute"), p("contains", "arg", "+")],
         "SQL injection via string concatenation",
-        'cur.execute("SELECT * FROM t WHERE id=" + uid)',
+        'cur.execute("SELECT * FROM t WHERE user_id=" + user_id)',
         'cur.execute("SELECT * FROM t WHERE id = 1")',
     ),
     (
@@ -360,7 +360,7 @@ RULES = [
         "JAVA002", "java", "high", [89], ["A03:2021"], JAVA_CALL,
         [p("text_equals", "name", "executeQuery"), p("contains", "arg", "+")],
         "SQL injection via concatenated query",
-        'stmt.executeQuery("SELECT * FROM t WHERE id=" + id);',
+        'stmt.executeQuery("SELECT * FROM t WHERE user_id=" + userId);',
         'stmt.executeQuery("SELECT * FROM t WHERE id = 1");',
     ),
     (
@@ -505,7 +505,7 @@ RULES = [
         "MB002", "moonbit", "high", [22], ["A01:2021"], MB_CALL_PKG,
         [p("text_equals", "pkg", "@fs"), p("text_equals", "fn", ".read_file")],
         "Path traversal: fs.read_file with untrusted path",
-        'fn main {\n  let d = @fs.read_file(path)\n}\n',
+        'fn main {\n  let d = @fs.read_file(user_path)\n}\n',
         'fn main {\n  let d = @fs.write_file(path, data)\n}\n',
     ),
     (

@@ -1,3 +1,3 @@
 fn main {
-  let d = @fs.read_file(path)
+  let d = @fs.read_file(user_path)
 }

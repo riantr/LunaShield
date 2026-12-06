@@ -1,1 +1,1 @@
-cur.execute("SELECT * FROM t WHERE id=" + uid)
+cur.execute("SELECT * FROM t WHERE user_id=" + user_id)

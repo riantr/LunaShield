@@ -81,11 +81,82 @@ fn is_function_kind(kind : String) -> Bool {
 }
 
 ///|
+/// Whether a node is a CALL, in the sense the analysis needs one.
+///
+/// MoonBit spells a call `apply_expression` -- `f(..)`, `@pkg.f(..)` and
+/// `obj.f(..)` are `apply_expression`, `dot_apply_expression` and
+/// `dot_dot_apply_expression` -- and none of those names holds "call" or
+/// "method_invocation". The MoonBit calls were therefore invisible to the
+/// analysis in three places at once: a sanitizer was never seen, a call
+/// never propagated its argument, and the sink's boundary ran PAST the call
+/// instead of stopping at it.
+///
+/// MEASURED: `fn f(user : String) { let c = escape_shell(user); @process.run(c, args=[]) }`
+/// reported the finding as CONFIRMED, because the sanitizer that was applied
+/// to the value was never collected -- MoonBit's `escape_shell` call is not a
+/// "call" by name.
 fn is_call_kind(kind : String) -> Bool {
   contains_substring(kind, "call") ||
   kind == "method_invocation" ||
   kind == "object_creation_expression" ||
-  kind == "new_expression"
+  kind == "new_expression" ||
+  kind == "apply_expression" ||
+  kind == "dot_apply_expression" ||
+  kind == "dot_dot_apply_expression"
+}
+
+///|
+/// Whether a call argument is POSITIONAL -- one the call takes by position.
+///
+/// A LABELLED argument names its parameter (`args=[..]`, `key=value`,
+/// `..?`), so the engine has no evidence that the call WRITES into it, and
+/// no evidence that a value inside it lands in a sibling argument.
+///
+/// MEASURED: `@process.run(git, args=["clone", url, path])` marked `git` --
+/// the COMMAND, which the program built itself with `find_tool("git")` -- as
+/// carrying the tainted `url`, and the finding on that command was confirmed
+/// because of it. The Python shape is the same: `eval(cmd, globals=user)`
+/// marked the built `cmd` as carrying the user's value.
+///
+/// A POSITIONAL argument still counts: `memcpy(name, path, len)` writes the
+/// tainted `path` into `name`, and `name` is what reaches the sink. That is
+/// the shape the copy hop exists for, and it must keep working.
+///
+/// WHAT IT COSTS: a call that receives a tainted value in a labelled
+/// argument no longer carries it into a sibling, so `f(dst, src=tainted)`
+/// does not mark `dst`. That is a false negative bought on purpose, and it
+/// is the only shape this rule loses.
+fn is_positional_argument(node : @treesitter.Node) -> Bool {
+  let kind = node.kind()
+  if kind == "comment" ||
+    kind == "keyword_argument" ||
+    kind == "labelled_argument" ||
+    kind == "forwarded_labelled_argument" ||
+    kind == "optional_argument" ||
+    kind == "forwarded_optional_argument" {
+    return false
+  }
+  // MoonBit wraps a labelled argument in an `argument` node, so the label is
+  // a CHILD of the argument rather than the argument itself.
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => {
+        let child_kind = child.kind()
+        if child_kind == "keyword_argument" ||
+          child_kind == "labelled_argument" ||
+          child_kind == "forwarded_labelled_argument" ||
+          child_kind == "optional_argument" ||
+          child_kind == "forwarded_optional_argument" {
+          return false
+        }
+      }
+      None => ()
+    }
+    i += 1
+  }
+  true
 }
 
 ///|
@@ -380,7 +451,11 @@ fn parameter_names(list : @treesitter.Node, source : Bytes) -> Array[String] {
 }
 
 ///|
-/// The argument nodes of a call.
+/// The POSITIONAL arguments of a call.
+///
+/// A labelled argument is not one: it names its parameter, and the engine
+/// has no evidence that the call writes into it. See `is_positional_argument`
+/// for what that costs and what it saves.
 fn call_argument_nodes(node : @treesitter.Node) -> Array[@treesitter.Node] {
   let out : Array[@treesitter.Node] = []
   let count = node.child_count()
@@ -393,7 +468,7 @@ fn call_argument_nodes(node : @treesitter.Node) -> Array[@treesitter.Node] {
           let mut j = 0
           while j < n {
             match child.child(j) {
-              Some(arg) => out.push(arg)
+              Some(arg) => if is_positional_argument(arg) { out.push(arg) }
               None => ()
             }
             j += 1

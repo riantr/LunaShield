@@ -5,5 +5,5 @@
   "rules_file": "rules.json",
   "rules_sha256": "31f1ae6dff6349b81c178e0a226f6a2ac5b9763b0d520047fe4c5646de7b290e",
   "taint_file": "taint.json",
-  "taint_sha256": "d77c63373ff3843bcd06aa4e0137e59999469f5684931bc66e94e66a7a3fbde5"
+  "taint_sha256": "60f8dc57684df6b8b35a47dc4a53490a421231a2170fa5f20feb402e46eabb1d"
 }
