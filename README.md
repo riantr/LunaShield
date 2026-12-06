@@ -1006,8 +1006,10 @@ registry leaves out the dot-files, the CI workflows, and everything a
 `.gitignore` and `.sastignore`, so a checkout holds files the package does not
 — on this module that is two extra `JS001` findings
 (`libs/source-file/testdata/secret.js` and
-`libs/source-file/testdata/ignored/skip.js`), and with `_build/`,
-`.mooncakes/` and `.repos/` present, thousands of ignored files in §8. The
+`libs/source-file/testdata/ignored/skip.js`), and a checkout's ignored
+directories reach §8 as `ignored` skips — thousands of them, from `.repos/`.
+`_build/`, `.mooncakes/`, `node_modules/`, `target/` and `.git/` are excluded
+**by name** and are never descended into, so they contribute none. The
 counts above are the ones a user of the published module gets.
 
 ---
