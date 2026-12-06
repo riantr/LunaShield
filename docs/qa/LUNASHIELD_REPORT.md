@@ -1,3 +1,16 @@
+# QA rounds, LunaShield side — what was reported, what was measured, what changed
+
+This file is the ledger of the QA rounds that came from **outside** this
+project. Each round is its own section below, with its own date, its own
+corpus, and its own verdicts.
+
+The rule of every round is the same: **a number is a claim about a tree**, and
+the tree is named before the number is written. A registry package, a git
+checkout, and a checkout in another line-ending shape are three trees, and
+their counts are not interchangeable.
+
+---
+
 # The openssl round, LunaShield side — what was reported, what was measured, what changed
 
 **Date:** 2026-12-04.
@@ -196,6 +209,416 @@ _build/native/debug/build/apps/scan/scan.exe \
   --max-bytes 20000000 \
   --format json --out _build/qa/openssl_raised --fail-on never
 node scripts/qa/measure_skips.mjs _build/qa/openssl_raised/findings.json
+
+# the gate
+bash scripts/verify.sh
+```
+
+---
+
+# The doubleML round, LunaShield side — a tree with no findings, and the claims that say so
+
+**Date:** 2026-12-06.
+**Corpus:** `riantr/moonbit_doubleML` — the registry package
+`0.158.0` and `0.164.71`, and the git checkout of the repository
+`https://gitee.com/ren-yongxiang/moonbit_doubleml.git` at tags `v0.158.0`
+and `v0.164.71`.
+**Tool:** this tree, **0.4.6** — the published `0.4.6` artifact, and the
+published `0.4.0`, `0.4.2` and `0.4.5` artifacts for the claims that name
+them.
+**Scanner:** `_build/native/debug/build/apps/scan/scan.exe` (native).
+
+This round was not a report from outside the project: it was the request to
+**use this scanner on `moonbit_doubleML`** and say what it finds. The corpus
+is a numerical library in MoonBit with a large Python verification harness,
+so it is a good tree for a scanner that has to tell a MoonBit library apart
+from the scripts that check it — and it is the tree the README's own claims
+about the MoonBit grammar and about false positives are measured on.
+
+---
+
+## 1. The trees, named before the numbers
+
+Five trees carry numbers in this round, and they are **not** the same tree.
+
+| the tree | what it is | files | `.mbt` | `.py` | line endings |
+| --- | --- | ---: | ---: | ---: | --- |
+| `0.164.71` **package** | the registry package, as a user gets it | **223** | **220** | **0** | LF |
+| `0.164.71` package, CRLF twin | the same bytes with every file converted | **223** | **220** | **0** | CRLF in 223/223 |
+| `v0.164.71` **checkout** | the working tree a reader makes | **986** | **265** | **329** | LF — the repository pins `eol=lf` |
+| `v0.158.0` **package** | the registry package of the version the README cites | **221** | **218** | **0** | LF |
+| `v0.158.0` **checkout** | the tree the README's claims are about | **504** | **247** | **36** | **CRLF in 247/247** |
+
+The two checkouts are different trees, and the difference is not cosmetic:
+the **current** repository pins its line endings with a `.gitattributes`
+(`*.mbt text eol=lf` and the rest), added in the very commit that is
+`v0.164.71`, so a Windows clone today is **LF**. At `v0.158.0` that file did
+not exist, so a Windows clone was **CRLF** — and that CRLF checkout was
+reproduced here from the repository itself, with `247` of `247` `.mbt` files
+carrying CRLF.
+
+The counts reconcile on every tree: the `v0.164.71` checkout's **607** scanned
+files are its **265** `.mbt`, **329** `.py` and **13** `.json`; the
+`v0.158.0` checkout's **285** are its **247** `.mbt`, **36** `.py` and **2**
+`.json`.
+
+---
+
+## 2. What was measured
+
+| the tree | the scanner | scanned | skipped | raw hits | findings | warnings |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `0.164.71` package | this tree | **220** | 3 | **0** | **0** | **0** |
+| `0.164.71` package, CRLF twin | this tree | **220** | 3 | **0** | **0** | **0** |
+| `0.164.71` package | published 0.4.6 | **220** | 3 | **0** | **0** | **0** |
+| `0.164.71` package, CRLF twin | published 0.4.6 | **220** | 3 | **0** | **0** | **0** |
+| `v0.164.71` checkout | this tree | **607** | 379 | **8** | **8** | **0** |
+| `v0.164.71` checkout | published 0.4.6 | **607** | 379 | **8** | **8** | **0** |
+| `v0.164.71` checkout, CRLF shape | this tree | **607** | 380 | **8** | **8** | **0** |
+| `0.158.0` package | published 0.4.5 | **218** | 3 | **0** | **0** | **0** |
+| `0.158.0` package | this tree | **218** | 3 | **0** | **0** | **0** |
+| `v0.158.0` checkout (CRLF) | this tree, published 0.4.6, published 0.4.5 | **285** | 220 | **1** | **1** (medium) | **0** |
+| `v0.158.0` checkout (CRLF) | published 0.4.2 | **285** | 220 | **15** | **15** (14 low, 1 medium) | **0** |
+| `v0.158.0` checkout (CRLF) | published 0.4.0 | **285** | 220 | **15** | **15** (14 low, 1 medium) | **1138** |
+
+Three of those rows are the same tree under the same scanner and they agree
+**byte for byte**: the published `0.4.6` artifact and this tree's build
+report the same eight findings, with the same fingerprints, and the LF
+checkout and its CRLF shape report the same eight findings with the same
+fingerprints. The CRLF shape reads **380** skips against the checkout's
+**379** because a worktree carries its `.git` as a **file** and a clone
+carries it as a **directory** that is never descended into — one more
+extension-less file, one more skip.
+
+---
+
+## 3. Every claim the README makes about this corpus, reproduced
+
+| the README says | the measurement | the verdict |
+| --- | --- | --- |
+| the published **0.4.5** artifact reports **0** parse warnings on the CRLF checkout and all **247** files parse | **0** warnings; **247** of **247** `.mbt` files parsed | **TRUE** |
+| the published **0.4.0** artifact reports **1,138** warnings across **245** files on that tree | **1138** warnings across **245** distinct files, every one of them a `.mbt` | **TRUE** |
+| the published **0.4.2** artifact reports **15** findings there, **14** of them `PY010` and one `PY009` | **15** findings: `PY010` × **14**, `PY009` × **1** | **TRUE** |
+| the published **0.4.5** artifact reports **1** on that same checkout, the MD5 fingerprint | **1** finding: `PY009`, medium, `_verify/dupcheck.py:87` | **TRUE** |
+| the registry package of that version is a different tree — **218** `.mbt`, no Python — and the published 0.4.5 reports **0** findings on it, as does this tree's 0.4.6 build | **218** scanned, **0** findings, **0** warnings, on both | **TRUE** |
+| the CRLF checkout is "the shape a Windows clone with `core.autocrlf=true` produces" | true **at `v0.158.0`**, where the tree has no `.gitattributes`; the repository has since pinned `eol=lf`, so a clone of `v0.164.71` is LF | **TRUE for the tag the claim names** — and the shape it describes has since been pinned away |
+
+---
+
+## 4. The eight findings on the current tree, one by one
+
+**All eight are in `_verify/` — the repository's own verification scratch.
+Not one is in a library source.** That is the first thing a reader of this
+corpus needs to know: a scan of `moonbit_doubleML` measures its QA harness,
+not the library.
+
+| the finding | the source | the verdict |
+| --- | --- | --- |
+| `PY005` `_verify/_selfcheck.py:84` | `subprocess.run(cmd, cwd=cwd, shell=True, ...)` where `cmd` is a **parameter** of the helper `sh(cmd, ...)` | **TRUE POSITIVE** — the command is a variable, which is the shape the rule names |
+| `PY005` `_verify/mut_v1440_plr_nu2.py:65`, `mut_v1450_lplr_warn.py:63`, `mut_v1460_didcs_mhat.py:67` | `subprocess.run("moon test --target native --filter *plr_sensitivity*", ..., shell=True, ...)` — a **literal** command | **FALSE POSITIVES** — nothing can be injected into a string that is already fixed; the rule matches the keyword argument `shell=True`, not the command |
+| `PY001` `_verify/_verify_contract_selfcontained_1650.py:162`, `_verify/_verify_tutorial_claims_1650.py:134`; `PY002` `_verify/_verify_dryrun_teeth_1650.py:1147` | `eval(compile(ast.Expression(node.value), "<scan>", "eval"), ns, {})`, `eval(tok.string)`, `exec(compile(ast.Module(body=[fn], ...)), ns)` — the evaluated text is an **AST the verifier parsed out of the repository's own sources** | **FALSE POSITIVES** — the code under evaluation is the code being checked, not input from outside |
+| `PY009` `_verify/dupcheck.py:87` | `hashlib.md5(block.encode()).hexdigest()` — a **content fingerprint** for duplicate detection | the **accepted** one, already written down in the README: no rule on this evidence can tell a content fingerprint from a password digest |
+
+So: **one** true positive, **six** false positives against the rules' own
+stated intent, **one** accepted finding, and **zero** findings in the library
+that the corpus exists to ship.
+
+Two limits of the rule pack are visible here, and **no code changed in this
+round** — the pack is generated, so changing a rule means editing
+`scripts/gen_rulepack.py` and regenerating, and that is a decision for the
+maintainer:
+
+1. `PY005` matches `(keyword_argument name: (identifier) value: (true))`, so
+   it fires on **`shell=True` whatever the command is**. A literal command and
+   a variable command are the same finding; the rule cannot tell them apart.
+2. `PY001` and `PY002` match the **call**, not the provenance of the
+   argument, so `eval`/`exec` of an AST the program parsed itself is reported
+   the same as `eval` of a request body.
+
+Both are the same class of limit the README already states for `PY009` and
+`PY010`: a pattern is not a proof.
+
+---
+
+## 5. The CRLF question, one more time
+
+The MoonBit grammar patch that makes a CRLF checkout parse shipped in 0.4.1,
+and this round tested it twice more, on trees that are not the tree the
+patch was first measured on:
+
+* the `0.164.71` **package** converted to CRLF — **0** warnings, **0**
+  findings, identical to the LF package;
+* the `v0.164.71` **checkout** in the CRLF shape it had before the
+  repository pinned `eol=lf` — **0** warnings, and the same **8** findings
+  with the same fingerprints as the LF checkout.
+
+In that CRLF shape **252** of the checkout's **265** `.mbt` files carry CRLF
+and **45** of its **329** `.py` files do; the **13** `.mbt` files left LF are
+all under `_verify/`, which the converter kept as byte records — a rule
+**broader** than the repository's own `-text` rules, so the shape is a mixed
+one, and a mixed tree is the harder case, not the easier one.
+
+---
+
+## 6. Reproduce
+
+```sh
+# the scanner
+moon build --target native apps/scan
+
+# the registry package of the current version
+moon fetch riantr/moonbit_doubleML@0.164.71
+_build/native/debug/build/apps/scan/scan.exe \
+  .repos/riantr/moonbit_doubleML/0.164.71 \
+  --format json --out _build/qa/dml_pkg --fail-on never
+
+# the checkout, and the CRLF shape it had before the repository pinned eol=lf
+git -c core.autocrlf=true clone --depth 1 \
+  https://gitee.com/ren-yongxiang/moonbit_doubleml.git _build/qa/dml_checkout
+_build/native/debug/build/apps/scan/scan.exe \
+  _build/qa/dml_checkout \
+  --format json --out _build/qa/dml_checkout --fail-on never
+
+# the published artifact, on the same tree
+moonx riantr/LunaShield@0.4.6 <tree> --format json --out <dir> --fail-on never
+
+# the published artifacts the README's claims name, on the v0.158.0 CRLF checkout
+git -c core.autocrlf=true clone --depth 1 --branch v0.158.0 \
+  https://gitee.com/ren-yongxiang/moonbit_doubleml.git _build/qa/dml_158
+moonx riantr/LunaShield@0.4.0 _build/qa/dml_158 --format json --out _build/qa/dml_040 --fail-on never
+moonx riantr/LunaShield@0.4.2 _build/qa/dml_158 --format json --out _build/qa/dml_042 --fail-on never
+moonx riantr/LunaShield@0.4.5 _build/qa/dml_158 --format json --out _build/qa/dml_045 --fail-on never
+
+# the gate
+bash scripts/verify.sh
+```
+
+---
+
+# The qoder corpus round, LunaShield side — 43 trees, 50 findings, and the two defects the sweep found
+
+**Date:** 2026-12-06.
+**Corpus:** `D:\src\qoder\Projects` — **43** directories: **42** projects
+(**40** `moonbit_*`, `LesionAnalysis`, `moon_VMProtect`) and one probe
+directory, `.rtsan_probe`. `moonbit_Kata` is empty.
+**Tool:** this tree, native. The **baseline** sweep is the released scanner
+(the build at `c401cda`, which is the published `0.4.6` behaviour), and the
+**after** sweep is this tree's build with the two fixes of this round — and
+neither fix is released yet.
+**Scanner:** `_build/native/debug/build/apps/scan/scan.exe` (native).
+
+This round was not a report from outside the project. It was the request to
+**scan every project under one directory and use the result to improve the
+scanner**. So it has two halves and both are written down here: what the
+sweep found on the trees, and what changed in the scanner because of it.
+
+---
+
+## 1. The corpus is 43 trees, not one
+
+The scanner reads the **root-level** `.gitignore` and `.sastignore` and
+nothing else, so one scan of `D:\src\qoder\Projects` would ignore every
+project's own ignore file and count its ignored files as skips. Every
+project was therefore scanned **on its own**, with the same working
+directory in both sweeps, so the `path` field of a finding is the same in
+both and a diff of the two reports is a diff of the **analysis** and not of
+the machine.
+
+---
+
+## 2. What was measured
+
+| the sweep | scanned | skipped | raw hits | findings | parse warnings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| baseline | **1173** | **2082** | **203** | **51** | **129** (18 files) |
+| after the two fixes | **1173** | **2082** | **201** | **50** | **129** (18 files) |
+
+The **scanned**, **skipped** and **warning** counts are identical, and that
+is the point: neither fix changes what the scanner reads, only what it says
+about what it read.
+
+The warnings by extension are **`.c` 122**, **`.mbt` 6**, **`.h` 1**. The
+three `.mbt` files that fail are `moonbit_CppDepend/examples/moonbit_demo/
+core/types.mbt`, `moonbit_DeepSource/tests/fixtures/issues/main.mbt` and
+`moonbit_PumaScan/testdata/broken.mbt` — the last two are **deliberately
+broken** fixtures of their own projects. The third one is the subject of
+section 5.
+
+---
+
+## 3. Every finding, one by one
+
+**50 findings** after the fixes, and every one of them was read in its
+source. The table is the whole corpus.
+
+| the rule | how many | what they are | the verdict |
+| --- | ---: | --- | --- |
+| `MB008` | **14** | "FFI boundary: external C linkage" — a marker of where a MoonBit package calls C | **not a vulnerability claim** — the rule's stated purpose |
+| `C006` | **13** | `fopen(<a variable>, ..)` | **false positives** — the path is computed by the program itself (`name`, `path`, `cpath`, `argv[1]`), not attacker-controlled |
+| `C009` | **6** | an allocation with no null check at all | **true positives** — `moonbit_Firejail/tools/fjtest.c:70`, `moonbit_Firejail/tools/installfilter.c:60`, and the `internal/nativemem/stub.c` of the four sanitizer projects |
+| `MB001` | **6** | `@process.run(<a variable>, ..)` | **false positives** — a build tool running a tool it built, or `git` with fixed arguments |
+| `JS001`, `JS006`, `PY001`, `PY005`, `PY009` | **6** | `eval(userInput)`, `subprocess.run(.., shell=True)`, `hashlib.md5(..)`, a hardcoded AWS key | **true positives, by design** — every one of them is in a file whose purpose is to be vulnerable (`moonbit-semgrep/tests/fixtures/sample.py`, `moonbit-Snyk/examples/vulnerable-npm/app.js`) |
+| `MB002` | **2** | `@fs.read_file(<a variable>)` | **false positives** — a scanner reading the file it was told to scan |
+| `MB004` | **2** | `@crypto.md5(..)` | **false positives** — inside a **vendored dependency's** test files (`.repos/moonbitlang/x/0.5.7/crypto/*_test.mbt`), not the project's own code |
+| `C003` | **1** | `strcpy(copy, pattern)` | **false positive** — `copy` is `malloc(strlen(pattern) + 1)` on the line above, so the buffer is exactly the right size |
+
+So, of the **36** findings that claim a vulnerability (the `MB008` markers
+are not claims), **24 are false positives**, 6 are true positives in the
+scanned code and 6 are true positives in files written to be vulnerable.
+
+**This is a measurement of one corpus, and the corpus is a hard case**: it is
+mostly ports of security tools — AFL, Firejail, the sanitizers, Snyk,
+Semgrep — so it is full of `fopen`, `malloc`, `exec` and `md5` written by
+people who know what they are doing. It is not a representative sample of
+application code, and the numbers above are not a false-positive rate for
+the rule pack in general. What they are is a **count of the wrong answers
+on 1173 files**, and they say which rule produces them.
+
+---
+
+## 4. The two defects this round found, and what changed
+
+### 4.1 `C009` did not read a negated null guard
+
+**MEASURED on `riantr/moonbit_PlatformIO@0.1.0`:** `process/native.c` writes
+
+```c
+  WCHAR *quoted = (WCHAR *)malloc(capacity * sizeof(WCHAR));
+  if (!quoted) return NULL;
+```
+
+and the rule reported it as an unchecked `malloc`. For a pointer, `!p` **is**
+the null check — the same check written the other way round — and it is the
+commonest way a C file tests an allocation. The rule read `p == NULL` and
+`0 == p`, but not `!p`, so a checked allocation was reported as unchecked.
+
+The README already promised the opposite: "a `NULL` comparison on a path
+that reaches the use cancels the finding". A negated comparison is a
+`NULL` comparison, so the implementation did not keep the promise.
+
+**What changed** (`libs/lang-c/analyze.mbt`): `has_null_comparison` reads a
+negated lval as a null comparison. It compares the **lvalue**, not the
+name, so `!q` does not cancel a finding about `p` — the rule follows the
+pointer **value**, and that is what the test now pins.
+
+**What it bought, on this corpus:** `process/native.c` holds **two**
+allocations with a `!p` guard each, and the per-`(path, fingerprint)` dedupe
+folded them into one finding. The raw hits went **203 → 201** and the
+findings **51 → 50**, and `C009`'s own record on this corpus went from
+**3 true positives in 7** to **6 true positives in 6**.
+
+### 4.2 An IR finding could point at line 1 of the file
+
+**MEASURED on the same corpus:** **4** of the **51** findings pointed at
+**line 1** of their file, and every one of them was an allocation inside a
+`return`:
+
+```c
+  return (int64_t)(uintptr_t)malloc((size_t)n);
+```
+
+The CIL IR gives every instruction the location of its **statement**, but
+the RETURN branch and the control-flow branches (`if`, `while`, `for` — its
+init expression, its init declaration, its condition and its update) built
+their instruction lists without that stamp, so those instructions kept
+`unknown_location`. A finding that points at one lands on line 1, and line 1
+is not a place a reader can act on.
+
+**What changed** (`grammars/mcil/src/frontc/cabs2cil.mbt`): those branches
+stamp their instructions with the statement's own location, the same rule
+the computation branch already followed.
+
+**What it bought, on this corpus:** the four findings now point at lines
+**24**, **24**, **35** and **304** — the `return` they are about.
+
+---
+
+## 5. The question this round asked about the MoonBit grammar, and the answer
+
+Three `.mbt` files in the corpus fail to parse, and one of them fails on a
+form the vendored grammar does not have: `impl Trait for Type { .. }` with
+the method bodies **inside** the braces. The grammar supports the other
+spelling, `impl Trait for Type with fn name(..) { .. }`, and the corpus has
+**822** of those, all parsed. The question was therefore: **is the vendored
+grammar missing a form the MoonBit compiler accepts?** — which would be a
+false-negative class, because a file that does not parse is not analysed by
+any rule at all.
+
+**The answer is no, and the authority is the MoonBit compiler.** MEASURED
+with `moon check` on the pinned toolchain (`0.10.21`):
+
+| the source | the compiler says |
+| --- | --- |
+| `impl Repository for MemoryRepository { pub fn find(self : .., id : Int) -> Int { .. } }` | **error 3023**: "Invalid grouped `impl` declarations. To implement a trait for a type, declare `impl` separately like `impl T1 for T2 with f(){ ... }`" |
+| `impl Counter { pub fn bump(self : Counter) -> Unit { .. } }` | **error 3023**: the same, for a method |
+| `impl Repository for MemoryRepository with fn find(self : .., id : Int) -> Int { .. }` | **accepted** — no parse error; only a *type* error about the method signature, and a deprecation warning for the `fn meth(self : Type, ..)` spelling |
+
+And the file that fails in the corpus — `moonbit_CppDepend/examples/
+moonbit_demo/core/types.mbt` — is **rejected by the compiler too**, with
+error 3023 on the very same `impl` block, plus "The `pub(all)` modifier is
+not supported here" for its `pub(all) trait`.
+
+So the vendored grammar accepts exactly the `impl` forms the current
+compiler accepts, and rejects the one the compiler rejects: **the scanner's
+parse warning on that file is correct**, and the file is not analysed
+because the compiler would not compile it either. The grammar was **not**
+changed in this round, and the earlier suspicion — that the vendored
+grammar was behind the language — is **withdrawn**.
+
+The scanner parses the compiler-accepted spelling with **0** warnings, which
+is the other half of the same measurement.
+
+---
+
+## 6. What the corpus says about the "a non-literal argument is user input" convention
+
+Three rules in the pack read an argument that is **not a string literal** as
+**untrusted input**, with the predicate `not_has_prefix(arg, "\"")`:
+
+| the rule | the predicate | on this corpus |
+| --- | --- | ---: |
+| `C006` (`fopen`) | `not_has_prefix(arg, "\"")` | **13** findings, **13** false positives |
+| `MB001` (`@process.run`) | `not_has_prefix(arg, "\"")` | **6** findings, **6** false positives |
+| `JS010` (`fs.readFile`) | `not_has_prefix(arg, "\"")` | **0** findings — the corpus has no Node tree |
+| `MB002` (`@fs.read_file`) | **no argument predicate at all** — every call is reported | **2** findings, **2** false positives |
+
+Every one of the 19 `C006`/`MB001` findings is a value the program built
+itself, or an argument of its own command line (`fopen(argv[1], "r")` in a
+local admin tool) — never a value that arrived in a request. The convention
+cannot tell "computed from the request" from "computed from a constant", so
+on this corpus it is **19 of 19 wrong**.
+
+**The convention was not changed in this round.** It is a whole-pack
+decision: the host-side predicates are ANDed and carry no regex, so an OR
+needs tree-sitter's own predicate inside the query, and "is this value
+attacker-controlled" is not a question a predicate can answer. What this
+round does is **measure** it: on 1173 files of security-tool code, the
+convention produced 19 findings and 19 of them were false. That is a number
+the next version has to answer for, not a patch this round is allowed to
+make quietly.
+
+---
+
+## 7. Reproduce
+
+```sh
+# the scanner
+moon build --target native apps/scan
+
+# one sweep, one tree at a time -- the scanner reads only the ROOT-level
+# ignore file, so a sweep of the parent directory counts every project's
+# ignored files as skips
+for d in D:/src/qoder/Projects/*/; do
+  n=$(basename "$d")
+  _build/native/debug/build/apps/scan/scan.exe "$d" \
+    --format console,json --out "_build/qa/qoder/$n" --fail-on never
+done
+
+# the two sweeps, and the diff between them
+python _build/qa/qoder/compare_sweeps.py
+
+# the compiler is the authority on what MoonBit accepts
+moon check   # in a package holding the source in question
 
 # the gate
 bash scripts/verify.sh
