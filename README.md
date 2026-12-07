@@ -123,11 +123,13 @@ that says whether the build should be blocked.
   The same input twice produces **byte-identical** output. Measured: three
   consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
   `findings.json` —
-  `3FF533D1C8E158C65AE6C5F9C4D56537FBB6C5CE57D5E9E73DB12D0865C16502` — and so
-  does a run of the **wasm** build over the same tree, and so does a run of the
-  **published 0.4.7** artifact over the same tree: three builds, one digest,
-  because the native build, the wasm build and the file the registry serves
-  compute the same bytes.
+  `5AFEAF992116C21E1B9429910E5605FBB85646F723CE3249063D82EF8EEBAB33` — and so
+  does a run of the **wasm** build over the same tree: two builds, one digest.
+  The **published 0.4.7** artifact over the same tree hashes to
+  `3FF533D1C8E158C65AE6C5F9C4D56537FBB6C5CE57D5E9E73DB12D0865C16502`, and the
+  two files are the same length and differ in exactly **one byte**, the version
+  string ('7' against '8') — because the native build, the wasm build and the
+  file the registry serves compute the same bytes.
 
   That digest moves with the release, and with **two** things, not one: the
   analyzer version the report carries, and the tree, because the rule pack's
@@ -242,7 +244,7 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.7
+  LunaShield 0.4.8
   files: 56 scanned, 17 skipped, 8 raw hits
   findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
   ...
@@ -308,7 +310,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.7`) that declares the sources, sinks and propagation
+  package version `0.4.8`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -374,14 +376,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.7
+moon add riantr/LunaShield@0.4.8
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.7",
+  "riantr/LunaShield@0.4.8",
 }
 ```
 
@@ -456,13 +458,21 @@ can be wrong**.
 moonx riantr/LunaShield@latest <target> [flags]
 ```
 
-**The flags come AFTER the coordinate.** `moonx` reads its own options
-before the package, and everything after the package is the program's own
-argument list. MEASURED: `moonx riantr/LunaShield@0.4.6 . --format markdown
---out <dir>` writes the report; the same flags written BEFORE the package
-(`moonx riantr/LunaShield@0.4.6 --format markdown --out <dir> .`) are
-consumed by `moonx` itself and the run fails. So a flag that "moonx does not
-accept" is usually a flag in the wrong place.
+**The flags come AFTER the coordinate** — that is the contract, and it is what
+the peer analyzer publishes too. `moonx` reads its own options before the
+package, and everything after the package is the program's own argument list;
+`moonx` has no `--format` and no `--out` of its own. MEASURED on the published
+0.4.7: the two orders happen to agree —
+`moonx riantr/LunaShield@0.4.7 . --format markdown --out <dir>` and
+`moonx riantr/LunaShield@0.4.7 --format markdown --out <dir> .` produce
+byte-identical Markdown reports over the same tree
+(`E5959BB633281D6C8D27599E02B56099BA7245021425E229689DF0BECE4C6EEA`) — because
+the program's target slot is the first argument that is not an option. What
+does fail is the invocation with **no** target:
+`moonx riantr/LunaShield@0.4.7 --format markdown --out <dir>` exits **2** and
+prints the program's usage text, because there is nothing left to scan. So a
+flag that "moonx does not accept" is usually a missing target, not a flag in
+the wrong place.
 
 This is the same shape `riantr/LunaFlow@latest` publishes, so the two analyzers
 take the same invocation:
@@ -505,7 +515,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.4.7
+LunaShield 0.4.8
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -563,7 +573,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.7
+LunaShield 0.4.8
 files: 56 scanned, 17 skipped, 8 raw hits
 findings: 2 (critical 0, high 2, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -578,7 +588,7 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.7
+LunaShield 0.4.8
 files: 252 scanned, 0 skipped, 85 raw hits
 findings: 85 (critical 0, high 61, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -613,7 +623,7 @@ The same target, the first lines of the Markdown report (measured output,
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.4.7 |
+| Analyzer | LunaShield 0.4.8 |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -643,7 +653,7 @@ A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.7",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.8",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}},
  {"id":"MB001","shortDescription":{"text":"Command injection: process.run with untrusted command"}}]}},
@@ -847,7 +857,7 @@ endings and the registry serves the blobs as they are.
   measure this class of thing, because each fixture is a handful of
   hand-written lines. **The registry's package of that version is a different
   tree** — 218 `.mbt` files, no Python files — and the published 0.4.5 reports
-  **0** findings on it, as does this tree's 0.4.7 build.
+  **0** findings on it, as does this tree's 0.4.8 build.
 - **The C front end is measured on one tree, and the C rules are not covered
   by the fixture gate the way the other rules are.** Measured on
   `riantr/moonbit_openssh@0.2.4` — a tree with **68** C/H files — **60** of
@@ -1025,7 +1035,7 @@ on this tree's build scanning the same module — every count agrees, and only
 the version line differs:
 
 ```text
-LunaShield 0.4.7
+LunaShield 0.4.8
 files: 416 scanned, 112 skipped, 91 raw hits
 findings: 88 (critical 0, high 64, medium 21, low 3, info 0)
 warnings: 9
