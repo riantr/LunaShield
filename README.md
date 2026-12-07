@@ -957,9 +957,9 @@ changed by the version string and this README — no code — and the published
 0.4.8 artifact asks for 105: the runtime that built it hands out
 `env/get_env_var` from `moonbitlang/core` and `args_get`/`args_sizes_get` from
 WASI, where the pinned toolchain routes both through `__moonbit_fs_unstable`.
-So the registry's builder is **not** the pinned toolchain, and a reader's host
-has to satisfy the contract the published artifact states, not the one this
-tree's build states.
+So the published artifact's contract is a fact about **that** build, and a
+reader's host has to satisfy the contract the published artifact states, not
+the one this tree's build states.
 
 That same published file is **5,830,917 B**, where the published 0.4.7 artifact
 was **5,853,603 B**. Its SHA-256 is
