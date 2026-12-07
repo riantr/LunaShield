@@ -124,8 +124,10 @@ that says whether the build should be blocked.
   consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
   `findings.json` —
   `3FF533D1C8E158C65AE6C5F9C4D56537FBB6C5CE57D5E9E73DB12D0865C16502` — and so
-  does a run of the **wasm** build over the same tree, because the native build
-  and the wasm build compute the same bytes.
+  does a run of the **wasm** build over the same tree, and so does a run of the
+  **published 0.4.7** artifact over the same tree: three builds, one digest,
+  because the native build, the wasm build and the file the registry serves
+  compute the same bytes.
 
   That digest moves with the release, and with **two** things, not one: the
   analyzer version the report carries, and the tree, because the rule pack's
@@ -943,12 +945,12 @@ same **109 symbols**: read out of the published `LunaShield.wasm` with the same
 helper, the section is `moonbitlang/async` 94, `__moonbit_fs_unstable` 13 and
 `wasi_snapshot_preview1` 2, and this tree's release build asks for the same 109.
 
-MEASURED on the published **0.4.6** artifact — the file the registry serves,
-`~/.moon/registry/cache/assets/riantr/LunaShield/0.4.6/LunaShield.wasm` —
-it is **5,843,189 B**, where the published 0.4.5 artifact was **5,842,971 B**.
-Its SHA-256 is **c8f559138c7c48ed1c8787f7169b65d62d88ef621a205dc8121c3eb2296cb62c**,
+MEASURED on the published **0.4.7** artifact — the file the registry serves,
+`~/.moon/registry/cache/assets/riantr/LunaShield/0.4.7/LunaShield.wasm` —
+it is **5,853,603 B**, where the published 0.4.6 artifact was **5,843,189 B**.
+Its SHA-256 is **be451627e9565618143ccecbedb676effbc735e95cb6854f9fbeff69866f40bb**,
 while the registry's own `checksum` for the version is
-**d3134fb9fb24400f86c0918684d63aa9a937cafea1ca024f7dac718fc0aec589** — the two
+**d884cae274d4890847c3abccd135ea67c5c906096aa42d95e810f43e27a15748** — the two
 are over different files, and the registry's is the one it publishes.
 
 The registry builds the artifact itself, so the published file is **not**
