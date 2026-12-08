@@ -1252,9 +1252,14 @@
         "value": "@fs"
       },
       {
-        "kind": "text_equals",
+        "kind": "contains",
         "capture": "fn",
-        "value": ".read_file"
+        "value": "read_"
+      },
+      {
+        "kind": "not_contains",
+        "capture": "fn",
+        "value": "read_dir"
       },
       {
         "kind": "not_has_prefix",
@@ -1262,7 +1267,7 @@
         "value": "\""
       }
     ],
-    "message": "Path traversal: fs.read_file with untrusted path",
+    "message": "Path traversal: an fs read with an untrusted path",
     "enabled": true
   },
   {

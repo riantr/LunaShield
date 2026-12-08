@@ -3,7 +3,7 @@
   "version": "0.4.8",
   "analyzer_min_version": "0.4.8",
   "rules_file": "rules.json",
-  "rules_sha256": "f67f75b61b8253f7030d36b52a0eefd3f816561eb2b7d8cddfd2aa0f64bb8d94",
+  "rules_sha256": "7e6d41168dd4b08a1db6c5771ff4add072f15060aa250af73892d9a7b103f4d5",
   "taint_file": "taint.json",
   "taint_sha256": "60f8dc57684df6b8b35a47dc4a53490a421231a2170fa5f20feb402e46eabb1d"
 }

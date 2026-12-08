@@ -64,24 +64,42 @@ def main() -> int:
     for rule_dir in rules:
         expected = json.loads((rule_dir / "expected.json").read_text(encoding="utf-8"))
         rid = expected["rule_id"]
-        pos_path = next(rule_dir.glob("positive.*")).name
+        # A rule may have more than one positive FILE. Two positive cases in
+        # ONE file would not do: the rule's snippet is a constant, so both
+        # findings carry the same fingerprint and the per-(path, fingerprint)
+        # dedupe keeps one of them. A second file has its own path, so both
+        # findings survive and both can be checked.
+        pos_paths = sorted(p.name for p in rule_dir.glob("positive*.*"))
         neg_path = next(rule_dir.glob("negative.*")).name
 
         def hits(name):
             prefix = "%s/%s" % (rid, name)
             return [f for f in findings if f["rule_id"] == rid and f["primary"]["path"] == prefix]
 
-        pos_hits = hits(pos_path)
+        pos_hits = [f for name in pos_paths for f in hits(name)]
         neg_hits = hits(neg_path)
         false_positives += len(neg_hits)
 
         if len(pos_hits) == expected["positive_findings"]:
             detected += 1
-            got_lines = [f["primary"]["line"] for f in pos_hits]
-            if got_lines != expected["positive_lines"]:
-                problems.append(
-                    "%s: positive lines %s, expected %s" % (rid, got_lines, expected["positive_lines"])
-                )
+            spec = expected["positive_lines"]
+            if isinstance(spec, dict):
+                # one entry per positive FILE: {file name: [lines]}
+                got = {}
+                for f in pos_hits:
+                    got.setdefault(f["primary"]["path"].split("/")[-1], []).append(
+                        f["primary"]["line"]
+                    )
+                if got != spec:
+                    problems.append(
+                        "%s: positive lines %s, expected %s" % (rid, got, spec)
+                    )
+            else:
+                got_lines = [f["primary"]["line"] for f in pos_hits]
+                if got_lines != spec:
+                    problems.append(
+                        "%s: positive lines %s, expected %s" % (rid, got_lines, spec)
+                    )
         else:
             problems.append(
                 "%s: detected %d, expected %d" % (rid, len(pos_hits), expected["positive_findings"])

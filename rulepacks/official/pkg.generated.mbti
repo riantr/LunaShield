@@ -6,7 +6,7 @@ pub const MANIFEST_VERSION : String = "0.4.8"
 
 pub const PACK_VERSION : String = "0.4.8"
 
-pub const RULES_SHA256 : String = "f67f75b61b8253f7030d36b52a0eefd3f816561eb2b7d8cddfd2aa0f64bb8d94"
+pub const RULES_SHA256 : String = "7e6d41168dd4b08a1db6c5771ff4add072f15060aa250af73892d9a7b103f4d5"
 
 pub const RULE_COUNT : Int32 = 84
 

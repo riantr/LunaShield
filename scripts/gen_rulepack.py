@@ -511,13 +511,37 @@ RULES = [
     # main.mbt:5`, `p0-spike/moonbit-grammar/rules_check/main.mbt:107`,
     # `p0-spike/moonbit-grammar/verify/main.mbt:11`, and two under
     # `sast-mbt/` -- and all five were visible in the report.
+    #
+    # The rule now names the whole `@fs` READ family, not one API of it. The
+    # pack's path-traversal boundary is the READ side -- there is NO write-side
+    # path rule in any of the 13 languages -- and the MoonBit stdlib has more
+    # than one read API, so naming one of them left the rest of the family
+    # invisible. `contains` is the pack's own way of naming a family (CFG001
+    # names every key that contains "password", CFG006 every key that contains
+    # "token"), and it needs no regex: the method name of `@fs.read_file` is
+    # ".read_file", so "read_" matches the read family and not `@fs.readdir`.
+    #
+    # A DIRECTORY LISTING is not a file read, and the rule does not take it:
+    # the two spellings of the listing are `read_dir` (the current stdlib) and
+    # `readdir` (the older one), and the first would match the prefix. The
+    # `not_contains` closes that, so the rule means the same thing under both
+    # spellings -- and the pack's other path rules are content reads too
+    # (`JS010` `fs.readFile`, `C006` and `CPP005` `fopen`).
+    #
+    # MEASURED on riantr/Workbuddy (69 trees): `@fs.read_text` is called **38**
+    # times in **22** files across **11** trees, and **32** of those calls take
+    # a path that is NOT a string literal -- the exact shape MB002 already
+    # reports for `@fs.read_file`. MEASURED on THIS tree: seven calls of its
+    # own were invisible to its own scanner, in `libs/cache/cache.mbt`,
+    # `libs/source-file/discover.mbt`, `libs/orchestrator/tree.mbt`,
+    # `src/command/backend.mbt` and `apps/rules-validate/main.mbt`.
     (
         "MB002", "moonbit", "high", [22], ["A01:2021"], MB_CALL_PKG,
-        [p("text_equals", "pkg", "@fs"), p("text_equals", "fn", ".read_file"),
-         cond("arg")],
-        "Path traversal: fs.read_file with untrusted path",
+        [p("text_equals", "pkg", "@fs"), p("contains", "fn", "read_"),
+         p("not_contains", "fn", "read_dir"), cond("arg")],
+        "Path traversal: an fs read with an untrusted path",
         'fn main {\n  let d = @fs.read_file(user_path)\n}\n',
-        'fn main {\n  let d = @fs.write_file(path, data)\n  let e = @fs.read_file("config/rules.json")\n}\n',
+        'fn main {\n  let d = @fs.write_file(path, data)\n  let e = @fs.read_file("config/rules.json")\n  let f = @fs.read_text("config/rules.json")\n  let g = @fs.read_dir(some_dir)\n}\n',
     ),
     (
         "MB003", "moonbit", "high", [798], ["A07:2021"], MB_CONST_STR,
@@ -778,7 +802,37 @@ EXT = {
 
 # MoonBit snippets are already complete source files; only two put the
 # offending node on line 1 instead of line 2.
-MB_POSITIVE_LINES = {"MB003": 1, "MB008": 1}
+MB_POSITIVE_LINES = {"MB003": [1], "MB008": [1]}
+
+# A rule may carry a second positive case in a SECOND FILE. Two positive
+# cases in ONE file would not do: the rule's snippet is the constant "@fs",
+# so both findings carry the same fingerprint and the per-(path, fingerprint)
+# dedupe keeps one of them -- the limitation the QA ledger measures as "one
+# finding per file, when the rule's snippet is a constant", and one that is
+# deliberately not repaired (it is a decision about the gate). A second FILE
+# has its own path, so both findings survive and the gate can check both.
+#
+# MB002 is the rule that needs it: the `@fs` READ family has five APIs, and
+# the rule now names the family with one predicate, so the gate has to see a
+# case for a member other than `read_file`.
+#
+# The path argument of the second case is `user_path`, and that is not a free
+# choice. The taint manifest declares `var_user_path` as a moonbit SOURCE (a
+# lowercase identifier containing "user_path"), and `check_sharded.py` pins
+# that EVERY positive fixture survives `strict`: a fixture whose path has no
+# declared source is PRUNED by the taint analysis, so it is reported in the
+# default mode and MISSING in `strict`, and the gate fails.
+# MEASURED 2026-12-09: the first gate run on this tree stopped at step 11 with
+# "strict pruned declared positives: ['MB002/positive_read_text.mbt']".
+EXTRA_POSITIVE_FILES = {
+    "MB002": [
+        (
+            "positive_read_text.mbt",
+            "fn main {\n  let e = @fs.read_text(user_path)\n}\n",
+            [2],
+        ),
+    ],
+}
 
 
 def wrap(language: str, body: str) -> str:
@@ -975,15 +1029,31 @@ def build():
         base = FIXTURES / rid
         files[base / ("positive." + ext)] = wrap(lang, pos)
         files[base / ("negative." + ext)] = wrap(lang, neg)
-        first_line = MB_POSITIVE_LINES.get(
-            rid, 2 if lang in ("java", "json", "moonbit") else 1
+        # A rule's positive fixture may carry more than one positive case, so
+        # the expectation is a LIST of lines, and the count follows it.
+        lines = MB_POSITIVE_LINES.get(
+            rid, [2] if lang in ("java", "json", "moonbit") else [1]
         )
-        expected = {
-            "rule_id": rid,
-            "positive_findings": 1,
-            "negative_findings": 0,
-            "positive_lines": [first_line],
-        }
+        extra = EXTRA_POSITIVE_FILES.get(rid, [])
+        for name, body, _extra_lines in extra:
+            files[base / name] = wrap(lang, body)
+        if extra:
+            per_file = {"positive." + ext: list(lines)}
+            for name, _body, extra_lines in extra:
+                per_file[name] = list(extra_lines)
+            expected = {
+                "rule_id": rid,
+                "positive_findings": 1 + len(extra),
+                "negative_findings": 0,
+                "positive_lines": per_file,
+            }
+        else:
+            expected = {
+                "rule_id": rid,
+                "positive_findings": len(lines),
+                "negative_findings": 0,
+                "positive_lines": lines,
+            }
         files[base / "expected.json"] = json.dumps(expected, indent=2) + "\n"
     return files
 

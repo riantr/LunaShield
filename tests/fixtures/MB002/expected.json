@@ -1,8 +1,13 @@
 {
   "rule_id": "MB002",
-  "positive_findings": 1,
+  "positive_findings": 2,
   "negative_findings": 0,
-  "positive_lines": [
-    2
-  ]
+  "positive_lines": {
+    "positive.mbt": [
+      2
+    ],
+    "positive_read_text.mbt": [
+      2
+    ]
+  }
 }
