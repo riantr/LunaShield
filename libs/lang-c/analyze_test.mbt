@@ -480,3 +480,61 @@ test "lang-c: a free followed by a return is not a use after free" {
   )
   assert_eq(real.hits.length(), 1)
 }
+
+///|
+/// A `__declspec` in a BLOCK-SCOPE declaration opens the specifier list, and
+/// the statement parser is the only place that did not accept it: the
+/// file-scope declaration, the struct member and the parameter list all
+/// carried the token, a local variable did not.
+///
+/// MEASURED on riantr/Workbuddy/moonbit_winappdbg: `win32_shim.c` declares
+/// `__declspec(align(16)) CONTEXT ctx;` and the front end failed with
+/// "Unexpected token KwDeclspec at line 509" -- the whole file, 730 lines, got
+/// no IR analysis, so the rules below ran on nothing. The allocation in this
+/// test is INSIDE the function that carries the annotation, so a front end
+/// that cannot parse it reports nothing at all: the finding count is a
+/// false negative, not a clean file.
+test "lang-c: a block-scope __declspec declaration parses" {
+  let cabs = @frontc.parse_c_source(
+    "void f(void) {\n  __declspec(align(16)) char pad[16];\n  pad[0] = 0;\n}\n",
+    "declspec.c",
+  ) catch {
+    @frontc.ParseError(msg) => abort("parse failed: \{msg}")
+  }
+  let cil_file = @frontc.conv_file(cabs) catch {
+    @frontc.ConversionError(msg) => abort("conversion failed: \{msg}")
+  }
+  @cil.compute_file_cfg(cil_file)
+  assert_eq(cil_file.globals.length(), 1)
+}
+
+///|
+/// The same arm carries the GNU spelling, which is the same shape:
+/// `__attribute__((unused)) int x;` in a block is a declaration whose
+/// specifier list opens with an annotation.
+test "lang-c: a block-scope __attribute__ declaration parses" {
+  let cabs = @frontc.parse_c_source(
+    "void f(void) {\n  __attribute__((unused)) int x = 0;\n  (void)x;\n}\n", "attribute.c",
+  ) catch {
+    @frontc.ParseError(msg) => abort("parse failed: \{msg}")
+  }
+  let cil_file = @frontc.conv_file(cabs) catch {
+    @frontc.ConversionError(msg) => abort("conversion failed: \{msg}")
+  }
+  @cil.compute_file_cfg(cil_file)
+  assert_eq(cil_file.globals.length(), 1)
+}
+
+///|
+/// The point of the parse: the IR rules must SEE the allocation that sits
+/// next to the annotation. MEASURED on the same file: the unchecked `malloc`
+/// in `win32_shim.c` was invisible because the file did not parse at all.
+test "lang-c: C009 sees an allocation next to a __declspec local" {
+  let rule = ir_rule("C009", "unchecked malloc")
+  let result = @lang-c.analyze(
+    "x.c",
+    "void f(void) {\n  __declspec(align(16)) char pad[16];\n  int *p = malloc(4);\n  *p = 1;\n}\n",
+    [rule],
+  )
+  assert_eq(result.hits.length(), 1)
+}

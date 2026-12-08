@@ -88,6 +88,24 @@ Behavioural patches, all measured:
   (`instr_falls_through`) reads -- it is not a type qualifier, so it does not
   belong to the type.
 
+- **A `__declspec` in a BLOCK-SCOPE declaration is accepted** (`parser.mbt`).
+  `__declspec(align(16)) CONTEXT ctx;` inside a function body opens the
+  declaration's specifier list with an annotation. The token was already
+  known and already handled in nine places -- the declaration's specifier
+  list, the struct and union members, the struct field, the enumerator, the
+  trailing attribute list, the pointer declarator, the parenthesised
+  declarator, and the two label forms -- but the STATEMENT parser had no arm
+  for it, and it is the statement parser that reads a local variable. So the
+  front end failed with "Unexpected token
+  KwDeclspec", and the whole file lost its IR analysis. MEASURED on
+  `riantr/Workbuddy/moonbit_winappdbg`: `win32_shim.c` declares
+  `__declspec(align(16)) CONTEXT ctx;` at line 509 and the front end failed
+  there -- **730** lines of C, including the file's two `free` calls, got no
+  `C009`/`C010` analysis. The annotation is carried in the specifier list as
+  an attribute, the way `__attribute__` is; its MEANING (the alignment, the
+  `dllexport`) is not modelled, because the analysis needs the structure of
+  the code and not its layout.
+
 Still not supported, and it is a whole subsystem rather than a patch: the
 front end does **not** expand macros, and it does not run the C
 preprocessor. A macro invocation that expands to a statement therefore fails

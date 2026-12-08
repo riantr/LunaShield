@@ -1763,6 +1763,23 @@ pub fn Parser::parse_statement(self : Parser) -> CabsStatement raise ParseError 
       let _ = self.advance()
       Nop(loc)
     }
+    KwDeclspec | KwAttribute => {
+      // A BLOCK-SCOPE declaration whose specifier list OPENS with an
+      // annotation: `__declspec(align(16)) CONTEXT ctx;` inside a function
+      // body. The annotation is carried in the specifier list -- `parse_specifier`
+      // has had a branch for it since the `__declspec` token was added -- so
+      // the declaration itself is the ordinary path. The statement parser is
+      // the only place that was missing it: the file-scope declaration, the
+      // struct member and the parameter list all accepted the token, and a
+      // local variable did not.
+      //
+      // MEASURED on riantr/Workbuddy/moonbit_winappdbg: `win32_shim.c` declares
+      // `__declspec(align(16)) CONTEXT ctx;` and the front end failed with
+      // "Unexpected token KwDeclspec at line 509" -- the WHOLE file, 730 lines,
+      // got no IR analysis, so `C009` and `C010` ran on nothing.
+      let decl = self.parse_declaration()
+      StatDefinition(decl)
+    }
     Ident(name) =>
       if self.peek_next_token() is Colon {
         let _ = self.advance()
