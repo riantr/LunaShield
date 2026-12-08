@@ -1907,3 +1907,509 @@ bash scripts/verify.sh
 ```
 
 
+# The Workbuddy corpus round, second time — the two trees that arrived after, the `@fs` read family, and a C file the front end could not read
+
+**Date:** 2026-12-08.
+**Corpus:** `D:\src\Workbuddy` — **69** trees. The 12-06 section above measured
+**67**.
+**Tool:** this tree, **0.4.8** plus the two repairs this document describes.
+**Scanner:** `_build/native/debug/build/apps/scan/scan.exe` (native).
+
+The 12-06 section is left exactly as it was measured — a dated measurement is a
+measurement of that day. This one re-runs the same sweep over the corpus as it
+stands, covers the two trees that arrived since, and records the two repairs
+the corpus asked for.
+
+## 1. What was measured
+
+| | the number |
+| --- | ---: |
+| the trees | **69** |
+| the files the scanner **read** | **1,473** |
+| the files it **skipped**, with a reason | **1,411** |
+| the corpus's own source files | **1,517** |
+| the findings, `--taint strict` | **97** → **116** |
+| the findings, `--taint report` | **116** → **140** |
+| the findings **removed**, strict | **0** |
+| the findings **added**, strict | **19** — all of them `MB002`, and §6 says what they are |
+| the findings **added**, report | **24** — the same rule, with the weak verdicts `strict` prunes |
+| the parse warnings over the corpus | **76** (was **77**) |
+
+## 2. The 67 old trees reproduce, byte for byte
+
+The claim to check is not "the same numbers" but "**the same rows**". The two
+sweeps of 12-08 and the two of 12-06 were compared **row by row**:
+
+| | the rows on 12-06 | the rows on 12-08 |
+| --- | ---: | ---: |
+| `--taint strict` | **96** | **96** — identical, row for row |
+| `--taint report` | **115** | **115** — identical, row for row |
+
+**And that holds although the corpus moved under the scanner.** Two of the 67
+trees were edited after the 12-06 round: `moonbit_TCPViewer` (7 files, 12-07
+22:38–22:46) and `moonbit_ProcMon` (1 file, 12-07 22:32). The sharpest
+instance is the one the 12-06 section names — the false positive of §4.1 there,
+`C009` on `moonbit_TCPViewer/src/native.c:1013` — and **the corpus's own file
+has moved**: the `malloc` that the finding was about is now on line **1024**:
+
+```c
+1023:     if (fsz > 0 && fsz < 4 * 1024 * 1024) {
+1024:       char *p = (char *)malloc((size_t)fsz + 1);
+1025:       if (p) {
+```
+
+The **pre-repair** scanner follows the file to its new line and reports
+`C009 src/native.c:1024:1`; the **current** one cancels it, because the guard
+is on the next line. So the row does not move — the two builds agree, and they
+agree for the reason the 12-06 round gave.
+
+## 3. The drift, attributed
+
+| | 12-06 | 12-08 | the difference |
+| --- | ---: | ---: | --- |
+| the files read | **1,423** | **1,473** | **+50** = the two new trees (28 + 22) |
+| the files skipped | **1,362** | **1,411** | **+49** = the two new trees (22 + 26) **+1** |
+| the corpus's own source files | **1,467** | **1,517** | **+50** = the two new trees |
+
+The **+1** is `moonbit_TCPViewer/.workbuddy/memory/2026-12-07.md`, and it is
+attributed, not inferred: the file was **created** 2026-12-07 22:46, and the
+scanner's own report of that tree names it, with the reason
+`unregistered-language`:
+
+```
+.workbuddy/memory/2026-12-07.md (unregistered-language)
+```
+
+## 4. The two new trees
+
+Before this round's repairs (§6 adds one finding to one of them):
+
+| the tree | created | read | skipped | findings | warnings |
+| --- | --- | ---: | ---: | ---: | ---: |
+| `moonbit_Acunetix` | 2026-12-06 22:46 | **28** | **22** | **0** | **0** |
+| `moonbit_BurpSuiteProfessional` | 2026-12-08 20:42 | **22** | **26** | **1** | **0** |
+
+**`moonbit_Acunetix`'s zero is a measured true negative, not a silent skip.**
+The tree holds 25 `.mbt` files and its scanner read 28 of its 50 own files, so
+the files were read. It has **no** `@process.run`, **no** `@fs.read_file` and
+**no** `eval`/`exec` — the sinks the 84 rules name — and its three
+`@fs.read_text` calls take a **variable** (`path[:]`, a path the program built
+from a directory and a name it read out of that directory), which is not a
+string literal, so the rule of §6 reports one of them: after the repair the
+tree carries **1** finding, `MB002` on `scan/persist.mbt:259`.
+
+## 5. The one new finding, and what it is
+
+Before this round's repairs, the two new trees brought exactly **one** finding:
+
+```
+moonbit_BurpSuiteProfessional | CFG007 | config/burp.example.json | 24 | 9 | high
+```
+
+`CFG007` is "Wildcard host binding", CWE-942, and its own golden fixture
+writes its contract down: a configuration pair whose key contains `host` and
+whose value contains `*`. The corpus's line 24 is
+
+```json
+23:         "action": "Exclude",
+24:         "host": "*",
+25:         "path_prefix": "/static",
+```
+
+— so it **matches the rule's contract exactly**, and by the rule's own
+fixture it is a **true positive**.
+
+**But it is not what the rule's message says.** The message says *binding*,
+and the thing the rule found is a **scope filter**: `moonbit_BurpSuiteProfessional`'s
+own `scope/scope.mbt:80` says that a host of `*` means *all hosts* for a
+scope rule, and the proxy's actual bind is the loopback address the config
+carries (`"listen": "127.0.0.1:8080"`).
+
+**This round did not repair it, and the reason is worth naming.** The rule's
+two predicates are `contains(key, "host")` and `contains(val, "*")`, and the
+host-side predicates are **ANDed** and carry no regex, so they cannot tell a
+scope filter's wildcard from a bind's wildcard. Narrowing the rule would
+change its contract for every user on the strength of **one** sample, and the
+pack's path-traversal boundary is the **read** side in every language — there
+is **no** write-side path rule in any of them. It is written down here and in
+the README instead.
+
+## 6. The `@fs` read family — a blind spot the corpus found on the scanner itself
+
+`MB002` named **one** API: `text_equals(fn, ".read_file")`. The MoonBit stdlib
+has **five** read APIs — `read_file`, `read_text`, `read_binary`,
+`read_file_to_bytes`, `read_lines` — and the other four were invisible to the
+rule. (The stdlib the corpus's trees build against; this tree's own vendored
+`moonbitlang/async` 0.22.9 carries only `read_file`, and the corpus's trees
+carry the newer `@fs.read_text`, `@fs.write_text` and `@fs.read_dir`.)
+
+MEASURED on the 69-tree corpus, before the repair:
+
+| the `@fs` call | the calls | in files | in trees |
+| --- | ---: | ---: | ---: |
+| `@fs.read_file` | **21** | — | — |
+| `@fs.read_text` | **38** | **22** | **11** |
+| `@fs.write_text` | **47** | — | — |
+| `@fs.write_file` | **27** | — | — |
+
+**32** of the 38 `@fs.read_text` calls take a path that is **not** a string
+literal — the exact shape `MB002` already reports for `@fs.read_file`.
+
+**And the scanner had the blind spot on itself.** MEASURED on this tree, seven
+calls of its own were invisible to its own scanner:
+`libs/cache/cache.mbt:209` and `:312`,
+`libs/source-file/discover.mbt:196`, `libs/orchestrator/tree.mbt:51` and `:80`,
+`src/command/backend.mbt:17` and `apps/rules-validate/main.mbt:61`.
+
+**The repair** is two predicates: `text_equals(fn, ".read_file")` becomes
+`contains(fn, "read_")` **and** `not_contains(fn, "read_dir")`. `contains` is
+the pack's own way of naming a family (`CFG001` names every key that contains
+`password`, `CFG006` every key that contains `token`), it needs no regex, and
+the method name of `@fs.read_file` is `.read_file`, so `read_` matches the
+read family and not `@fs.readdir`.
+
+**A directory listing is not a file read, and the rule does not take it.** The
+two spellings of the listing are `read_dir` (the current stdlib) and `readdir`
+(the older one), and the **first** of them matches the prefix — so without the
+second predicate the rule would mean two different things under two
+spellings. MEASURED on the qoder corpus: `moonbit_Merico/source/scan.mbt:134`
+is `@fs.read_dir(directory)`, and with the prefix alone the rule reported the
+listing and dropped the file read at `:179` that it had reported before, in the
+same file. With `not_contains` the listing is out of the rule's scope, the
+file read stays, and the rule means the same thing under both spellings. The
+pack's other path rules are content reads too (`JS010` `fs.readFile`, `C006`
+and `CPP005` `fopen`).
+
+**MEASURED on the qoder corpus** (`D:\src\qoder\Projects`, 43 trees) as well: the
+same 43 trees in the default mode, tree by tree, by SHA-256, against the
+**0.4.8** rule pack — **20** trees are identical and **23** differ, and the
+difference is **61** new `MB002` findings and **0** removed. The qoder corpus
+carries the same `@fs` read family, and the rule's findings grow the same way.
+
+**Those are two measurements, and they are not the same number.** The SHA-256
+compares the console output, and the message is part of it: **21** trees carry
+the same findings and **22** carry new ones, and the twenty-third differing
+tree is `moonbit_Merico`, whose two `MB002` findings are the **same** findings
+with a **reworded message**. MEASURED over the finding identity
+(`path:line:column` plus the rule) instead of the text: **61** added, **0**
+removed, every added one `MB002`.
+
+**The effect, on the corpus:**
+
+| | before | after |
+| --- | ---: | ---: |
+| `--taint strict` | **97** | **116** (**+19**) |
+| `--taint report` | **116** | **140** (**+24**) |
+| findings removed | — | **0** |
+| the new findings' rule | — | `MB002`, every one of them |
+
+The **19** strict findings sit in **19** files across **13** trees. Two of them
+are worth naming, because they show the family rule earning its keep:
+`moonbit_CFFExplorer/cmd/main/main.mbt:102` is `@fs.read_file_to_bytes(path)` —
+the third member of the family, not `read_text` — and
+`moonbit_BurpSuiteProfessional/intruder/intruder.mbt:52` is
+`@fs.read_lines(path)`, the fourth.
+
+**What they are.** They are the same kind of finding the 12-06 round already
+classified, and they fall into two classes:
+
+- **the user's own command line** — `moonbit_WDAC/cmd/main/main.mbt:13` reads
+  `args[1]`, and `moonbit_BurpSuiteProfessional/cmd/burp/main.mbt:231` reads the
+  `--request` flag. The 12-06 round called the identical shape in
+  `moonbit_EMET` "**a true positive**: the path is the user's own command
+  line. The rule's premise holds."
+- **a path the caller supplied** — `moonbit_CFFExplorer`'s `load_pe(path)`,
+  `moonbit_BurpSuiteProfessional`'s `payloads_from_file(path)`,
+  `moonbit_QiAnXin/persist/file.mbt:68`'s `read_text(path)`.
+
+They are **review prompts**, which is what `MB002` has always been: the rule
+cannot tell a path the program built from a path that came from outside, and
+the taint analysis is the designed answer to that. All 19 carry
+**high** confidence.
+
+**One finding per file, and why the fixture cannot hold two.** The rule's
+snippet is the constant `@fs`, so two findings of it in one file carry the
+same fingerprint and the per-`(path, fingerprint)` dedupe keeps one — the
+limitation the 12-06 section measures as "One finding per file, when the
+rule's snippet is a constant", and one that is deliberately **not** repaired
+(it is a decision about the gate). So the golden fixture **cannot** carry two
+positive cases in one file: the second one would never be reported, and the
+gate would be checking a case that cannot fire.
+
+**So the gate grew a case instead.** `scripts/check_golden.py` now accepts
+**more than one positive FILE** per rule, and `scripts/gen_rulepack.py` writes
+the second one. `MB002` carries `positive.mbt` (`read_file`) and
+`positive_read_text.mbt` (`read_text`), each with its own path, so both
+findings survive and both are checked. The gate's verdict on the tree with
+the repair: **84** rules, detection **100.0 %**, false-positive **0.0 %**.
+
+## 7. The four C files that got no IR analysis
+
+The corpus's **13** MCIL parse failures — **12** after the repair of §8 — are
+**9** of the corpus's own deliberately broken fixtures (the embedded scanner
+copy's `C001`–`C006` one-liners, which are a statement and not a function) and
+**4** real files. The 4 are:
+
+| the file | the front end's complaint | the class |
+| --- | --- | --- |
+| `moonbit_winappdbg/win32_shim.c` | `Unexpected token KwDeclspec at line 509` | **a missing parser branch** — §8 |
+| `moonbit_WriteProcessMemory_DebugActiveProcess/src/win32_stub.c:86` | `Expected ';', got identifier 'VirtualAllocEx'` | the macro boundary |
+| `moonbit_TCPDump/src/platform/platform.c:61` | `Expected ';', got '{'` | the macro boundary |
+| `moonbit_ThreadSanitizer/native/mbstub.c:110` | `Expected ';', got '{'` | **both branches of a conditional** — see below |
+
+The two macro ones are the shape the README already writes down — a macro
+where a declaration specifier belongs is an unknown identifier there, so the
+front end reads it as a type name and then wants a `;` — and `MOONBIT_FFI_EXPORT`
+in front of a definition is the README's own example.
+`MBW_WINAPI` is the same thing in the same file (`#define MBW_WINAPI __stdcall`),
+and `MOONBIT_FFI_EXPORT` is not defined anywhere in its tree at all: it comes
+from the MoonBit FFI header, which the scanner never sees.
+
+**The third one is a shape the README does not name, and it is worth naming.**
+`moonbit_ThreadSanitizer/native/mbstub.c` fails on
+
+```c
+#ifdef _WIN32
+static DWORD WINAPI mb_tsan_racy_worker(LPVOID arg) {
+#else
+static void *mb_tsan_racy_worker(void *arg) {
+#endif
+```
+
+MEASURED by bisection, on four probe files: the same function **without** the
+`#ifdef` parses cleanly; with the `#ifdef`/`#else` around two definitions it
+fails with "Expected ';', got '{'". The front end evaluates **no** condition,
+so **both** branches of a conditional are parsed as live code — the second
+definition is read as a statement inside the first function's body.
+
+**This round did not repair it.** Choosing a branch would be a **guess** about
+the target platform, and a guess here is worse than a warning: the scanner
+would analyze the wrong code. Evaluating the condition is the same missing
+**preprocessor** subsystem as macro expansion, and that is a whole subsystem
+rather than a patch.
+
+## 8. The repair: a `__declspec` in a block-scope declaration
+
+`__declspec` was **already** known to the front end — the lexer has had the
+token `KwDeclspec` since the beginning — and the parser already had **nine**
+branches for it: the declaration's specifier list, the struct and union
+members, the struct field, the enumerator, the attribute list, the pointer
+declarator, the parenthesised declarator, and the two label forms.
+
+**The statement parser was the one place that had none**, and the statement
+parser is what reads a **local variable**. So
+`__declspec(align(16)) CONTEXT ctx;` inside a function body stopped the
+declaration's specifier list, and the whole file failed to parse.
+
+MEASURED on `riantr/Workbuddy/moonbit_winappdbg`: `win32_shim.c` declares it
+at line 509, the front end failed there, and **730** lines of C — including
+the file's two `free` calls and eight `memcpy` calls — got **no** `C009`/`C010`
+analysis at all.
+
+**The repair** is one arm in `parse_statement`: a declaration whose specifier
+list opens with an annotation is parsed by the ordinary path, and the
+annotation is carried in the specifier list as an attribute, the way
+`__attribute__` is. Its **meaning** (the alignment, the `dllexport`) is not
+modelled, because the analysis needs the structure of the code and not its
+layout.
+
+**The effect, measured:**
+
+| | before | after |
+| --- | --- | --- |
+| the tree's warnings | **21** | **20** |
+| the MCIL parse failure | `Unexpected token KwDeclspec at line 509` | **gone** |
+| the findings over the whole corpus | **97** | **97** — **identical, row for row** |
+| the unit suite | **313** | **316** — the three new cases |
+
+The twenty warnings that remain on that tree are the **tree-sitter** C
+grammar's — a different component — reporting `syntax error` on the
+`MOONBIT_FFI_EXPORT` macro lines. MEASURED on four probe files: the MCIL
+front end and the tree-sitter grammar fail on **different** things, and the
+tree-sitter one does not know `__declspec` either.
+
+**And it is worth saying what the repair did NOT do: it found no bug.** The
+file it recovered has no `malloc`, no `system()` and no format string, so the
+IR rules had nothing to say about it. The repair buys **coverage**, not
+findings.
+
+## 9. Twenty fixtures that no scanner can read
+
+The corpus's embedded copy of this scanner (`moonbit_KuiwanCodeSecurity/sast-mbt`)
+still uses the **pre-0.1.1 fixture extension**, `.mb`. All **20** of its
+MoonBit golden fixtures — `MB001` through `MB010`, positive and negative — are
+therefore skipped:
+
+```
+sast-mbt/tests/fixtures/MB001/negative.mb (unregistered-language)
+sast-mbt/tests/fixtures/MB002/negative.mb (unregistered-language)
+...
+```
+
+The scanner names the reason, so nothing is silent; but **one rule's whole
+fixture set is invisible** in that copy — including the ten pairs that are
+deliberately vulnerable code. This tree's own extension is `.mbt`, the real
+one, and its 84 fixture directories are read.
+
+## 10. The gate on this tree
+
+**The first run of the gate on this tree FAILED**, at step 11, and the failure
+says more than the pass that followed it.
+
+`scripts/check_sharded.py` pins a contract: every positive fixture the
+official pack declares must survive `strict`. The reason is in the taint
+manifest — `rulepacks/official/taint.json` declares `var_user_path` as a
+moonbit **source** (a lowercase identifier containing `user_path`), and `MB002`
+is a taint **sink** (`capture: arg`). So a positive fixture whose path
+argument is `user_path` is still reported in `strict`, and one whose argument
+is anything else is **pruned**. The new fixture — the second positive **file**
+that the `MB002` repair needs — named its path `other_path`, which no source
+matches, and the gate stopped with:
+
+```
+  strict pruned declared positives: ['MB002/positive_read_text.mbt']
+```
+
+**The repair is in the fixture, not in the manifest.** `taint.json` is
+hand-maintained, and a source named after a fixture would be pollution. The
+manifest already says what a user-supplied path looks like, so the fixture says
+it too: the path argument is `user_path`.
+
+**And the gate's own message was wrong.** `check_sharded.py` printed
+`SHARDED CHECK PASSED` and exited **1** at the same time — the verdict and the
+exit code contradicted each other, and the log's last line said PASSED while
+the gate had stopped. It now prints `SHARDED CHECK FAILED` when it fails. A
+message that contradicts the exit code is worse than no message: it is read as
+the verdict.
+
+**The second run: 14 steps, ALL CHECKS PASSED.**
+
+| the gate | the number |
+| --- | ---: |
+| `moon check` on the four backends | **330 / 330 / 11 / 10 warnings, 0 errors** — unchanged |
+| the unit suite | **316 / 316** on `native` and `wasm` — **+3**, the three new `__declspec` / `__attribute__` cases |
+| the cram suite | **37 / 37** |
+| the golden rule pack | **84** rules, detection **100.0 %**, false-positive **0.0 %** |
+| the coverage gate | `libs/**` aggregates **2277 / 2488 = 91.5 %** (floor 90 %), every file ≥ 75 % |
+| the C IR regression | **26 / 26** — **+3** |
+| the WASM build and the resident daemon | both **PASSED** |
+
+**And the pack's bytes moved.** `rules_sha256` is now
+`7e6d41168dd4b08a1db6c5771ff4add072f15060aa250af73892d9a7b103f4d5` — it **was**
+`f67f75b61b8253f7030d36b52a0eefd3f816561eb2b7d8cddfd2aa0f64bb8d94`, the value
+the 12-06 round recorded. `taint_sha256` did **not** move: it is
+`60f8dc57684df6b8b35a47dc4a53490a421231a2170fa5f20feb402e46eabb1d`, the same
+value the 12-06 round recorded, because this round touched the rules and not
+the taint manifest. **The next release must bump the version**: `rules.json`
+moved.
+
+**And the pack's interface file moved with it.** `rulepacks/official/
+pkg.generated.mbti` carries `RULES_SHA256` as a constant, so it is a
+**generated** file like the rest of the pack, and it is regenerated with
+`moon info -p rulepacks/official` — `moon build` and `moon check` do **not**
+write it. MEASURED: the file was stale after the pack changed, and `moon info`
+put the new digest in it.
+
+## 11. The tree's own digest, and what the published artifact says about it
+
+The README's determinism claim names **three builds over one tree** and one
+digest. This round moved the rule pack, so that claim has to be measured
+again, and the answer is no longer "one digest".
+
+MEASURED over the `tests/fixtures` tree of this tree:
+
+| the build | the SHA-256 of `findings.json` | the findings |
+| --- | --- | ---: |
+| this tree's **native** build | `06E69E49743DEC9329BB1527C4CE215B5C90ACDC7556C8938940B1953513D8DB` | **86** |
+| this tree's **wasm** build (`moon run --target wasm`) | the **same** `06E69E49…` | **86** |
+| the **published 0.4.8** artifact (`moonx riantr/LunaShield@0.4.8`) | `720D61B25243B65C494D12FA339DAE1557F70B7066436FBEB9931E3EAEE4568B` | **85** |
+| a local build of the **`v0.4.8`** tag | the **same** `720D61B2…` | **85** |
+
+**Two builds of this tree agree, and the published 0.4.8 does not — and the
+difference is exactly `MB002`.** Comparing the two reports finding by finding:
+the current tree has **one** finding the 0.4.8 build does not —
+`MB002` on `MB002/positive_read_text.mbt`, the read-family case — and the
+**85** findings they share differ in **one** thing: the message, because the
+0.4.8 pack words the rule `fs.read_file with untrusted path` and this one
+words it `an fs read with an untrusted path`. The fingerprints are identical
+(all **85**), because a fingerprint is `sha256(rule_id + "|" + snippet)` and
+the snippet is `@fs` in both.
+
+**So the rule pack is part of the digest, and a README that quotes a digest is
+quoting a fact about a tree.** The old wording — that the native build, the
+wasm build and the file the registry serves agree — was true when the rule
+pack was the published one, and it stopped being true the moment this tree
+moved the rules.
+
+**Two older digests were re-measured here rather than carried over.** The
+published 0.4.8 artifact over the tree it was published with hashes to
+`5AFEAF992116C21E1B9429910E5605FBB85646F723CE3249063D82EF8EEBAB33`, and the
+published 0.4.7 artifact over the 0.4.7 tree hashes to
+`3FF533D1C8E158C65AE6C5F9C4D56537FBB6C5CE57D5E9E73DB12D0865C16502` — the two
+files are **28,103 B** each and differ in **exactly one byte**, at offset 16:
+`'8'` against `'7'`, the version string.
+
+**And the third one names the tree, because the digest is a fact about a
+tree.** The published 0.4.6 artifact over the **0.4.7** tree hashes to
+`D15E7C081BD836EC17E7049ACA01EA56513E28FB5FDE0FB36BFD3899D10AB6BD` — the
+value the README quotes — and over its **own** tree it hashes to
+`FCEA9BBD75D097ED69114B7E26A1BAAE82D40C13BCF316C62B54E7787B99708A`, because
+that tree's fixture set was smaller: **252** files and **16,670 B**, where the
+0.4.7 tree holds **16,738 B** in the same **252** files. That is where the
+README's stale **16,670 B** came from — a number measured two releases ago and
+never moved when the fixtures grew.
+
+**And the fixture tree's own size was stale in the README.** It said **16,670
+B**. MEASURED over the tree at `v0.4.8` and at `HEAD` — the two are identical,
+`git diff v0.4.8 HEAD -- tests/fixtures` is empty — the tree is **16,738 B** in
+**252** files, and after this round's second positive file it is **16,940 B**
+in **253**. The scan's own `bytes_scanned` says the same number, so the README
+and the report agree on it now.
+
+## 12. Reproduce
+
+```sh
+# the scanner
+moon build --target native apps/scan
+
+# the corpus, one tree at a time, in the two modes
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy \
+  --taint strict --out .tmp-fp/wb-strict.tsv
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy \
+  --taint report --out .tmp-fp/wb-report.tsv
+
+# the same rows as the 12-06 round, which is what "reproduces" means here
+diff .tmp-fp/wb-after-strict.tsv .tmp-fp/wb-strict.tsv
+diff .tmp-fp/wb-after-report.tsv .tmp-fp/wb-report.tsv
+
+# the __declspec repair, on the file it repairs
+scan.exe D:/src/Workbuddy/moonbit_winappdbg --format console --fail-on never
+
+# the __declspec repair, in isolation: four probe files
+#   t1 a macro where a declaration specifier belongs
+#   t2 a pointer-to-void return type
+#   t3 two definitions in the two branches of an #ifdef
+#   t4 a __declspec in a block-scope declaration
+scan.exe .tmp-fp/mcil-probe --format console --fail-on never
+
+# the @fs read family, and the rule pack's own contract
+cat rulepacks/official/rules.json | grep -A6 '"MB002"'
+cat tests/fixtures/MB002/expected.json
+
+# the golden gate, which now checks a second positive FILE
+python scripts/check_golden.py
+
+# the gate step that failed the first time, and its contract
+python scripts/check_sharded.py
+
+# the three builds over one tree, and the digests they give
+scan.exe tests/fixtures --format json --out .tmp-fp/selfcheck --fail-on never
+moon run --target wasm apps/scan -- tests/fixtures --format json --out .tmp-fp/wasm --fail-on never
+moonx riantr/LunaShield@0.4.8 tests/fixtures --format json --out .tmp-fp/moonx-048 --fail-on never
+sha256sum .tmp-fp/selfcheck/findings.json .tmp-fp/wasm/findings.json .tmp-fp/moonx-048/findings.json
+
+# the gate
+bash scripts/verify.sh
+```
+
+
