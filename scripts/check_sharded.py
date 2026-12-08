@@ -178,11 +178,19 @@ def main() -> int:
     else:
         print(f"  strict keeps all {len(off_ids)} positive findings (no taint pruning)")
 
+    # The verdict is printed BEFORE the exit code, and the two must agree.
+    # MEASURED 2026-12-09: this script printed "SHARDED CHECK PASSED" and
+    # exited 1 at the same time, so the log's last line said PASSED while the
+    # gate had stopped. A message that contradicts the exit code is worse than
+    # no message: it is read as the verdict.
+    if not ok:
+        print("SHARDED CHECK FAILED")
+        return 1
     if skipped:
         print(f"SHARDED CHECK PASSED ({skipped} case skipped: no working bash)")
     else:
         print("SHARDED CHECK PASSED")
-    return 0 if ok else 1
+    return 0
 
 
 if __name__ == "__main__":
