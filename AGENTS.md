@@ -305,6 +305,12 @@ that breaks the other side is a change that needs saying out loud.
 - `.github/workflows/release.yml` publishes the **module root** with `moon publish`, triggered by a `v*`
   tag. The tag must equal the `version` in the **root** `moon.mod`; the workflow refuses to publish
   otherwise, and it re-runs the full gate on the tagged commit first
+- **A release is published by CI, never from a local machine.** The local part of a release is the
+  version, the tag and the push; `moon publish` runs in the workflow, on the tagged commit, after the
+  workflow has re-run the gate there. A local `moon publish --dry-run` is the LOCAL check that the
+  registry would accept the build — MEASURED on the 0.4.9 release: it printed `Check passed` and
+  `Server status: 202 Accepted`, and the registry index still held **16** versions afterwards with no
+  0.4.9 among them, so the dry run does NOT create a release
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
   (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.9`
 

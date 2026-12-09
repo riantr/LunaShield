@@ -2901,4 +2901,230 @@ node scripts/qa/wasm_imports.mjs \
   ~/.moon/registry/cache/assets/riantr/LunaShield/0.4.9/LunaShield.wasm
 ```
 
+# The 12-10 round — the representative a file reports, and the one the analysis confirmed
 
+**Date:** 2026-12-10.
+**Corpus:** `D:\src\Workbuddy` — **70** trees. The 70th tree is **live**: it changed at
+00:08 today, **after** the 12-09 round's sweep, so the numbers that section gives for
+it are a measurement of that moment and not of the tree as it stands now.
+**Tool:** this tree, **0.4.9** plus the repair in §3. The repair is **not** in the
+published 0.4.9 — the registry serves one artifact per version, and that one was
+built from `fe806a6`.
+**Scanner:** two native builds of this tree, from the same commit: the **before** one
+with the repair reverted and the **after** one with it.
+
+The 12-06, 12-08 and 12-09 sections are left exactly as they were measured — a dated
+measurement is a measurement of that day.
+
+**The reason this round exists is a representative, not a finding.** A file that
+holds several matches of one rule reports **one** of them — the dedupe is per
+`(path, fingerprint)` — and the one it reported was the **first** in the file. So
+when the taint analysis confirmed the *second* match and could not confirm the
+first, the report showed the weaker claim and **dropped the confirmed one**.
+
+## 1. What was measured
+
+| | the number |
+| --- | ---: |
+| the trees the corpus holds | **70** |
+| the trees that changed under the measurement | **0** — the newest mtime and the file count per tree are the same before and after the A/B |
+| the report-mode rows, before | **156** |
+| the report-mode rows, after | **156** |
+| the report-mode rows that moved | **2 removed, 2 added** — the same two files, one row each |
+| the strict-mode rows, before / after | **130 / 130** — identical row for row |
+| the default-mode console output, Workbuddy | **70 / 70** byte-identical |
+| the default-mode console output, qoder | **43 / 43** byte-identical |
+| the rule pack's `rules_sha256` | **7e6d4116…** — unchanged |
+| the rule pack's `taint_sha256` | **60f8dc57…** — unchanged |
+| the tree's own digest over `tests/fixtures` | **108CD084…** — unchanged from the 12-09 round |
+| the release checklist against this tree | `21 already at 0.4.9`, **0** `STALE`, exit 0 |
+| the same checklist against the **next** release | **1** site `STALE` before the correction of §5, **0** after |
+| the unit tests, native | **320 / 320** — the 12-09 round had **316** |
+
+**The repair changes WHICH row a file reports, not HOW MANY.** The row count is
+**156** before and **156** after, and the strict tables are identical row for row.
+
+## 2. The shape the corpus found
+
+`moonbit_Checkmarx/store.mbt` holds **two** reads, and the taint analysis does not
+treat them alike:
+
+| the site | the call | the verdict |
+| --- | --- | --- |
+| `store.mbt:57` | `@fs.read_text(task_index_path())` — the path is built by a function that takes **no argument**, so nothing reaches it from outside | **LOW** — no source |
+| `store.mbt:97` | `@fs.read_text(path)` where `path = report_path(id)` and `id` is a **parameter** | **HIGH** — confirmed, because a parameter is a source |
+
+MEASURED on that tree, **before** the repair:
+
+| the mode | the finding it names for `store.mbt` |
+| --- | --- |
+| `--taint report` | `MB002` `store.mbt:57:14` **low** |
+| `--taint strict` | `MB002` `store.mbt:97:16` **high** |
+
+**The two modes named different sites of the same file.** The report mode — the mode
+whose whole job is to tell the reader which claims the analysis confirmed — reported
+the claim the analysis could **not** confirm and dropped the one it had confirmed.
+
+`moonbit_ProcMon/cmd/main/main.mbt` is the second instance, and it is the mirror
+image: `main.mbt:218` is `@fs.read_text(path)` where `path` is bound by a **match
+arm**, which the analysis could not confirm (**low**), and `main.mbt:559` is
+`@fs.read_text(p_jsonl)` where `p_jsonl` is built from the **parameter** `root`
+(**high**). Before the repair the file reported `:218`; after it, `:559`.
+
+## 3. The repair
+
+The dedupe's representative is now the **strongest claim** in the group instead of
+the first one in the file. `libs/scoring/scoring.mbt`:
+
+- `confidence_rank` and `stronger_confidence` compare two findings' confidences:
+  `High` > `Medium` > `Low`.
+- `finalize_findings` keeps, for every `(path, fingerprint)` group, the finding
+  with the strongest confidence, and **ties keep the first** in the canonical order.
+- The canonical order is restored after the groups are resolved, because a
+  replacement can move a finding down the file.
+
+**Why the rule pack cannot fix this.** Both reads in `store.mbt` are genuine
+matches of `MB002` — the rule fires on a path that is not a string literal, and
+**both** paths are computed. The 12-06 round reached the same shape the other way
+round: there the masked finding was a **literal** path, so the pack stopped matching
+it and the confirmed one survived. Here the pack has nothing to say about the
+verdict — only the analysis does — so the representative is where the repair belongs.
+The number of findings per file is **not** changed: that is the separate decision the
+12-06 round wrote down and did not take.
+
+**Four unit tests** carry it, in `libs/scoring/scoring_test.mbt`: the group keeps its
+strongest claim; equal claims keep the first; the canonical order survives a
+representative that moves; and the default output does not move.
+
+## 4. What it does not move
+
+- **The default output.** `--taint off` is the default, and every verdict is then the
+  same, so the representative is the first match as before. MEASURED: the console
+  output is **byte-for-byte identical** over the **70**-tree Workbuddy corpus
+  (**70 / 70**) and the **43**-tree qoder corpus (**43 / 43**), tree by
+  tree, by SHA-256 — and it is the build of the **final** tree that was
+  measured, not an earlier build of it; and the tree's own digest over
+  `tests/fixtures` is **108CD084…**, the value the 12-09 round recorded.
+- **The strict mode.** It prunes the weak verdict **before** the dedupe, so the
+  group it sees is already pruned. MEASURED: **130** rows before, **130** rows
+  after, identical row for row.
+- **The rule pack.** `rules.json` and `taint.json` are untouched, and their two
+  digests are the ones the 12-09 round recorded.
+- **The fingerprint.** It is `sha256(rule_id + "|" + snippet)` and it does not move,
+  so `--baseline` matches on exactly what it matched on before.
+- **The count per file.** One finding per file stays one finding per file; the
+  repair chooses **which** one, not **how many**.
+
+## 5. The checklist's count had drifted by one
+
+`scripts/bump_version.py` is the release checklist: it rewrites the version in
+**21** sites and fails when a site does not hold what it expects. The README's
+bare banner site expects **6** occurrences of `LunaShield 0.4.9` — and the
+README holds **7**.
+
+MEASURED: the checklist passes against this tree (`bumped 0.4.8 -> 0.4.9 in 0
+site(s); 21 already at 0.4.9`, exit 0), because its "already bumped" branch
+fires when the new pattern is there **at least** as often as it expects. But the
+next release swaps the patterns, and then the old pattern's count is **7** where
+the checklist expects **6** ⇒ **STALE**. Simulated against the tree:
+`sites that would report STALE in the next release: 1` before the correction and
+**0** after it.
+
+**Where the seventh came from.** The 12-09 round bumped the six occurrences
+that were in the tree at the time and then **wrote the self-check section
+afterwards**, and every example output block carries the banner the scanner
+prints. So this is the D2 lesson again, one release later: **a document written
+after a bump drifts the checklist**, and the checklist only notices when the
+NEXT release runs.
+
+All seven are current-version statements — the scanner's own output banner in an
+example block — so the correction is the **count**, not the text: the expected
+number is now **7**.
+
+**What makes this a finding and not a nit.** The checklist is a contract with the
+tree, and the contract had drifted in the one direction that is invisible today:
+the tree is still valid for 0.4.9, and the next release would have failed on a
+site that was perfectly correct. Two simulations are the guard now — one against
+this tree (`sites that would report STALE: 0`) and one against the next release
+(`sites that would report STALE in the next release: 0`).
+
+## 6. The gate on this tree
+
+`bash scripts/verify.sh` on the tree with the repair: **ALL CHECKS PASSED**, exit 0.
+
+| | the number |
+| --- | ---: |
+| warnings, native / wasm / js / wasm-gc | **330 / 330 / 11 / 10**, **0** errors — the baseline does not move |
+| the unit tests, native / js / wasm / wasm-gc | **320 / 246 / 320 / 245** — four more each than the 12-09 round's **316 / 242 / 316 / 241** |
+| the C IR regression | **26 / 26** |
+| the cram end-to-end | **37 / 37** (2 documents) |
+| the golden rule pack | **84** rules, **100.0%** detection, **0.0%** false positives |
+| the coverage gate | **2288 / 2500 = 91.5%** aggregate over `libs/**` |
+| the sharded scan | the merged report is byte-identical to a single run |
+| the resident daemon | cache reuse, determinism, gate, baseline and shutdown all pass |
+
+## 7. Reproduce
+
+```sh
+# the two builds: the tree with the repair, and the same tree with it reverted
+moon build --target native apps/scan
+cp _build/native/debug/build/apps/scan/scan.exe .tmp-fp/scan-after.exe
+git checkout -- libs/scoring/scoring.mbt
+moon build --target native apps/scan
+cp _build/native/debug/build/apps/scan/scan.exe .tmp-fp/scan-before.exe
+git checkout -- libs/scoring/scoring.mbt   # and restore the patched file
+
+# the corpus, one tree at a time, in the three modes, both builds
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint off \
+  --exe .tmp-fp/scan-before.exe --console-dir .tmp-fp/ab-off-before
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint off \
+  --exe .tmp-fp/scan-after.exe --console-dir .tmp-fp/ab-off-after
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint report \
+  --exe .tmp-fp/scan-before.exe --out .tmp-fp/ab2-rep-before.tsv
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint report \
+  --exe .tmp-fp/scan-after.exe --out .tmp-fp/ab2-rep-after.tsv
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint strict \
+  --exe .tmp-fp/scan-before.exe --out .tmp-fp/ab2-str-before.tsv
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint strict \
+  --exe .tmp-fp/scan-after.exe --out .tmp-fp/ab2-str-after.tsv
+
+# the two tables, and the console bytes
+python .tmp-fp/ab-report.py rows .tmp-fp/ab2-rep-before.tsv .tmp-fp/ab2-rep-after.tsv
+python .tmp-fp/ab-report.py rows .tmp-fp/ab2-str-before.tsv .tmp-fp/ab2-str-after.tsv
+python .tmp-fp/ab-report.py bytes .tmp-fp/ab-off-before .tmp-fp/ab-off-after
+
+# the tree's own digest, which is the default output
+moon build --target native apps/scan
+_build/native/debug/build/apps/scan/scan.exe tests/fixtures \
+  --format json,sarif,junit,html,markdown --out .tmp-fp/selfcheck-1210 --fail-on never
+python .tmp-fp/selfcheck.py .tmp-fp/selfcheck-1210
+
+# the rule pack, which the repair does not touch
+python scripts/gen_rulepack.py --check
+cat rulepacks/official/manifest.json
+
+# the release checklist, against this tree and against the next release
+python scripts/bump_version.py
+python .tmp-fp/simulate-bump.py          # this tree: 0 STALE
+python .tmp-fp/simulate-next-bump.py     # the next release: 0 STALE
+
+# the gate
+bash scripts/verify.sh
+```
+
+## 8. The corpus is not a fixed corpus
+
+The 70th tree changed at **00:08 on 2026-12-10**, after the 12-09 round had swept
+it, and the same build that measured **11** strict and **13** report findings over it
+then measures **14** and **16** now. So a corpus row is a measurement of a **moment**,
+and "the corpus has N findings" is true only for a named moment.
+
+Two things follow, and both are about the measurement rather than the scanner:
+
+- **A tree that moved under a sweep is re-measured, not compared.** The A/B here
+  snapshots the newest mtime and the file count of every tree before and after, and
+  the two snapshots are equal — **no** tree moved while the two builds were being
+  compared, which is what makes the two tables comparable at all.
+- **A new tree's counts are not a reproduction.** The 12-09 section's numbers for
+  `moonbit_Checkmarx` are a measurement of the tree as it stood at that sweep, and
+  they are left exactly as they were measured.
