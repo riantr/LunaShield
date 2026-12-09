@@ -2944,6 +2944,13 @@ first, the report showed the weaker claim and **dropped the confirmed one**.
 **The repair changes WHICH row a file reports, not HOW MANY.** The row count is
 **156** before and **156** after, and the strict tables are identical row for row.
 
+**Every number in this table was measured with the build of the FINAL tree** — the
+one the gate ran on — against a second build of the same tree with the repair
+reverted. The two builds differ only by the repair, and the report-mode table of the
+final build is **row for row the table above**: **2** removed and **2** added against
+the reverted build, and **0** differences against a build that differs only in its
+formatting.
+
 ## 2. The shape the corpus found
 
 `moonbit_Checkmarx/store.mbt` holds **two** reads, and the taint analysis does not
@@ -3030,16 +3037,31 @@ the checklist expects **6** ⇒ **STALE**. Simulated against the tree:
 `sites that would report STALE in the next release: 1` before the correction and
 **0** after it.
 
-**Where the seventh came from.** The 12-09 round bumped the six occurrences
-that were in the tree at the time and then **wrote the self-check section
-afterwards**, and every example output block carries the banner the scanner
-prints. So this is the D2 lesson again, one release later: **a document written
-after a bump drifts the checklist**, and the checklist only notices when the
-NEXT release runs.
+**Where the seventh came from.** MEASURED commit by commit, on the README:
 
-All seven are current-version statements — the scanner's own output banner in an
-example block — so the correction is the **count**, not the text: the expected
-number is now **7**.
+| the commit | `LunaShield 0.4.9` | `LunaShield 0.4.8` |
+| --- | ---: | ---: |
+| `4b26e7f` (before the release) | **0** | **6** |
+| `fe806a6` (the release commit) | **7** | **1** |
+| `0c72c66` (the docs after it) | **8** | **1** |
+| `f337bff` (the D2 repair) | **7** | **0** |
+
+**The release commit is where the drift entered.** It bumped the **six** banners that
+were in the tree, and the **same commit's** new documentation quoted the banner
+**comparatively** — "the only byte that differs is `LunaShield 0.4.8` against
+`LunaShield 0.4.9`" — which is the D2 defect: a historical mention the pattern
+matched. The docs commit after it added one more legitimate current banner (**8**),
+and the D2 repair rewrote the comparative sentence without the `LunaShield ` prefix
+(**7** current banners, **0** historical).
+
+So the tree carries **seven** legitimate current banners — every one of them the
+scanner's own output banner in an example block — where the checklist expected
+**six**. And the drift entered **in the commit that did the bump**: the checklist ran
+on the tree as it was *before* that commit's documentation was written, so it
+validated a state the commit itself no longer had. **A checklist run before the
+documentation of the same commit is a checklist that validates a tree that does not
+exist.** That is the sharpest form of the lesson, and it is why the count is
+corrected here and not left to the next release.
 
 **What makes this a finding and not a nit.** The checklist is a contract with the
 tree, and the contract had drifted in the one direction that is invisible today:

@@ -41,10 +41,11 @@ EDITS = [
     #
     # The bare banner is in SEVEN places, because the scanner PRINTS it and
     # every example output block carries one. The count belongs to the tree,
-    # not to the checklist: a document written AFTER a bump adds one, and the
-    # next release then reports STALE on a site that is perfectly correct.
-    # The 12-10 round found one such drift -- the 12-09 round wrote the
-    # self-check section after its bump -- and corrected the count here.
+    # not to the checklist: the release commit that did the bump also wrote
+    # documentation quoting the banner, and the checklist had already run on
+    # the tree as it was BEFORE that documentation -- so the next release
+    # would report STALE on a site that is perfectly correct. The 12-10 round
+    # measured the drift commit by commit and corrected the count here.
     ("README.md", "LunaShield 0.4.8", "LunaShield 0.4.9", 7),
     ("README.md", "package version `0.4.8`", "package version `0.4.9`", 1),
     (
