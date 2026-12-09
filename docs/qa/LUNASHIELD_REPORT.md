@@ -2560,7 +2560,7 @@ MEASURED over the `tests/fixtures` tree with this tree's 0.4.9 build:
 | `findings.json` | **28,441 B** |
 | `findings.sarif` | **36,947 B** |
 | `junit.xml` | **15,196 B** |
-| `findings.md` | **22,443 B** |
+| `findings.md` | **22,290 B** |
 | `findings.html` | **10,394 B** |
 | the SHA-256 of `findings.json` | `108CD0843F9F9DD1B9C9D080899BED0B61D9E7DC762069A550EE861D92A11F28` |
 | the SHA-256 over the **86** finding rows | `1468056359BA876E5231A90E04BA9E7A861C7696CC90EA964DC76A4B0D319E33` |
@@ -2575,6 +2575,16 @@ measured, and it is the reason the README quotes two digests and not one.
 
 **The wasm build agrees.** MEASURED: this tree's wasm build over the same tree
 hashes to the **same** `108CD0843F…`, so two builds, one digest.
+
+**And `findings.md` is the one size that follows the TARGET SPELLING, so the
+target it was measured with is part of the number.** MEASURED over the same
+tree, twice: the **relative** target `tests/fixtures` gives **22,290 B**, and
+the **absolute** target `D:\…\tests\fixtures` gives **22,443 B** — the
+Markdown prints the target in its title, in §1 and in §10. The other four
+sizes are the same for both spellings. The table above and the README quote
+the **relative** one, which is the target the README's example uses; the
+absolute measurement is written down here so the number is not mistaken for a
+property of the tree.
 
 **And the published 0.4.8 artifact over this same tree still hashes to
 `720D61B25243B65C494D12FA339DAE1557F70B7066436FBEB9931E3EAEE4568B` with
@@ -2758,7 +2768,90 @@ produces its report. This is why every published-artifact measurement above
 goes through `moonx`, and why the README measures the published artifact that
 way and not through a local wasm host.
 
-## 10. Reproduce
+## 10. Two defects an independent check found, and what they were
+
+This release was checked by a **separate reviewer** against the claims above,
+reading the tree and running the scanner itself. It reproduced six of the
+eight claim groups and found **two** defects. Both were in the DOCUMENTATION,
+both were found after the tag was pushed, and both are fixed on `master` here
+— the tag `v0.4.9` keeps the text that was published, and the corrected text
+ships in the next release.
+
+### 10.1 A number that was measured with a different target than the one it was attributed to
+
+`README.md` measured the five report files "from the **module root**
+(`scan tests/fixtures --format … --out out`)" and then said *"The size above
+is the one for the relative target of the example."* MEASURED, the **relative**
+target gives `findings.md` = **22,290 B**, and the **absolute** target gives
+**22,443 B** — the number the README quoted. The other four sizes
+(28,441 / 36,947 / 15,196 / 10,394) are the **same** for both spellings, so
+only the Markdown carried the wrong attribution, and only because it is the
+one format that prints the target in its title, in §1 and in §10.
+
+**The cause is a measurement, not a sentence.** The self-check that produced
+these numbers scanned the **absolute** path
+(`scan.exe D:\…\tests\fixtures`), and the Markdown's byte count followed it.
+The scanner behaves exactly as the README documents; the number was attributed
+to the wrong spelling.
+
+MEASURED, both spellings, same tree, same build:
+
+| the target | `findings.md` | the other four |
+| --- | ---: | --- |
+| `tests/fixtures` (relative) | **22,290 B** | unchanged |
+| `D:\…\tests\fixtures` (absolute) | **22,443 B** | unchanged |
+
+The README and this document now quote the **relative** measurement, and both
+name the absolute one so the difference is not mistaken for a property of the
+tree.
+
+### 10.2 The bump checklist no longer validated the tree it shipped with
+
+`scripts/bump_version.py` pairs the README's `LunaShield 0.4.8` with
+`LunaShield 0.4.9` and expects **six** occurrences of each. The release
+commit left the tree with **one** occurrence of the old string — a legitimate
+historical mention of the previous release — and the script's "already
+bumped" branch fires only when the old pattern is **gone**. So the checklist
+would have printed
+`STALE: README.md: expected 6 occurrence(s) of 'LunaShield 0.4.8', found 1`
+and exited **1** on the very tree it ships with, which contradicts the
+release message's claim that the checklist stays the authority.
+
+**The fix is in the README, not in the checklist.** The mention is still there
+— it is a fact about what the two builds printed — but it is spelled "the
+version banner itself, `0.4.8` against `0.4.9`", so the string the checklist
+looks for is the banner and not a historical sentence. MEASURED after the
+fix: `python scripts/bump_version.py` reports
+`bumped 0.4.8 -> 0.4.9 in 0 site(s); 21 already at 0.4.9` and exits **0**,
+and a simulation of all **21** sites reports **0** that would print `STALE`.
+
+**The general rule this defect states.** A version checklist is a contract
+with the tree, and a **historical mention** of the old version is a legitimate
+part of that tree — so the checklist's patterns must not match history, or the
+checklist measures the wrong thing. Every site the checklist edits is
+anchored to its context for exactly this reason; the README's six
+`LunaShield 0.4.8` anchors were six **banner** occurrences, and a sentence
+about a banner is not one.
+
+### 10.3 What the reviewer reproduced
+
+The reviewer's own measurements, for the record: the version sites and the
+retargeted script; the two rule-pack digests over the raw bytes
+(`7E6D4116…F4D5`, `60F8DC57…BB1D`); `gen_rulepack.py --check`; both
+`.mbti` files; the git topology and the annotated tag; the registry's index
+and the published artifact's size and digest; the `findings.json` digest
+across three native runs **and** the published wasm artifact; the 86-row
+digest; the unit suites it ran itself (**316 / 316** native, **316 / 316**
+wasm, **242 / 242** js, **241 / 241** wasm-gc); the cram count (**37**); the
+wasm artifact's size; the fixture tree's 253 files / 16,940 B / 86 findings /
+13 languages / 84 rules; the self-check (**468 / 139**) and the published
+package's **583** files; the cache counters; and the ledger's byte-level
+discipline — the two earlier dated rounds are **byte-identical** to what they
+were at the release commit, and only the 0.4.9 section differs.
+
+**And it is the one that did not pass.** Its two findings are the two above.
+
+## 11. Reproduce
 
 ```sh
 # the version, and the 21 sites it lives in
