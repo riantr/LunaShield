@@ -2412,4 +2412,307 @@ sha256sum .tmp-fp/selfcheck/findings.json .tmp-fp/wasm/findings.json .tmp-fp/moo
 bash scripts/verify.sh
 ```
 
+# The 0.4.9 release round — the version that carries the two repairs, and what it moves
+
+**Date:** 2026-12-09.
+**Corpus:** `D:\src\Workbuddy` — **70** trees. The 12-08 section measured **69**;
+one tree arrived since (`moonbit_Checkmarx`).
+**Tool:** this tree, **0.4.9**.
+**Scanner:** `_build/native/debug/build/apps/scan/scan.exe` (native).
+
+The 12-06 and 12-08 sections are left exactly as they were measured — a dated
+measurement is a measurement of that day. This one records **the release** of
+the two repairs the 12-08 round asked for, and what the version bump itself
+moves.
+
+**The reason this release exists is a missing report, not a new finding.**
+Both repairs were measured on the 12-08 round and are already in the tree at
+`4b26e7f`. The registry serves one artifact per version, and the version it
+serves — 0.4.8 — was built from a tree **before** both repairs. So a user of
+`riantr/LunaShield@0.4.8` gets a scanner that cannot see the `@fs` read
+family, and cannot read a C file that declares `__declspec` in a block scope.
+The rule pack's bytes moved, so the version had to move with them.
+
+## 1. What was measured
+
+| | the number |
+| --- | ---: |
+| the version | **0.4.9** |
+| the sites the version lives in | **21** — `bump_version.py` reported `bumped 0.4.8 -> 0.4.9 in 21 site(s)`, **0** `STALE` |
+| the rule pack's `rules_sha256` | **7e6d4116…** — **unchanged** from the 12-08 round |
+| the rule pack's `taint_sha256` | **60f8dc57…** — **unchanged** from the 12-08 round |
+| the trees the corpus holds now | **70** (was **69**) |
+| the findings over the **69** old trees, strict | **116** — row for row identical to the 12-08 round |
+| the findings over the **69** old trees, report | **140** — row for row identical to the 12-08 round |
+| the findings the **70th** tree brings | **11** strict, **13** report |
+| the findings **removed** anywhere | **0** |
+| the qoder corpus, 43 trees, default output | **43 / 43** identical to the 0.4.8 build once the version banner is normalised |
+| the published 0.4.8 artifact over the published module | **131** findings |
+| this tree's 0.4.9 build over the same module | **138** findings — **+7**, all `MB002`, **0** removed |
+
+**The version bump moves no rule.** `rules.json` and `taint.json` carry the
+same two digests as the 12-08 round, so the pack's **content** did not move —
+only its `version` and `analyzer_min_version` fields, which are the two keys
+`manifest.json` carries beside the digests. That is why the 69 old trees come
+back **row for row identical**.
+
+## 2. The corpus grew, and the old trees did not drift
+
+The 12-08 round's claim is about **rows**, not about counts, so it is checked
+row by row. MEASURED over the corpus as it stands today, against the 12-08
+round's own tables:
+
+| mode | the 12-08 round | now, over the same 69 trees | added | removed |
+| --- | ---: | ---: | ---: | ---: |
+| `--taint strict` | **116** | **116** | **0** | **0** |
+| `--taint report` | **140** | **140** | **0** | **0** |
+
+**Zero added, zero removed, in both modes.** The corpus's 70th tree,
+`moonbit_Checkmarx` (199 files), brings **11** strict and **13** report
+findings of its own — `JS001`, `JS003`, `JS004`, `MB002` (five), `PY005` (two)
+and `PY007` — and it is a tree the 12-08 round never measured.
+
+## 3. What the version bump moves on the qoder corpus: nothing
+
+MEASURED over the same 43 qoder trees, the 0.4.8 build's console output against
+this tree's 0.4.9 build's, tree by tree, by SHA-256:
+
+- **43 / 43** trees carry the **same findings** — the same
+  `(path, line, column, rule)`, no addition and no removal.
+- **0** trees are byte-identical, and **43 / 43** are identical once the
+  version banner is normalised. The banner is the only byte that differs:
+  `LunaShield 0.4.8` against `LunaShield 0.4.9`.
+
+That is the honest form of the claim the README makes about the default
+output: the **findings** are unchanged, and the **text** differs by exactly
+the version string. A release that moved a rule would not look like this.
+
+## 4. The read family, on a real tree: the scanner's own source
+
+The 12-08 round measured the read family's blind spot **on the scanner
+itself**: seven of its own `@fs` reads were invisible to its own rule. This
+round measures what that looks like from the outside, on the tree the registry
+serves.
+
+MEASURED over the published module `riantr/LunaShield@0.4.8` (467 files
+scanned, 115 skipped, 3,734,373 B):
+
+| the build | the findings |
+| --- | ---: |
+| the **published 0.4.8** artifact (`moonx riantr/LunaShield@0.4.8`) | **131** |
+| this tree's **0.4.9** build | **138** |
+
+Comparing them finding by finding — same `(path, line, column, rule)`, not the
+same text — the **7** added are all `MB002`, the **0** removed, and **130** of
+the **131** shared carry the same message. The one that differs is the `MB002`
+message itself: `an fs read with an untrusted path` against the 0.4.8 pack's
+`fs.read_file with untrusted path`.
+
+The seven, at that module's own line numbers:
+
+| the file | the line | the call |
+| --- | ---: | --- |
+| `apps/rules-validate/main.mbt` | 61 | `@fs.read_text(path)` |
+| `libs/cache/cache.mbt` | 209 | `@fs.read_text(cache_path(cache_dir, key))` |
+| `libs/orchestrator/tree.mbt` | 51 | `@fs.read_text(path)` |
+| `libs/source-file/discover.mbt` | 196 | `@fs.read_text(p)` |
+| `libs/source-file/read.mbt` | 42 | `@fs.read_binary(path)` |
+| `src/command/backend.mbt` | 17 | `@fs.read_text(path)` |
+| `tests/integration/pipeline.mbt` | 29 | `@fs.read_text(path)` |
+
+**There is one finding per FILE, and the reason is the dedupe, not the rule.**
+The rule's snippet is the constant `@fs`, so two reads of it in one file carry
+the same fingerprint and the per-`(path, fingerprint)` dedupe keeps one — the
+limitation the 12-06 round measures as "One finding per file, when the rule's
+snippet is a constant", and one that is deliberately **not** repaired. MEASURED
+on this tree, `libs/cache/cache.mbt` holds **two** reads (`:209` and `:312`),
+`libs/orchestrator/tree.mbt` holds **two** (`:51` and `:80`), and
+`tests/integration/pipeline.mbt` holds **two** (`:14` and `:29`) — of which
+`:14` is a literal path and is correctly not reported. So the seven findings
+stand for **nine** read sites, and the two the dedupe dropped are exactly the
+second read in their file.
+
+**And the corpus round's list was call SITES, not findings.** The 12-08 round
+named seven invisible calls: `cache.mbt:209` and `:312`, `discover.mbt:196`,
+`tree.mbt:51` and `:80`, `backend.mbt:17` and `rules-validate/main.mbt:61`.
+The seven findings above are **not** that list: they add `read.mbt:42` and
+`pipeline.mbt:29` — two call sites the 12-08 round did not name — and drop the
+second read in `cache.mbt` and in `tree.mbt`. MEASURED on this tree, the read
+family's call sites that are **not** directory listings and **not** literal
+paths are **nine** in **seven** files: `cache.mbt:209` and `:312`,
+`discover.mbt:196`, `read.mbt:42`, `tree.mbt:51` and `:80`, `backend.mbt:17`,
+`rules-validate/main.mbt:61`, `pipeline.mbt:29`. The seven findings are those
+nine minus the two the dedupe dropped. `read.mbt:42` is `@fs.read_binary` and
+`pipeline.mbt:29` is under `tests/` — the two call sites the 12-08 round's
+list does not name. **So the two lists are about different things** — call
+sites against findings — and this document does not claim they are the same
+list.
+
+## 5. The reports, the digest and the tree
+
+MEASURED over the `tests/fixtures` tree with this tree's 0.4.9 build:
+
+| | the value |
+| --- | ---: |
+| files scanned / skipped | **253 / 0** |
+| bytes scanned | **16,940** |
+| raw hits / findings | **86 / 86** (critical 0, high 62, medium 21, low 3) |
+| `findings.json` | **28,441 B** |
+| `findings.sarif` | **36,947 B** |
+| `junit.xml` | **15,196 B** |
+| `findings.md` | **22,443 B** |
+| `findings.html` | **10,394 B** |
+| the SHA-256 of `findings.json` | `108CD0843F9F9DD1B9C9D080899BED0B61D9E7DC762069A550EE861D92A11F28` |
+| the SHA-256 over the **86** finding rows | `1468056359BA876E5231A90E04BA9E7A861C7696CC90EA964DC76A4B0D319E33` |
+| the 86 rows' language coverage | **13** extensions, **84** distinct rules |
+
+**The digest moved and the findings' digest did not.** `findings.json` carries
+the analyzer version, so the file's SHA-256 moves with the release; the digest
+over the finding rows — each reduced to
+`rule_id|path|line|column|fingerprint` — does **not**, because a version
+string is not part of a finding. That is the same shape the 12-08 round
+measured, and it is the reason the README quotes two digests and not one.
+
+**The wasm build agrees.** MEASURED: this tree's wasm build over the same tree
+hashes to the **same** `108CD0843F…`, so two builds, one digest.
+
+**And the published 0.4.8 artifact over this same tree still hashes to
+`720D61B25243B65C494D12FA339DAE1557F70B7066436FBEB9931E3EAEE4568B` with
+**85** findings** — the 0.4.8 pack names one API of the read family and this
+one names five. A local build of the `v0.4.8` tag hashes to the **same**
+`720D61B2…`, so the file the registry serves and the tag agree.
+
+**Three consecutive native runs** over the same tree give that digest three
+times over: `108CD0843F…`, `108CD0843F…`, `108CD0843F…`.
+
+## 6. The cache table, re-measured
+
+The cache table in the README is a **wall-time** claim, and the wall time
+moves by tens of percent between runs, so it was re-measured on the 0.4.9
+build with nothing else running on the machine, the **median of three runs**
+per state:
+
+| Run | Time | Cache |
+| --- | ---: | --- |
+| cold (empty cache) | **3,792 ms** | 0 hit / 253 miss |
+| nothing changed | **230 ms** | 253 hit / 0 miss |
+| one file changed | **698 ms** | 252 hit / 1 miss |
+| restored | **224 ms** | 253 hit / 0 miss |
+
+**The counters are exact and did not move**: the 12-08 round recorded the same
+four pairs, because the tree and the pack's content did not change. Only the
+times moved, and they moved **down** — the 12-08 round's numbers were
+**4,578 / 298 / 814 / 286 ms**, measured on a machine with other work on it.
+MEASURED over the published module in the same conditions: **10,606 ms** cold
+and **147 ms** warm (`cache: 56 hit, 0 miss`), where the 12-08 round recorded
+**12,774 ms** and **213 ms**.
+
+**A measurement of a loaded machine is not a measurement of the scanner.** The
+first two rounds of this section were taken while corpus sweeps ran in the
+background and came out at **4,840 / 301 / 992 / 571 ms** and
+**5,208 / 503 / 1,028 / 415 ms** — and one run, on the busiest machine state,
+came out at **15,250 / 15,560 / 12,451 / 6,197 ms**, which is a fact about the
+load and nothing else. The numbers published above are the ones taken with
+nothing else running.
+
+## 7. The host contract, and what the published artifact asks for
+
+MEASURED on **this tree's** wasm build (`_build/wasm/debug/build/apps/scan/
+scan.wasm`, **8,900,302 B**), by `scripts/qa/wasm_imports.mjs`, which reads the
+artifact's own import section:
+
+| Import module | Symbols |
+|---|---:|
+| `moonbitlang/async` | 94 |
+| `__moonbit_fs_unstable` | 13 |
+| `wasi_snapshot_preview1` | 2 |
+| **TOTAL** | **109** |
+
+The published **0.4.8** artifact asks for **105** in a different shape
+(`moonbitlang/async` 96, `__moonbit_fs_unstable` 4,
+`wasi_snapshot_preview1` 4, `moonbitlang/core` 1) and is **5,830,917 B** with
+SHA-256 `02925E349E9E94C737A917FF2BE19B871CA0E396C8CAA03195440D1D879D5131`.
+
+**The contract is a fact about the build that produced the artifact.** Between
+the two publishes this tree's source changed by the version string, the
+README and the two repairs — and the 0.4.8 artifact asks for a **different**
+shape from this tree's build, which is the same fact the 0.4.8 round measured
+between 0.4.7 and 0.4.8.
+
+**And a host that satisfies this tree's build cannot run the published 0.4.8
+artifact.** MEASURED: the published 0.4.8 wasm run under a plain WASI host
+fails at instantiation with `Import #1 "moonbitlang/async": module is not an
+object or function`, because that host provides **no** `moonbitlang/async`
+module at all. `moonx` provides it — the registry's own host — and the same
+artifact runs under `moonx` and produces its report. This is why the README
+measures the published artifact through `moonx` and not through a local wasm
+host.
+
+## 8. The gate on this tree
+
+`bash scripts/verify.sh` — **14 steps**, the canonical order, on the tree this
+release commits:
+
+- warnings **330 / 330 / 11 / 10** and **0** errors on the four backends
+  (`native` / `wasm` / `js` / `wasm-gc`) — **unchanged**, no new warning
+- unit suites **316 / 316** (`native`), **242 / 242** (`js`), **316 / 316**
+  (`wasm`), **241 / 241** (`wasm-gc`)
+- C IR regression **26 / 26**
+- cram end-to-end **37 / 37** (2 documents)
+- golden rule pack: **84** rules, detection **100.0 %**, false-positive
+  **0.0 %**, over `{"bytes_scanned": 16940, "files_scanned": 253,
+  "files_skipped": 0, "raw_hits": 86}`
+- coverage: `libs/**` aggregate **91.5 %** (floor 90 %), every file ≥ 75 %
+- shard equivalence: the merged shard report is byte-identical to a single run
+- daemon: PASSED
+
+**The publish itself runs in CI.** The registry publishes from the **tag**,
+through `.github/workflows/release.yml`, which re-runs this same gate on the
+tagged commit before it publishes anything. A local `moon publish` is not part
+of the procedure; the local check is `moon publish --dry-run`, which reads
+`Check passed` and then fails on the version duplicate — that is the expected
+shape of a dry run for a version that does not exist yet.
+
+## 9. Reproduce
+
+```sh
+# the version, and the 21 sites it lives in
+python scripts/bump_version.py
+
+# the rule pack, and the two digests that did not move
+python scripts/gen_rulepack.py --check
+cat rulepacks/official/manifest.json
+
+# the corpus, one tree at a time, in the two modes
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy \
+  --taint strict --out .tmp-fp/wb-049-strict.tsv
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy \
+  --taint report --out .tmp-fp/wb-049-report.tsv
+
+# the same rows as the 12-08 round, over the trees that round measured
+diff .tmp-fp/wb-final3-strict.tsv .tmp-fp/wb-049-strict.tsv   # only the new tree differs
+
+# the qoder corpus, default output, the 0.4.8 build against this one
+python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects \
+  --taint off --console-dir .tmp-fp/qoder-post-049
+python .tmp-fp/compare-console.py .tmp-fp/qoder-post-v2 .tmp-fp/qoder-post-049
+
+# the read family on a real tree: the published 0.4.8 artifact against this build
+moonx riantr/LunaShield@0.4.8 '.repos/riantr/LunaShield/0.4.8' \
+  --format json --out .tmp-fp/measure-049/moonx-048-module --fail-on never
+scan.exe .repos/riantr/LunaShield/0.4.8 \
+  --format json --out .tmp-fp/measure-049/self-049-module --fail-on never
+
+# the tree's own digest, and the report sizes
+scan.exe tests/fixtures --format json,sarif,junit,html,markdown \
+  --out .tmp-fp/selfcheck-049 --fail-on never
+python .tmp-fp/selfcheck.py .tmp-fp/selfcheck-049
+
+# the cache table, on an idle machine
+powershell -File .tmp-fp/cache-bench.ps1
+
+# the gate
+bash scripts/verify.sh
+```
+
 
