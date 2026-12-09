@@ -236,3 +236,61 @@ test "finalize: ties sort by column, then rule id, then fingerprint" {
   assert_eq(a.findings[1].fingerprint, b.findings[1].fingerprint)
   assert_true(a.findings[0].fingerprint < a.findings[1].fingerprint)
 }
+
+///|
+test "finalize: a group keeps its strongest claim, not its first match" {
+  // Two matches of one rule in one file: the analysis confirmed the second
+  // and could not confirm the first. The confirmed one represents the file.
+  let hits = [
+    hit_tainted("MB002", "store.mbt", 57, 14, "@fs", @core.NoSource),
+    hit_tainted("MB002", "store.mbt", 97, 16, "@fs", @core.Confirmed),
+  ]
+  let result = @scoring.finalize(hits)
+  assert_eq(result.findings.length(), 1)
+  assert_eq(result.stats.raw_hits, 2)
+  assert_eq(result.findings[0].primary.line, 97)
+  assert_eq(result.findings[0].confidence, @core.High)
+}
+
+///|
+test "finalize: equal claims keep the first match in the canonical order" {
+  let hits = [
+    hit_tainted("MB002", "store.mbt", 57, 14, "@fs", @core.NoSource),
+    hit_tainted("MB002", "store.mbt", 97, 16, "@fs", @core.NoSource),
+  ]
+  let result = @scoring.finalize(hits)
+  assert_eq(result.findings.length(), 1)
+  assert_eq(result.findings[0].primary.line, 57)
+  assert_eq(result.findings[0].confidence, @core.Low)
+}
+
+///|
+test "finalize: the canonical order survives a representative that moves" {
+  // The MB002 group keeps its later, stronger match, and the findings are
+  // still ordered by path, line, column.
+  let hits = [
+    hit("JS001", "a.js", 5, 1, "eval"),
+    hit_tainted("MB002", "a.js", 9, 1, "@fs", @core.Confirmed),
+    hit_tainted("MB002", "a.js", 2, 1, "@fs", @core.NoSource),
+  ]
+  let result = @scoring.finalize(hits)
+  assert_eq(result.findings.length(), 2)
+  assert_eq(result.findings[0].rule_id, "JS001")
+  assert_eq(result.findings[0].primary.line, 5)
+  assert_eq(result.findings[1].rule_id, "MB002")
+  assert_eq(result.findings[1].primary.line, 9)
+}
+
+///|
+test "finalize: the default output does not move" {
+  // With the analysis off every verdict is the same, so the representative is
+  // still the first match and the findings are exactly what they were.
+  let hits = [
+    hit("MB002", "store.mbt", 57, 14, "@fs"),
+    hit("MB002", "store.mbt", 97, 16, "@fs"),
+  ]
+  let result = @scoring.finalize(hits)
+  assert_eq(result.findings.length(), 1)
+  assert_eq(result.findings[0].primary.line, 57)
+  assert_eq(result.findings[0].confidence, @core.High)
+}

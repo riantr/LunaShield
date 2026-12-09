@@ -166,6 +166,25 @@ pub fn confidence_from_taint(v : @core.TaintVerdict) -> @core.Confidence {
 }
 
 ///|
+/// Rank a confidence so two claims can be compared: `High` > `Medium` > `Low`.
+fn confidence_rank(c : @core.Confidence) -> Int32 {
+  match c {
+    @core.High => 2
+    @core.Medium => 1
+    @core.Low => 0
+  }
+}
+
+///|
+/// True when `a` is a stronger claim than `b`.
+///
+/// The strength is the one the report shows: `High` is a claim the taint
+/// analysis confirmed, `Low` is one it could not confirm.
+fn stronger_confidence(a : @core.Confidence, b : @core.Confidence) -> Bool {
+  confidence_rank(a) > confidence_rank(b)
+}
+
+///|
 /// A verdict that a strict-mode scan prunes. `NotApplicable` is never weak:
 /// absence of taint evidence must not remove a finding.
 pub fn is_weak_verdict(v : @core.TaintVerdict) -> Bool {
@@ -214,23 +233,37 @@ pub fn finding_from_hit(h : @core.RawHit) -> @core.Finding {
 /// Dedupe is per `(path, fingerprint)`: the same snippet in two files is two
 /// defects, repeated matches inside one file collapse to one. `raw_hits` is
 /// carried through so reports can show pre-dedupe volume.
+///
+/// The one that survives a group is its **strongest claim**: when a file holds
+/// several matches of one rule and the taint analysis confirmed one of them,
+/// that one represents the file. Without this the representative is the first
+/// match in the file, so a file whose first match the analysis could not
+/// confirm reports the weaker claim and drops the confirmed one. Ties keep the
+/// first in the canonical order, so the default output -- where every verdict
+/// is the same, because the analysis is off -- does not move.
 pub fn finalize_findings(
   findings : Array[@core.Finding],
   raw_hits : Int32,
 ) -> @core.ScanResult {
   findings.mut_view().sort_by(compare_findings)
-  let seen : Map[String, Bool] = Map([])
+  let index : Map[String, Int32] = Map([])
   let unique : Array[@core.Finding] = []
   for f in findings {
     let key = f.primary.path + "\u{0}" + f.fingerprint
-    match seen.get(key) {
-      Some(_) => ()
+    match index.get(key) {
       None => {
-        seen.set(key, true)
+        index.set(key, unique.length())
         unique.push(f)
       }
+      Some(i) =>
+        if stronger_confidence(f.confidence, unique[i].confidence) {
+          unique[i] = f
+        }
     }
   }
+  // A replacement can move a finding down the file, so the canonical order is
+  // restored after the groups are resolved.
+  unique.mut_view().sort_by(compare_findings)
   {
     findings: unique,
     warnings: [],

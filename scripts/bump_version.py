@@ -32,13 +32,20 @@ NEW = "0.4.9"
 # (path, old, new, expected occurrences)
 EDITS = [
     ("moon.mod", 'version = "0.4.8"', 'version = "0.4.9"', 1),
-    # The README quotes the version in ten places and mentions it twice more
+    # The README quotes the version in eleven places and mentions it twice more
     # where it talks about the PAST -- "Since 0.4.1 a CRLF checkout parses"
     # and "Before 0.4.1 the same tree reported" -- and a sentence about the
     # past stays true. So the README edits are anchored to their context
     # instead of replacing the bare version string, the same reason the
     # historical note in AGENTS.md is handled the way it is.
-    ("README.md", "LunaShield 0.4.8", "LunaShield 0.4.9", 6),
+    #
+    # The bare banner is in SEVEN places, because the scanner PRINTS it and
+    # every example output block carries one. The count belongs to the tree,
+    # not to the checklist: a document written AFTER a bump adds one, and the
+    # next release then reports STALE on a site that is perfectly correct.
+    # The 12-10 round found one such drift -- the 12-09 round wrote the
+    # self-check section after its bump -- and corrected the count here.
+    ("README.md", "LunaShield 0.4.8", "LunaShield 0.4.9", 7),
     ("README.md", "package version `0.4.8`", "package version `0.4.9`", 1),
     (
         "README.md",
