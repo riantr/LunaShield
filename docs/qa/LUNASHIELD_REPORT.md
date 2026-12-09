@@ -2580,10 +2580,15 @@ hashes to the **same** `108CD0843F…`, so two builds, one digest.
 `720D61B25243B65C494D12FA339DAE1557F70B7066436FBEB9931E3EAEE4568B` with
 **85** findings** — the 0.4.8 pack names one API of the read family and this
 one names five. A local build of the `v0.4.8` tag hashes to the **same**
-`720D61B2…`, so the file the registry serves and the tag agree.
+`720D61B2…`, so the file the registry served for 0.4.8 and the tag agree.
 
 **Three consecutive native runs** over the same tree give that digest three
 times over: `108CD0843F…`, `108CD0843F…`, `108CD0843F…`.
+
+**And after the publish, the published 0.4.9 artifact gives that same
+`108CD0843F…`** — §9 has the measurement, and it is the one that makes the
+README's "three builds, one digest" claim true for the artifact the registry
+serves.
 
 ## 6. The cache table, re-measured
 
@@ -2637,7 +2642,9 @@ SHA-256 `02925E349E9E94C737A917FF2BE19B871CA0E396C8CAA03195440D1D879D5131`.
 the two publishes this tree's source changed by the version string, the
 README and the two repairs — and the 0.4.8 artifact asks for a **different**
 shape from this tree's build, which is the same fact the 0.4.8 round measured
-between 0.4.7 and 0.4.8.
+between 0.4.7 and 0.4.8. §9 says what the published **0.4.9** artifact asks
+for, and it is the same **105** in the same shape — so between 0.4.8 and 0.4.9
+the source carried two repairs and the contract did **not** move.
 
 **And a host that satisfies this tree's build cannot run the published 0.4.8
 artifact.** MEASURED: the published 0.4.8 wasm run under a plain WASI host
@@ -2670,10 +2677,88 @@ release commits:
 through `.github/workflows/release.yml`, which re-runs this same gate on the
 tagged commit before it publishes anything. A local `moon publish` is not part
 of the procedure; the local check is `moon publish --dry-run`, which reads
-`Check passed` and then fails on the version duplicate — that is the expected
-shape of a dry run for a version that does not exist yet.
+`Check passed` — and, for a version that does not exist yet, answers
+`Server status: 202 Accepted` and **creates no release**. §9 says what the
+registry served after the CI publish.
 
-## 9. Reproduce
+## 9. The publish, and what the registry actually serves
+
+**The publish runs in GitHub's CI**, not on this machine. The `v0.4.9` tag
+triggers `.github/workflows/release.yml`, which checks out the tag, verifies
+the tag's version against the root `moon.mod`, installs the pinned toolchain,
+re-runs `scripts/verify.sh` **on the tagged commit**, checks the rule pack is
+in sync with its generator, publishes, and creates the GitHub Release.
+
+| the run | the result |
+| --- | --- |
+| the release workflow | run **48345518082**, **success**, 3m3s |
+| the CI check on `master` | run **48345434463**, **success**, 3m26s |
+| the local dry run | `moon publish --dry-run` ⇒ **`Check passed`**, `Server status: 202 Accepted` |
+
+**The dry run is a check, not a release.** `moon publish --help` says it:
+*with `--dry-run`, validate the publication without creating a release*. After
+the dry run, the registry's index still held **16** versions — 0.1.0 through
+0.4.8 — and **no** 0.4.9. It appeared only after the CI workflow published it.
+
+**What the registry serves now.** MEASURED on the published artifact, read out
+of the local registry cache after the publish:
+
+| | the value |
+| --- | ---: |
+| the registry's own `checksum` for 0.4.9 | `de9c3859d78cc7c55e7ba242b7e61de50118cb4e6d76f089696193769ec50c95` |
+| the published file's SHA-256 | `1e4a0e09dc372e4a987170a81c089c7a845ad5fb416276cc51c15a2fa8c7a5f8` |
+| the published file's size | **5,831,181 B** (the 0.4.8 one: 5,830,917 B) |
+| its import section | **105** symbols — `moonbitlang/async` 96, `__moonbit_fs_unstable` 4, `wasi_snapshot_preview1` 4, `moonbitlang/core` 1 |
+
+**And the published artifact behaves like this tree's build.** MEASURED:
+
+| the run | the digest |
+| --- | --- |
+| the **published 0.4.9** artifact over `tests/fixtures` | `108CD0843F9F9DD1B9C9D080899BED0B61D9E7DC762069A550EE861D92A11F28` (28,441 B) |
+| this tree's **native** build over the same tree | the **same** |
+| this tree's **wasm** build over the same tree | the **same** |
+| the **published 0.4.9** artifact over the published 0.4.8 module | `CBE21130C725D16905D4827D5AF74A52AC7D69D50F62A4960883BC1DD4E307BD` (54,274 B) |
+| this tree's **native** build over the same module | the **same** |
+
+**Three builds over one tree, one digest** — the claim the README makes, and it
+holds for the published artifact this time, because the rule pack it carries is
+the one this tree carries.
+
+**And the published artifact sees the read family.** MEASURED over the
+published 0.4.8 module, the published **0.4.9** artifact reports **138**
+findings (critical 0, high 113, medium 22, low 3) — the **7** `MB002`
+read-family findings the 0.4.8 artifact could not see, and the same **138**
+this tree's build reports.
+
+**And the self-check — the published artifact over the published module.**
+MEASURED with `moonx riantr/LunaShield@0.4.9 riantr/LunaShield@0.4.9`:
+**468** files scanned, **115** skipped, **144** raw hits, **139** findings
+(critical 0, high 114, medium 22, low 3). The published **0.4.8** module gave
+**467** files and **138** findings, so the difference is exactly **one** file
+and **one** finding — the `MB002` on the **second** positive fixture the
+read-family repair added, `tests/fixtures/MB002/positive_read_text.mbt`. The
+published 0.4.9 module holds **583** files where the published 0.4.8 one held
+**582**.
+
+**The host contract did not move with the source.** The published 0.4.8 and
+0.4.9 artifacts ask for **105** symbols in the **same** shape, while this
+tree's own build asks for **109** (`moonbitlang/async` 94,
+`__moonbit_fs_unstable` 13, `wasi_snapshot_preview1` 2) — and the source
+between those two publishes changed by more than a version string: it carried
+the two repairs. So the difference is **not** in the source, and this round's
+measurement says so where the 0.4.8 round could only say that the source
+changed by the version string and the README.
+
+**And a plain WASI host cannot run the published artifact.** MEASURED: the
+published 0.4.8 wasm run under a plain WASI host fails at instantiation with
+`Import #1 "moonbitlang/async": module is not an object or function`, because
+that host provides **no** `moonbitlang/async` module at all. `moonx` provides
+it — the registry's own host — and the same artifact runs under `moonx` and
+produces its report. This is why every published-artifact measurement above
+goes through `moonx`, and why the README measures the published artifact that
+way and not through a local wasm host.
+
+## 10. Reproduce
 
 ```sh
 # the version, and the 21 sites it lives in
@@ -2713,6 +2798,14 @@ powershell -File .tmp-fp/cache-bench.ps1
 
 # the gate
 bash scripts/verify.sh
+
+# what the registry serves, after the CI publish
+moon update
+grep 0.4.9 ~/.moon/registry/index/user/riantr/LunaShield.index
+moonx riantr/LunaShield@0.4.9 tests/fixtures --format json \
+  --out .tmp-fp/moonx-049-fixtures --fail-on never
+node scripts/qa/wasm_imports.mjs \
+  ~/.moon/registry/cache/assets/riantr/LunaShield/0.4.9/LunaShield.wasm
 ```
 
 

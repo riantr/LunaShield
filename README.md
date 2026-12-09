@@ -124,7 +124,8 @@ that says whether the build should be blocked.
   consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
   `findings.json` —
   `108CD0843F9F9DD1B9C9D080899BED0B61D9E7DC762069A550EE861D92A11F28` — and so
-  does a run of the **wasm** build over the same tree: two builds, one digest.
+  does a run of the **wasm** build over the same tree, **and so does the
+  published 0.4.9 artifact** over the same tree: three builds, one digest.
 
   That digest moves with the release, and with **two** things, not one: the
   analyzer version the report carries, and the tree, because the rule pack's
@@ -137,16 +138,15 @@ that says whether the build should be blocked.
   exactly `MB002`: the 0.4.8 pack names one API of the read family, this one
   names five, and the two word the finding differently. A local build of the
   `v0.4.8` tag hashes to the **same** `720D61B2…`, so the file the registry
-  serves and the tag agree.
+  served for 0.4.8 and the tag agree.
 
-  **The 0.4.8 artifact over the published 0.4.8 module** is where the read
-  family shows up as findings on a real tree rather than on a fixture. MEASURED
-  over the published module (`riantr/LunaShield@0.4.8`, 467 files scanned, 115
-  skipped): the published artifact reports **131** findings and this tree's
-  build reports **138**. Comparing them finding by finding — same
-  `(path, line, column, rule)`, not the same text — the **7** added are all
-  `MB002`, the **0** removed, and **130** of the **131** shared carry the same
-  message; the one that differs is the `MB002` message, worded
+  **And the read family shows up on a real tree, not only on a fixture.**
+  MEASURED over the published module (`riantr/LunaShield@0.4.8`, 467 files
+  scanned, 115 skipped): the published 0.4.8 artifact reports **131** findings
+  and this tree's build reports **138**. Comparing them finding by finding —
+  same `(path, line, column, rule)`, not the same text — the **7** added are
+  all `MB002`, the **0** removed, and **130** of the **131** shared carry the
+  same message; the one that differs is the `MB002` message, worded
   `an fs read with an untrusted path` against the 0.4.8 pack's
   `fs.read_file with untrusted path`. The seven are this project's **own**
   reads, at that module's own line numbers:
@@ -975,8 +975,8 @@ endings and the registry serves the blobs as they are.
 
 The published wasm artifact is **not self-contained**. It asks the host for
 every symbol it needs, and the host has to provide each one. MEASURED on the
-published **0.4.8** artifact — the file the registry serves,
-`~/.moon/registry/cache/assets/riantr/LunaShield/0.4.8/LunaShield.wasm` — by
+published **0.4.9** artifact — the file the registry serves,
+`~/.moon/registry/cache/assets/riantr/LunaShield/0.4.9/LunaShield.wasm` — by
 `scripts/qa/wasm_imports.mjs`, which reads the artifact's own import section;
 it is not inferred from the source:
 
@@ -992,20 +992,22 @@ produced the artifact, not to this tree's source.** MEASURED: this tree's own
 `wasm` build — `_build/wasm/debug/build/apps/scan/scan.wasm`, **8,900,302 B** —
 asks for **109** symbols in a different shape (`moonbitlang/async` 94,
 `__moonbit_fs_unstable` 13, `wasi_snapshot_preview1` 2), and so did the
-published **0.4.7** artifact. Between the two publishes this tree's source
-changed by the version string and this README — no code — and the published
-0.4.8 artifact asks for 105: the runtime that built it hands out
-`env/get_env_var` from `moonbitlang/core` and `args_get`/`args_sizes_get` from
-WASI, where the pinned toolchain routes both through `__moonbit_fs_unstable`.
+published **0.4.7** and **0.4.8** artifacts. The published 0.4.8 and 0.4.9
+artifacts ask for **105** in the **same** shape, and the source between those
+two publishes changed by more than a version string — it carried the two
+repairs. So the difference is not in the source at all: the runtime that built
+the published artifact hands out `env/get_env_var` from `moonbitlang/core` and
+`args_get`/`args_sizes_get` from WASI, where the pinned toolchain routes both
+through `__moonbit_fs_unstable`.
 So the published artifact's contract is a fact about **that** build, and a
 reader's host has to satisfy the contract the published artifact states, not
 the one this tree's build states.
 
-That same published file is **5,830,917 B**, where the published 0.4.7 artifact
-was **5,853,603 B**. Its SHA-256 is
-**02925e349e9e94c737a917ff2be19b871ca0e396c8caa03195440d1d879d5131**, while the
+That same published file is **5,831,181 B**, where the published 0.4.8 artifact
+was **5,830,917 B**. Its SHA-256 is
+**1e4a0e09dc372e4a987170a81c089c7a845ad5fb416276cc51c15a2fa8c7a5f8**, while the
 registry's own `checksum` for the version is
-**44bf76ccc42c9614468bdc97a211b48849516ee0dceb42e0645046a2c9d3eb92** — the two
+**de9c3859d78cc7c55e7ba242b7e61de50118cb4e6d76f089696193769ec50c95** — the two
 are over different files, and the registry's is the one it publishes.
 
 The registry builds the artifact itself, so the published file is **not**
@@ -1076,7 +1078,7 @@ moonx riantr/LunaShield@latest riantr/LunaShield@latest
 ```
 
 Measured on **this tree's build** scanning the **published 0.4.8 module** — the
-tree the registry serves today, 582 files:
+tree the registry served for 0.4.8, 582 files:
 
 ```text
 LunaShield 0.4.9
@@ -1085,18 +1087,36 @@ findings: 138 (critical 0, high 113, medium 22, low 3, info 0)
 warnings: 11
 ```
 
+**The published 0.4.9 artifact over that same module reports the same 138, and
+its `findings.json` is byte-identical to this build's** — both hash to
+`CBE21130C725D16905D4827D5AF74A52AC7D69D50F62A4960883BC1DD4E307BD`
+(54,274 B).
+
 **The published 0.4.8 artifact over that same module reports 131, not 138.** The
 difference is exactly the **7** `MB002` read-family findings named above — the
 0.4.8 pack names one API of the family, this one names five. The two agree on
 every other finding.
+
+**And the published 0.4.9 artifact over the published 0.4.9 module** — the
+self-check the command above performs — reports **139** findings over **468**
+scanned files, one more file and one more finding than the 0.4.8 module, and the
+extra finding is the `MB002` on the **second** positive fixture the read-family
+repair added:
+
+```text
+LunaShield 0.4.9
+files: 468 scanned, 115 skipped, 144 raw hits
+findings: 139 (critical 0, high 114, medium 22, low 3, info 0)
+```
 
 Nine of the 11 warnings are MCIL parse warnings on the `C001`–`C006` fixtures,
 the same as in the Example above; the other two are MoonBit syntax errors on
 `scripts/qa/taint/probes/generic/mb_generic/main.mbt`, a probe file the
 package now ships. The flags are in [CLI reference](#cli-reference).
 
-**A checkout is not the package.** The published 0.4.8 module is **582 files**;
-the registry leaves out the dot-files, the CI workflows, and everything a
+**A checkout is not the package.** The published **0.4.9** module is **583
+files**, where the published 0.4.8 one held **582**; the registry leaves out
+the dot-files, the CI workflows, and everything a
 **nested** `.gitignore` excludes. This scanner reads only the **root-level**
 `.gitignore` and `.sastignore`, so a checkout holds files the package does not
 — on this module that is two extra `JS001` findings
