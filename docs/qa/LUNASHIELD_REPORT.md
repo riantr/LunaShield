@@ -3154,7 +3154,9 @@ Two things follow, and both are about the measurement rather than the scanner:
 # The 12-11 round — the corpus moved again, and the repair had a second instance
 
 **Date:** 2026-12-11.
-**Corpus:** `D:\src\Workbuddy` — **70** trees. The 70th tree moved again:
+**Corpus:** `D:\src\Workbuddy` — **70** trees. The target named
+`D:/src/Workbuddy/Projects` **does not exist**; the corpus is the tree above it. The
+70th tree moved again:
 `moonbit_Checkmarx` changed at **07:55 on 2026-12-10**, after the 12-10 round's
 sweep — **56** files became **75** — and it brought a new `flow` capability with four
 example files and, the useful part, **the peer scanner's own report on them**.
@@ -3190,7 +3192,7 @@ in the tree that changed, and nothing was removed anywhere.
 ## 2. The referee the corpus now carries
 
 `moonbit_Checkmarx/.checkmarx/reports/` holds **11** of the **peer scanner's own
-findings** — its own scans of its own example trees, kept in the tree. **Seven** of
+reports** — its own scans of its own example trees, kept in the tree. **Seven** of
 them are rooted at `examples/flow` (**4** files each) and their finding counts are
 **9, 9, 9, 9, 11, 10, 10**: the peer's own engine was being edited during that
 sequence, so the counts differ from run to run. The union of distinct
@@ -3294,6 +3296,25 @@ and the engine's limit is written down in the README.
 | the coverage gate | **2288 / 2500 = 91.5%** aggregate over `libs/**` |
 | the sharded scan | the merged report is byte-identical to a single run |
 | the resident daemon | cache reuse, determinism, gate, baseline and shutdown all pass |
+| the README and report **diagram** check | **ran** — the README's **7** mermaid blocks and the report's **3** blocks parse with the **official** parser |
+
+**A check that every earlier round skipped now runs.** The mermaid parser is not
+vendored, and the gate skips the diagram check whenever it is absent — which is what
+every previous round's gate log says, locally and in CI. MEASURED:
+`npm install --prefix _build/qa/mermaid @mermaid-js/parser` puts the parser at
+`_build/qa/mermaid/node_modules/@mermaid-js/parser/dist/`, while the gate looked for
+it at `_build/qa/mermaid/pkg/package/dist/` — the layout of an **extracted tarball**,
+not the layout the documented command produces, so the documented command did not
+satisfy the gate. The gate now looks in **both** layouts, and with the parser
+installed the check **ran**: the README's **7** mermaid blocks and the report's **3**
+blocks parse, and the report's blocks are the ones the product's own Markdown writer
+produced.
+
+**CI still skips it**: the workflow does not install the parser, so both runners keep
+saying so in their logs. Making CI parse the diagrams is one line in
+`.github/workflows/ci.yml` — `npm install --prefix _build/qa/mermaid
+@mermaid-js/parser` — and it is left to the next round rather than slipped into a
+round whose subject is the corpus.
 
 **The gate failed twice before it passed, and both failures are worth writing down
 because neither was a defect in the tree.**

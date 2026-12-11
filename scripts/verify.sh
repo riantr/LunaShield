@@ -57,11 +57,24 @@ moon fmt --check
 # SKIPPED when it is not present, and it says so. A gate that cannot run says
 # so out loud rather than passing quietly: `scripts/qa/check_mermaid.mjs`
 # prints the reason, and this line repeats it in the gate's own log.
-MERMAID_PARSER="_build/qa/mermaid/pkg/package/dist/mermaid-parser.core.mjs"
-if [ -f "$MERMAID_PARSER" ]; then
+MERMAID_PARSER=""
+# Two layouts, because the parser is fetched two ways:
+#   npm install --prefix _build/qa/mermaid @mermaid-js/parser  -> node_modules/
+#   an extracted tarball                                       -> pkg/package/
+# The first is what the documented command produces, so it is looked for first.
+for candidate in \
+  "_build/qa/mermaid/node_modules/@mermaid-js/parser/dist/mermaid-parser.core.mjs" \
+  "_build/qa/mermaid/pkg/package/dist/mermaid-parser.core.mjs"
+do
+  if [ -f "$candidate" ]; then
+    MERMAID_PARSER="$candidate"
+    break
+  fi
+done
+if [ -n "$MERMAID_PARSER" ]; then
   node scripts/qa/check_mermaid.mjs --parser "$MERMAID_PARSER" README.md
 else
-  echo "NOTE: the mermaid parser is not present at $MERMAID_PARSER;"
+  echo "NOTE: the mermaid parser is not installed;"
   echo "      the diagram syntax check is SKIPPED. Install it with:"
   echo "        npm install --prefix _build/qa/mermaid @mermaid-js/parser"
 fi
@@ -83,10 +96,10 @@ $PY scripts/check_golden.py
 REPORT_DIR="_build/qa/report"
 rm -rf "$REPORT_DIR"
 _build/native/debug/build/apps/scan/scan.exe tests/fixtures --rules rulepacks/official --format markdown --out "$REPORT_DIR" --fail-on never
-if [ -f "$MERMAID_PARSER" ]; then
+if [ -n "$MERMAID_PARSER" ]; then
   node scripts/qa/check_mermaid.mjs --parser "$MERMAID_PARSER" "$REPORT_DIR/findings.md"
 else
-  echo "NOTE: the mermaid parser is not present at $MERMAID_PARSER;"
+  echo "NOTE: the mermaid parser is not installed;"
   echo "      the REPORT diagram check is SKIPPED."
 fi
 
