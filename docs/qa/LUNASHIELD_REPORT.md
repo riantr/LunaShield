@@ -3404,3 +3404,10 @@ sweep is re-measured, not compared. The A/B here snapshots the newest mtime and 
 file count of every tree before and after, and the two snapshots are equal — **no**
 tree moved while the two builds were being compared, which is what makes the two
 tables comparable at all.
+
+**And it had not moved again when the round closed.** RE-CHECKED at **00:59 on
+2026-12-12**, about ninety minutes after the A/B: the corpus is still the same **70**
+trees, with the **same** newest mtime and the **same** file count in every one of
+them, so the numbers this section gives still describe the corpus as it stands.
+A snapshot that is taken after the round and compared with the one taken during it is
+what turns "the corpus was still" into a checkable sentence.
