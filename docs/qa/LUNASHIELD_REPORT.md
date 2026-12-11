@@ -3411,3 +3411,123 @@ trees, with the **same** newest mtime and the **same** file count in every one o
 them, so the numbers this section gives still describe the corpus as it stands.
 A snapshot that is taken after the round and compared with the one taken during it is
 what turns "the corpus was still" into a checkable sentence.
+
+# The 12-12 round — the last verification was interrupted, so every quoted number was re-derived
+
+**Date:** 2026-12-12.
+**Corpus:** `D:\src\Workbuddy` — **70** trees; and `D:\src\qoder\Projects` — **43** trees.
+**Tool:** this tree, **0.4.9** plus the repair of the 12-10 round.
+**Scanner:** the tree's own native build — the one the gate built on this tree — and a
+second build of the same tree with the repair reverted.
+
+The 12-06, 12-08, 12-09, 12-10 and 12-11 sections are left exactly as they were
+measured — a dated measurement is a measurement of that day.
+
+**This round has no new finding, and that is the point of it.** The verification of the
+12-11 round was interrupted before it reached a verdict, so the work was re-checked
+against the objective from the **evidence**, and every number the last two sections
+quote was **re-derived from the raw records** instead of being carried over.
+
+## 1. Every quoted number, re-derived
+
+| the claim | re-derived from | the value |
+| --- | --- | --- |
+| the corpus holds 70 trees | the directory listing of `D:\src\Workbuddy` | **70** |
+| every tree was scanned | one console capture per tree, matched against that listing | **70 / 70**, one to one: no tree on disk without a capture, and no capture without a tree |
+| the default output does not move | the two builds' console bytes, tree by tree | **70 / 70** byte-identical |
+| the report table | the two row tables | **159 → 159**; **3** removed and **3** added, each a **low** row replaced by the **high** one in the same file |
+| the strict table | the two row tables | **131 → 131**; **0** removed, **0** added |
+| the tree's own digest | the five reports over `tests/fixtures` | `108CD084…`; json **28,441** / sarif **36,947** / junit **15,196** / md **22,443** / html **10,394** |
+| the referee's verdict | the eleven peer reports the corpus carries | **7** rooted at `examples/flow`, counts **9, 9, 9, 9, 11, 10, 10**, union **11**; all seven name `types.js:9` and `types.py:8`, and none names `types.js:3` or `types.py:2` |
+
+**The corpus did not move.** RE-CHECKED at **07:20 on 2026-12-12**, eight hours after
+the 12-11 A/B: the same **70** trees, with the **same** newest mtime and the **same**
+file count in every one of them. So the numbers above still describe the corpus as it
+stands — and so do the 12-11 section's.
+
+## 2. The qoder corpus, re-measured with this tree's build
+
+The README's sentence about the default output being byte-identical over **43 / 43**
+qoder trees was measured in the 12-10 round, and the sentence around it was rewritten
+in the 12-11 round. MEASURED here with **this tree's** build against the same tree
+with the repair reverted, over `D:\src\qoder\Projects`:
+
+| | the number |
+| --- | ---: |
+| the qoder corpus holds | **43** trees |
+| the console output, the two builds | **43 / 43** byte-identical |
+| the rows, the two builds | **111 → 111**; **0** removed, **0** added |
+| the trees that moved during the measurement | **0** — the snapshot before and after is equal |
+
+So the claim the README makes is now backed by a measurement taken with the tree's
+**own** build, and not only by the 12-10 round's.
+
+## 3. The registry: what a release would need
+
+`moon publish --dry-run` on this tree: the **local build check passed** —
+`Check passed`, **85** tasks, **330 warnings / 0 errors** — and the **registry refused
+the version**: `Server status: 409 Conflict, detail: Version Error: The version you
+are attempting to upload (0.4.9) is duplicated with an existing version (0.4.9).`
+
+**That is the version guard, not a defect in the tree**: 0.4.9 is already published, so
+this tree cannot be published under that number. MEASURED on the 0.4.9 release itself,
+the same command on a tree whose version was not yet taken returned `202 Accepted`, and
+the registry's index held no new version afterwards.
+
+So the tree is ready, and the next release is **0.4.10** — and it carries the 12-10
+round's repair, which the **published** 0.4.9 artifact does not have: that artifact
+still reports the first match of a file instead of the strongest one, which the 12-11
+round's referee showed to be the wrong one.
+
+**This round does not cut it.** A release publishes a permanent artifact to a public
+registry, and the standing instruction is that a release is cut by CI on a tagged
+commit. The version bump, the tag and the publish are therefore the user's call, and
+not a by-product of a round whose subject is the corpus.
+
+## 4. The gate on this tree
+
+`bash scripts/verify.sh`: **ALL CHECKS PASSED**, exit 0.
+
+| | the number |
+| --- | ---: |
+| warnings, native / wasm / js / wasm-gc | **330 / 330 / 11 / 10**, **0** errors — the baseline does not move |
+| the unit tests, native / js / wasm / wasm-gc | **320 / 246 / 320 / 245** |
+| the C IR regression | **26 / 26** |
+| the cram end-to-end | **37 / 37** (2 documents) |
+| the golden rule pack | **84** rules, **100.0%** detection, **0.0%** false positives |
+| the coverage gate | **2288 / 2500 = 91.5%** aggregate over `libs/**` |
+| the sharded scan | the merged report is byte-identical to a single run |
+| the resident daemon | cache reuse, determinism, gate, baseline and shutdown all pass |
+| the README and report **diagram** check | **ran** — the README's **7** mermaid blocks and the report's **3** blocks parse with the **official** parser |
+
+## 5. Reproduce
+
+```sh
+# the corpus snapshot, and the one that says the corpus did not move
+python .tmp-fp/snapshot-mtimes.py D:/src/Workbuddy
+python .tmp-fp/snapshot-mtimes.py D:/src/Workbuddy > .tmp-fp/c1212b-mtimes.txt
+diff .tmp-fp/c1211-mtimes-end.txt .tmp-fp/c1212b-mtimes.txt
+
+# every number of the 12-11 section, re-derived from the raw records
+python .tmp-fp/ab-report.py rows .tmp-fp/c1211-rep-before.tsv .tmp-fp/c1211-rep-final.tsv
+python .tmp-fp/ab-report.py rows .tmp-fp/c1211-str-before.tsv .tmp-fp/c1211-str-final.tsv
+python .tmp-fp/ab-report.py bytes .tmp-fp/c1211-off-before .tmp-fp/c1211-off-final
+python .tmp-fp/selfcheck.py .tmp-fp/selfcheck-1211
+python .tmp-fp/verify-peer3.py
+
+# one capture per tree, matched against the directory listing
+python .tmp-fp/verify-coverage.py
+
+# the qoder corpus, this tree's build against the tree with the repair reverted
+python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects --taint off \
+  --exe _build/native/debug/build/apps/scan/scan.exe --console-dir .tmp-fp/c1212-q-off-current
+python scripts/qa/sweep_corpus.py --corpus D:/src/qoder/Projects --taint off \
+  --exe .tmp-fp/scan-before.exe --console-dir .tmp-fp/c1212-q-off-reverted
+python .tmp-fp/ab-report.py bytes .tmp-fp/c1212-q-off-current .tmp-fp/c1212-q-off-reverted
+
+# what the registry would say about this tree
+moon publish --dry-run
+
+# the gate
+bash scripts/verify.sh
+```
