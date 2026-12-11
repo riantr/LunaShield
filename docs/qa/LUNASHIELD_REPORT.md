@@ -3316,18 +3316,24 @@ saying so in their logs. Making CI parse the diagrams is one line in
 @mermaid-js/parser` — and it is left to the next round rather than slipped into a
 round whose subject is the corpus.
 
-**The gate failed twice before it passed, and both failures are worth writing down
+**The gate needed three runs before it passed, and the first two are worth writing down
 because neither was a defect in the tree.**
 
-**The first failure was a damaged log, not a failing step.** That run reported **exit
-127**, and its log holds **nine** lines of text — ending inside step **2**, after **7**
-of the **12** `[PATCH]` lines the script prints — followed by **416,765** NUL bytes,
-and it starts with a byte-order mark: it is not a record the gate wrote. A log that
-ends in NUL padding is a log whose writer was cut off, so the **127** says the run was
-interrupted, not that a step failed; and the step it stopped inside is
-`patch_grammars.py`, which step **3** runs to completion and which passes. The gate's
-own log is now written by the shell it runs in, redirected to a file, so what it says
-is what it did.
+**The first failure was a damaged log, and it does not show a failing step.** MEASURED:
+that run reported **exit 127**, and its log holds **nine** lines of text — ending inside
+step **2**, after **7** of the **12** `[PATCH]` lines the script prints — followed by
+**416,765** NUL bytes, and it starts with a byte-order mark. **What that shows:** the
+run did not get past step **2**, and the log is not a record the gate wrote — neither the
+mark nor the NUL padding is what this gate's output looks like. **What it does not
+show:** which step failed, because a run that did not finish does not say. The step it
+stops inside is `patch_grammars.py`, which step **3** runs to completion and which
+passes, and the re-run of the same script printed all **12** `[PATCH]` lines and step
+**3** reported **OK: 0 grammar(s) compatible (fixed=12, pending=0)**.
+
+**The 127 is left unexplained on purpose**: the log was damaged, the run did not
+complete, and a damaged log is not evidence about the step. The gate's own log is now
+written by the shell it runs in and redirected to a file, so what it says is what it
+did — and that log is the one this section quotes.
 
 **The second failure was a stale build directory, and it looked like a compiler bug.**
 With the log captured byte for byte, the gate reached **step 5** and died there:
