@@ -3150,3 +3150,230 @@ Two things follow, and both are about the measurement rather than the scanner:
 - **A new tree's counts are not a reproduction.** The 12-09 section's numbers for
   `moonbit_Checkmarx` are a measurement of the tree as it stood at that sweep, and
   they are left exactly as they were measured.
+
+# The 12-11 round — the corpus moved again, and the repair had a second instance
+
+**Date:** 2026-12-11.
+**Corpus:** `D:\src\Workbuddy` — **70** trees. The 70th tree moved again:
+`moonbit_Checkmarx` changed at **07:55 on 2026-12-10**, after the 12-10 round's
+sweep — **56** files became **75** — and it brought a new `flow` capability with four
+example files and, the useful part, **the peer scanner's own report on them**.
+**Tool:** this tree, **0.4.9** plus the repair of the 12-10 round.
+**Scanner:** the tree's own native build, and a second build of the same tree with the
+repair reverted.
+
+The 12-06, 12-08, 12-09 and 12-10 sections are left exactly as they were measured — a
+dated measurement is a measurement of that day.
+
+**The reason this round exists is a re-check, and the re-check found two things.** The
+corpus grew a file that exercises the repair, and the corpus carries a **referee**.
+
+## 1. What was measured
+
+| | the number |
+| --- | ---: |
+| the trees the corpus holds | **70** |
+| the trees that moved since the 12-10 round | **1** — `moonbit_Checkmarx`, **56 → 75** files, at **07:55 on 2026-12-10** |
+| the trees that moved **during** this round's measurement | **0** — the newest mtime and the file count of every tree are the same before and after |
+| the report-mode rows, before / after | **159 / 159** |
+| the report-mode rows that moved | **3 removed, 3 added** — each a **low** row replaced by the **high** one in the same file |
+| the strict-mode rows, before / after | **131 / 131** — identical row for row |
+| the default-mode console output, Workbuddy | **70 / 70** byte-identical |
+| the tree's own digest over `tests/fixtures` | **108CD084…** — unchanged |
+| the release checklist against this tree | `21 already at 0.4.9`, **0** `STALE`, exit 0 |
+
+**The corpus's own counts moved because the corpus moved.** The 12-10 round measured
+**156** rows in the default and report modes and **130** in strict; the same build over
+the corpus as it stands now measures **159**, **159** and **131**. Every difference is
+in the tree that changed, and nothing was removed anywhere.
+
+## 2. The referee the corpus now carries
+
+`moonbit_Checkmarx/.checkmarx/reports/` holds **11** of the **peer scanner's own
+findings** — its own scans of its own example trees, kept in the tree. **Seven** of
+them are rooted at `examples/flow` (**4** files each) and their finding counts are
+**9, 9, 9, 9, 11, 10, 10**: the peer's own engine was being edited during that
+sequence, so the counts differ from run to run. The union of distinct
+`(file, line, rule)` over those seven is **11**.
+
+**The stable part of the referee's verdict** — and it is the part that decides the
+repair's instance — holds in **every one** of the seven: `examples/flow/types.js:9`
+(`CMB002` and `CMB010`) and `examples/flow/types.py:8` (`CMB010`) are present, and
+**no** report in the directory carries a finding at `types.js:3` or `types.py:2`.
+
+| on `examples/flow` | the peer scanner, its latest flow scan | LunaShield |
+| --- | ---: | ---: |
+| findings | **10** | **2** in report mode, **1** in strict mode |
+| the SQL case in `types.js` | `:9` — the raw `req.query.name` | `:9` after the repair, `:3` before it |
+| the SQL case in `types.py` | `:8` — the raw `req.param("name")` | **not reported** |
+
+LunaShield's **4** raw hits over those 4 files become **2** findings, because the
+dedupe keeps one per `(path, fingerprint)` group and `JS005`'s primary capture is the
+constant `db` while `PY006`'s is `cursor`.
+
+## 3. The repair's second instance, with the referee as the judge
+
+MEASURED on `examples/flow`, the build with the repair against the build without it:
+
+| the mode | the build **without** the repair | the build **with** it | the peer says |
+| --- | --- | --- | --- |
+| `--taint report` | `types.js:3` — the `parseInt` case | **`types.js:9`** — the raw case | **`:9`** |
+| `--taint strict` | `types.js:9` | `types.js:9` | **`:9`** |
+| `--taint off` (default) | `types.js:3` | `types.js:3` | — no opinion, and the default does not move |
+
+**The build without the repair reported a FALSE POSITIVE and hid a TRUE POSITIVE.**
+And the **published 0.4.9 artifact** — not only a local build with the patch reverted —
+does the same: MEASURED with `moonx riantr/LunaShield@0.4.9` over the same four
+files, it reports `types.js:3` (**low**) and `types.py:2` (**low**) in report mode and
+`types.js:9` in strict mode.
+
+And the reason is not that the taint engine was wrong — it was right about both sites.
+The manifest says `parseInt` is the sanitizer `strict_int` and `req.query` is the source
+`http_query`:
+
+| the site | the call | the manifest | the verdict |
+| --- | --- | --- | --- |
+| `types.js:3` | `db.query("…" + id)`, `id = parseInt(req.query.id)` | `strict_int` sanitizes it | **low** — sanitized |
+| `types.js:9` | `db.query("…" + name)`, `name = req.query.name` | `http_query` is a source | **high** — confirmed |
+
+So the engine knew that `:9` is a real flow and that `:3` is not. The dedupe kept the
+**first** site in the file and dropped the second, so the report showed the claim the
+engine had **refuted** and hid the one it had **confirmed**. The repair — the group
+keeps its **strongest** claim — puts `:9` back, and the peer's own report says `:9` is
+the site to report.
+
+**This is the same defect the 12-10 round found, with a referee.** There the argument
+was about the *strength* of the claim; here it is about *which site is a defect at all*.
+
+## 4. What the corpus still does not see, and why
+
+Three gaps, each attributed rather than asserted:
+
+1. **The bare `exec(...)` shape.** `JS004`'s query binds a **member expression** as the
+   callee, so `cp.exec("cat " + x)` is reported and a bare `exec("cat " + x)` is not.
+   MEASURED on a probe of three shapes: `cp.exec("cat " + req.query.file)` fires
+   `JS004`; `exec("cat " + req.query.file)` and the renamed import
+   `run("cat " + req.query.file)` do **not**. That is why `examples/flow/branch.js:8`
+   — a concatenation of a source into a command — is not reported, while the peer's
+   `CMB003` reports it. The rule's own message says "Command injection via exec()",
+   which is wider than the shape it matches.
+2. **`req.param(...)` is not a Python source in the manifest.** The manifest models
+   `request.args`, `request.form`, `request.GET`, `request.POST`, `sys.argv`, `input(`,
+   and three name conventions — `req.param(...)` is the **peer's own API**, so
+   `types.py:8` is "no source", `types.py:2` is "no source" too, and strict mode
+   reports neither.
+3. **Branch-local validation.** The peer treats `if (allowlist(cmd)) { … }` as a
+   sanitizer that protects the block and not the code after it. In its **latest** flow
+   scan its findings on the two `branch` files are `branch.js:6`, `branch.js:8`,
+   `branch.js:13`, `branch.py:4`, `branch.py:6` and `branch.py:8` — and **not**
+   `branch.js:4` or `branch.py:3`, the two calls that sit inside an `allowlist` block.
+   Its verdicts on that file moved during the sequence: `branch.py:3` is in one of the
+   seven flow scans and in none of the other six, and `branch.js:13` is in three.
+   LunaShield's model is different by design — a sanitizer is a call that **returns the
+   cleaned value**, and `allowlist(cmd)` returns a boolean — so the whole file is out of
+   reach of the rules as they stand.
+
+**None of the three is repaired in this round, and the reasons differ.** (1) is a
+rule-scope decision: widening `JS004` to a bare callee moves **every** corpus count,
+changes the rule pack's bytes, and so needs a version and a new fixture — a release, not
+a repair. (2) is the peer's own API, not a framework the manifest claims to cover. (3)
+is a scope model of the taint engine, the same class as the 12-06 round's `C009` work,
+and the engine's limit is written down in the README.
+
+## 5. The gate on this tree
+
+`bash scripts/verify.sh`: **ALL CHECKS PASSED**, exit 0.
+
+| | the number |
+| --- | ---: |
+| warnings, native / wasm / js / wasm-gc | **330 / 330 / 11 / 10**, **0** errors — the baseline does not move |
+| the unit tests, native / js / wasm / wasm-gc | **320 / 246 / 320 / 245** — the same as the 12-10 round |
+| the C IR regression | **26 / 26** |
+| the cram end-to-end | **37 / 37** (2 documents) |
+| the golden rule pack | **84** rules, **100.0%** detection, **0.0%** false positives |
+| the coverage gate | **2288 / 2500 = 91.5%** aggregate over `libs/**` |
+| the sharded scan | the merged report is byte-identical to a single run |
+| the resident daemon | cache reuse, determinism, gate, baseline and shutdown all pass |
+
+**The gate failed twice before it passed, and both failures are worth writing down
+because neither was a defect in the tree.**
+
+**The first failure was a damaged log, not a failing step.** That run reported **exit
+127**, and its log holds **nine** lines of text — ending inside step **2**, after **7**
+of the **12** `[PATCH]` lines the script prints — followed by **416,765** NUL bytes,
+and it starts with a byte-order mark: it is not a record the gate wrote. A log that
+ends in NUL padding is a log whose writer was cut off, so the **127** says the run was
+interrupted, not that a step failed; and the step it stopped inside is
+`patch_grammars.py`, which step **3** runs to completion and which passes. The gate's
+own log is now written by the shell it runs in, redirected to a file, so what it says
+is what it did.
+
+**The second failure was a stale build directory, and it looked like a compiler bug.**
+With the log captured byte for byte, the gate reached **step 5** and died there:
+`moonc` aborted with `Error: File "moonc.ml", line 112296, characters 7-13:
+Assertion failed` while linking the **wasm** blackbox test artifacts, for both
+`riantr/LunaShield` and `riantr/LunaShield/apps/scan`. The step before it had already
+passed: `moon check --target wasm` compiles the same sources and reports **0** errors,
+so **the sources were not the cause**.
+
+The cause was `_build/wasm`, left in an inconsistent state by the interrupted run, and
+`moonc` does not recover from it — it asserts. MEASURED: with `_build/wasm` cleared,
+`moon test --target wasm` on its own gives **320 / 320** passed, **0** failed, exit 0,
+and the full gate then runs to **ALL CHECKS PASSED**.
+
+**A gate that fails on a stale artifact directory is not a gate failure**, and the
+distinction is cheap to make: the same tree, the same sources, and the same command —
+the difference was the directory the compiler was reading.
+
+## 6. Reproduce
+
+```sh
+# the corpus, one tree at a time, in the three modes, both builds
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint off \
+  --exe .tmp-fp/scan-1211.exe --console-dir .tmp-fp/c1211-off-final
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint report \
+  --exe .tmp-fp/scan-1211.exe --out .tmp-fp/c1211-rep-final.tsv
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint strict \
+  --exe .tmp-fp/scan-1211.exe --out .tmp-fp/c1211-str-final.tsv
+
+# the two tables and the console bytes
+python .tmp-fp/ab-report.py rows .tmp-fp/c1211-rep-before.tsv .tmp-fp/c1211-rep-final.tsv
+python .tmp-fp/ab-report.py rows .tmp-fp/c1211-str-before.tsv .tmp-fp/c1211-str-final.tsv
+python .tmp-fp/ab-report.py bytes .tmp-fp/c1211-off-before .tmp-fp/c1211-off-final
+
+# the referee's eleven reports and the seven that are rooted at examples/flow
+cat D:/src/Workbuddy/moonbit_Checkmarx/.checkmarx/reports/scan-*.json
+
+# the two builds on the four files, in the three modes
+scan.exe D:/src/Workbuddy/moonbit_Checkmarx/examples/flow --format console --taint report
+scan.exe D:/src/Workbuddy/moonbit_Checkmarx/examples/flow --format console --taint strict
+scan.exe D:/src/Workbuddy/moonbit_Checkmarx/examples/flow --format console
+
+# the published artifact over the same four files, in the two modes
+moonx riantr/LunaShield@0.4.9 D:/src/Workbuddy/moonbit_Checkmarx/examples/flow --taint report
+moonx riantr/LunaShield@0.4.9 D:/src/Workbuddy/moonbit_Checkmarx/examples/flow --taint strict
+
+# the JS004 callee shape, on a probe of three shapes
+scan.exe .tmp-fp/probe-exec-shape --format console --taint report
+
+# the corpus snapshot, before and after the A/B
+python .tmp-fp/snapshot-mtimes.py D:/src/Workbuddy
+
+# the gate, from a clean build directory
+rm -rf _build/wasm
+bash scripts/verify.sh
+```
+
+## 7. The corpus is not a fixed corpus
+
+The 70th tree changed again — at **07:55 on 2026-12-10**, after the 12-10 round's
+sweep — and it is the tree that now carries the referee. So the 12-10 section's
+numbers for `moonbit_Checkmarx` (**14** strict and **16** report) are a measurement of
+the tree as it stood at that sweep, and they are left exactly as they were measured;
+the same build measures **15** and **19** over the tree as it stands now.
+
+**A new tree's counts are not a reproduction**, and a tree that moves **under** a
+sweep is re-measured, not compared. The A/B here snapshots the newest mtime and the
+file count of every tree before and after, and the two snapshots are equal — **no**
+tree moved while the two builds were being compared, which is what makes the two
+tables comparable at all.
