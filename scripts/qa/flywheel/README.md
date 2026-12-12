@@ -18,6 +18,7 @@ the two sweeps it compared, the judge's verdicts, the corpus snapshot and the
 | `peer_benchmark.py` | a scanner against the sibling scanner's **labelled** truth set, with that set's own gate: P2's false-positive rate at most **0.10** and strictly below P1's, and every VULNERABLE file still detected. |
 | `classify_sites.py` | every finding classified by what the site **is** -- a fixture, an example, a benchmark, product code -- so the judgement is made on a checkable rule. |
 | `write_experience.py` | the round's results written as the documents MAKED reads, one per finding, each carrying the verdict the round's reading reached. |
+| `maked_record.py` | the MAKED half read from the machine's **own records** -- the session, the ring, the outcome tally, the stopping point. MAKED owns the database; this reads it. |
 
 ## The order a round runs in
 

@@ -4369,3 +4369,130 @@ ls -l ~/.moon/registry/cache/assets/riantr/LunaShield/0.4.10/LunaShield.wasm \
 node scripts/qa/wasm_imports.mjs \
   ~/.moon/registry/cache/assets/riantr/LunaShield/0.4.11/LunaShield.wasm
 ```
+
+# The 12-12 round's MAKED half, read from the records — and two numbers corrected
+
+**Date:** 2026-12-12.
+**Reads the:** "# The 12-12 round, second — the QA flywheel..." section, §4.
+
+An independent check of the round read the MAKED side and could not confirm
+it: the MAKED tree it opened had **no `research/` directory** and a database
+with no session steps. That was a **wrong tree** — there are two MAKED trees
+on this machine, and the flywheel's configuration is in the other one. The
+records there are complete, and this section reads them.
+
+## 1. What the records say
+
+The tree is `D:\src\MiniMax\Projects\MAKED_moonbit`, and the configuration is
+committed there: `research/qa-flywheel.yaml` (the mapping table) and
+`research/qa-flywheel-corpus.yaml` (the corpus pointer) are both in commit
+`9f8c79c`, and the pointer names
+`…/moonbit_LunaShield/docs/qa/flywheel-2026-12-12/experience` with
+`max_results: 165`.
+
+MEASURED, the local database `maked.db`, table `session_steps`:
+
+| the record | the value |
+| --- | ---: |
+| the steps | **165** |
+| the session | id **1**, name "First exploration", mode `structured`, head step **165** |
+| the model | `MAKED (pyroduct)` |
+| the session's span | `2026-12-12T04:01:53Z` → `2026-12-12T04:02:07Z` |
+
+**165 steps for 165 documents** — the corpus pointer's `max_results: 165` and
+the committed corpus directory's **165** documents. The claim that the round's
+documents were DRIVEN is confirmed against a record.
+
+## 2. The ring, as the records draw it
+
+The first ten steps, with the machine's own `position_before` →
+`position_after`:
+
+| the step | the domain / slot | the outcome | the positions |
+| --- | --- | --- | --- |
+| 1 | M / `act` | **Moved** | Standing → Freedom |
+| 2 | D / `occasion` | No-way | Encounter → Encounter |
+| 3 | D / `hold` | **Converge** | Encounter → Encounter |
+| 4–7 | E / `unveil`, `feedback`, `act`, `cobeing` | No-way | Honor → Honor |
+| 8 | E / `hold` | **Moved** | Honor → Habit |
+| 9 | A / `unveil` | **Moved** | Evil → Shame |
+| 10 | K / `act` | **Converge** | Cultivation → Cultivation |
+
+And then **steps 11 to 165** are all at **M / Freedom**, all `No-way`, and all
+with **`undecided = 1`** — that is **155** steps carrying the flag, and the
+first ten do not.
+
+The machine's domain codes are the flywheel's own five domains, by the
+machine's own titles: **M** = Model, **D** = Data, **E** = Experience, **A** =
+Attack, **K** = Knowledge. The ring the machine walked is the flywheel's five
+domains in order, and it came back to the Model.
+
+So the ring did walk the five domains and come back to M, and the machine
+**declined to decide** there: `undecided = 1`, with `available` naming the
+slot it would take if the caller chose — the last step records
+`available = occasion`, `blocked = orientation,antecedent,act,feedback,hold,cobeing,unveil`,
+and a detail of `No road from Freedom through Holding`. MAKED's own vocabulary
+for this is **"Undecided"** — the API's `Open(candidates)` outcome and the loop
+status's `undecided` flag. **No `POST /api/loop/step/:slot` was made**, so the
+round ends at that point.
+
+## 3. The two numbers this corrects
+
+The 12-12 section's §4 says:
+
+> **4** steps advanced and **162** had no path or were undetermined. The ring
+> **did not close**: it stopped at `M/Freedom` with an **Open** outcome.
+
+MEASURED, the outcome tally over the **165** steps is:
+
+| the outcome | the kind | the count |
+| --- | --- | ---: |
+| `No-way` | `block` | **160** |
+| `Moved` | `moved` | **3** |
+| `Converge` | `same` | **2** |
+
+So the corrected numbers are **3** steps advanced, **2** converged without
+moving, and **160** had no road — not "4 advanced and 162". And the state at
+`M/Freedom` is recorded as a **No-way** row carrying **`undecided = 1`**, which
+is the machine declining to decide; "Open" is the API's name for that state,
+not the outcome string the database holds.
+
+**The old pair did not even add up.** 4 + 162 = **166**, and there are **165**
+steps. The corrected tally adds up: 3 + 2 + 160 = **165**. A number that
+exceeds the population it is a partition of was never a measurement of it.
+
+**What did not change.** The substance the section was making is right, and
+the records confirm it:
+
+- the five-domain ring **was** walked, and the drawing in §4 matches the
+  records step for step;
+- the ring **did not close**, and the machine **did** stop at `M/Freedom`
+  refusing to choose;
+- the caller **did not** answer, so the round ends there;
+- the **165** documents **were** driven, and the **165** steps are the record.
+
+**Why this is a new section and not an edit.** The 12-12 section is in the
+**tag**: `v0.4.11` points at `fed81bb`, and that commit carries it. The rule
+this ledger has followed since the 12-09 round is that a dated measurement
+stays as it was measured, and that a correction is a **new** dated section. So
+the section stays where it is, and this one says what it should say.
+
+**And the point of reading the records.** The section's numbers were carried
+over from the earlier session's analysis of the walk rather than taken from
+the table that holds the walk. A number that a record contradicts, and that
+nobody read the record to check, is exactly the kind of number a ledger
+exists to catch. MEASURED, the two lines that were wrong are now right, and
+nothing else in the section moves.
+
+## 4. Reproduce
+
+```sh
+# the configuration is committed in the MAKED tree
+cd /d/src/MiniMax/Projects/MAKED_moonbit
+git log --oneline -1 -- research/qa-flywheel.yaml research/qa-flywheel-corpus.yaml
+cat research/qa-flywheel-corpus.yaml
+
+# the records: the session, the ring, the outcome tally, the stopping point
+python scripts/qa/flywheel/maked_record.py \
+  --db 'D:/src/MiniMax/Projects/MAKED_moonbit/maked.db'
+```
