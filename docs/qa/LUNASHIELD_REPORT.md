@@ -4252,3 +4252,120 @@ is the mapping table and `research/qa-flywheel-corpus.yaml` points at
 `docs/qa/flywheel-2026-12-12/experience/`, which is where the **165**
 documents this round drove are committed. MEASURED: a MAKED instance
 configured that way loads exactly **165** documents from that path.
+
+# The 0.4.11 publication — what the registry serves after the tag
+
+**Date:** 2026-12-12.
+**Tag:** `v0.4.11` → commit `fed81bb`. The tag object is
+`7df3976acd618b96e9a1bbd5e47a27c87a896cdd`, and it is an **annotated** tag,
+like every tag this repository has shipped.
+
+## 1. The publish ran in CI, and the gate ran there too
+
+`.github/workflows/release.yml`, run **#19**, every step `success`:
+
+| the step | what it was |
+| --- | --- |
+| Resolve release version | the tag's version must equal `moon.mod`'s, and it did: **0.4.11** |
+| Install the pinned MoonBit toolchain | `0.10.21+06da1ed44` |
+| **Run the acceptance gate** | `bash scripts/verify.sh` — the **14** steps, on the **tagged** commit, not on a commit CI happened to see earlier |
+| Check the rule pack is in sync with its generator | `gen_rulepack.py --check` and `check_rules_validate.sh` |
+| **Publish to Mooncakes** | `moon publish` on the module root |
+| Create GitHub Release | `LunaShield 0.4.11`, not a draft and not a prerelease |
+
+MEASURED, the GitHub Release: title `LunaShield 0.4.11`, tag `v0.4.11`,
+published `2026-12-12T05:47:51Z`, `https://github.com/riantr/LunaShield/releases/tag/v0.4.11`.
+
+The local part of the release was the version, the tag and the push. The
+publish itself was CI's, on the tagged commit, after the gate had run there.
+
+## 2. What the registry serves for 0.4.11
+
+MEASURED, the local registry index after `moon update`:
+
+| the field | the value |
+| --- | --- |
+| versions in the index | **19** — the 0.4.10 round left **18**, and this is the 19th |
+| `version` | **0.4.11** |
+| `checksum` | `a1b98128e38861795115f92707f58c5e68376f3c7631816529e57057e7372854` |
+| `preferred-target` | **wasm** |
+| `supported-targets` | **+native+wasm+js+wasm-gc** |
+| `license` | **MIT** |
+| `created_at` | `2026-12-12T05:47:48.589690+00:00` |
+| `yanked` | `False` |
+
+The artifact the registry cached is `LunaShield.wasm`: **5,834,313** bytes,
+SHA-256 `C5942053B270E5AA2F9A74001F390B48D3F3E7B92B92ECA6E5426BC073D804A5`.
+MEASURED against the **0.4.10** artifact in the same cache: 5,831,348 bytes,
+so this release is **+2,965** bytes — the analysis code the trust anchor
+added.
+
+**The size is not a byte-for-byte match with this tree's local build, and it
+must not be.** The registry publishes an **optimized** build; the local
+`_build/wasm/debug/` artifact here is a **debug** build, 8,910,022 bytes.
+The invariant is the **behaviour**, and it is measured in §3.
+MEASURED, both artifacts' import sections: **TOTAL 105** — `96`
+`moonbitlang/async`, `4` `wasi_snapshot_preview1`, `4` `__moonbit_fs_unstable`,
+`1` `moonbitlang/core`. That is the same **105** the 0.4.10 round measured, so
+the host contract's shape did not move.
+
+## 3. The published artifact agrees with this tree's build
+
+MEASURED, `moonx riantr/LunaShield@0.4.11 tests/fixtures --format json`, the
+same tree this repository's own gate scans:
+
+| the measure | the published 0.4.11 artifact | this tree's build |
+| --- | --- | --- |
+| `findings.json` SHA-256 | `0F07428C13B0F4E3DBFBEC893F52B017EC679F17DE9C6B9472E8601DCA099335` | **the same** |
+| finding rows | **86** | **86** |
+| the row digest | `1468056359BA876E5231A90E04BA9E7A861C7696CC90EA964DC76A4B0D319E33` | **the same** |
+| `version` in the report | **0.4.11** | — |
+| `stats` | 253 files scanned, **86** raw hits, 0 skipped | **the same** |
+
+**And that row digest is the same 86-row digest every round since 12-08 has
+measured** (`1468056359BA876E…`). The trust anchor does not move the fixture
+corpus, which is the check that it only prunes what it can name: every
+positive fixture reaches its sink with `user_path` / `userInput`, which is
+still an attacker's source.
+
+## 4. What this round did NOT carry
+
+- The **default** output is unchanged. `--taint off` is byte-identical to
+  0.4.10's over the corpus, measured tree by tree in the round's §6.1.
+- No **AST** rule moved: `rules_sha256` is `7e6d41168dd4b08a1db6c5771ff4add072f15060aa250af73892d9a7b103f4d5`
+  on both sides. The **rule pack's** `taint_sha256` moved from `60f8dc57…` to
+  `b4b7a5624422e63734718144c9c3cbcc2ba824e754f701205141226cfb64df6f`,
+  which is why the version had to move.
+- The **recall the anchor costs** is unchanged from §6.3 and still real: a
+  helper receiving an attacker's value from another file is read as the
+  operator's.
+
+## 5. Reproduce
+
+```sh
+# the tag, and what it points at
+git cat-file -t v0.4.11          # tag   (annotated, like every tag here)
+git cat-file -p v0.4.11 | head -3
+
+# what the registry serves
+moon update
+python .tmp-fp/verify-pub-0411.py .tmp-fp/pub-0411
+
+# the published artifact over the same tree this gate scans
+moonx riantr/LunaShield@0.4.11 tests/fixtures --format json \
+  --out .tmp-fp/pub-0411 --fail-on never
+sha256sum .tmp-fp/pub-0411/findings.json
+
+# this tree's own build over the same tree, for the comparison
+_build/native/debug/build/apps/scan/scan.exe tests/fixtures --format json \
+  --out .tmp-fp/det-0411-native --fail-on never
+sha256sum .tmp-fp/det-0411-native/findings.json
+
+# the two served artifacts side by side
+ls -l ~/.moon/registry/cache/assets/riantr/LunaShield/0.4.10/LunaShield.wasm \
+      ~/.moon/registry/cache/assets/riantr/LunaShield/0.4.11/LunaShield.wasm
+
+# the wasm import section, read from the registry's own copy
+node scripts/qa/wasm_imports.mjs \
+  ~/.moon/registry/cache/assets/riantr/LunaShield/0.4.11/LunaShield.wasm
+```
