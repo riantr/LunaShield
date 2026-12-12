@@ -348,6 +348,41 @@ fn Parser::is_opaque_type_cast(self : Parser) -> Bool {
 }
 
 ///|
+/// Is there an OPERAND for an opaque cast?
+///
+/// `(NAME)` is a cast only when something follows it that the cast could
+/// apply to. `(NAME)` where an operand cannot follow is a PARENTHESIZED
+/// EXPRESSION, and reading it as a cast makes the parser want an operand
+/// that is not there.
+///
+/// MEASURED on riantr/moonbit_openssh@0.2.4: `verify_c/knownhosts_harness.c`
+/// has `memcmp((actual), (expected), (len))` in a macro body, and
+/// `V4_HASH` is a name from a header the file does not read, so `(V4_HASH)`
+/// was read as a cast to a type -- and the parser then wanted an operand
+/// where the comma was, and the whole file failed with "Unexpected token
+/// ',' at line 706".
+fn Parser::opaque_cast_has_operand(self : Parser) -> Bool {
+  // The current token is the NAME, the next one is the ')', and the one after
+  // THAT would be the operand.
+  match self.peek_token_at(2) {
+    RParen | Comma | Semi | RBracket | RBrace | LBracket | Dot | Arrow | Eof =>
+      false
+    _ => true
+  }
+}
+
+///|
+/// The token `offset` positions after the current one.
+fn Parser::peek_token_at(self : Parser, offset : Int32) -> Token {
+  self.fill_buffer(offset + 1)
+  if self.pos + offset >= self.buffer.length() {
+    Eof
+  } else {
+    self.buffer[self.pos + offset].0
+  }
+}
+
+///|
 fn Parser::parse_primary_expr(self : Parser) -> CabsExpression raise ParseError {
   let loc = self.current_loc()
   match self.current() {
@@ -424,7 +459,8 @@ fn Parser::parse_primary_expr(self : Parser) -> CabsExpression raise ParseError 
         let _ = self.expect(RBrace)
         let _ = self.expect(RParen)
         GnuBody(block)
-      } else if self.is_type_specifier_start() || self.is_opaque_type_cast() {
+      } else if self.is_type_specifier_start() ||
+        (self.is_opaque_type_cast() && self.opaque_cast_has_operand()) {
         let (spec, decl) = self.parse_type_name()
         let _ = self.expect(RParen)
         if self.check(LBrace) {

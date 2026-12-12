@@ -26,6 +26,7 @@ import {
   "moonbitlang/core/async/semaphore",
   "moonbitlang/core/json",
   "riantr/LunaShield/libs/config",
+  "riantr/LunaShield/libs/c-preproc" @cpreproc,
   "riantr/LunaShield/libs/core-model" @core,
   "riantr/LunaShield/libs/lang-registry" @lang,
   "riantr/LunaShield/libs/parser",

@@ -1,0 +1,38 @@
+// The C preprocessor.
+//
+// It runs BEFORE either C front end, so both of them see the same text: the
+// macro invocations are already expanded, and the directives are already
+// gone.
+//
+// WHY IT EXISTS
+// -------------
+// The scan path does not run the platform C preprocessor -- it cannot: the
+// browser build has no compiler to run, and a scanner that needs one is a
+// scanner that only works on a developer machine. So the macros were read as
+// they are written, and a macro that expands to a STATEMENT was read as an
+// unknown identifier followed by a parenthesised list.
+//
+// MEASURED on riantr/moonbit_openssh@0.2.4: 5 of the 68 C-family files
+// failed that way -- `triple_check/c/ed25519.c` with "Expected ';', got
+// identifier 'F' at line 36", the three ChaCha files with "Expected ';', got
+// identifier 'QUARTERROUND'". They are the C REFERENCE implementations, the C
+// leg of that repository's triple-blind verification, so the scanner was
+// blind to them.
+//
+// The vendored tree-sitter C grammar has the same problem for the same
+// reason, and there it is worse: a macro invocation without a trailing `;` is
+// a syntax error to the grammar, and the ERROR node it produces hides the
+// code around it from every rule.
+//
+// WHAT IT DOES
+// ------------
+// The expansion happens in the TEXT, on the invocation's own line, so:
+//
+//   * the line numbers of the file are UNCHANGED -- a finding still points at
+//     the line the developer has to look at;
+//   * both front ends read the SAME text, so they cannot disagree;
+//   * the macro BODY is analysed, which is more than the file was analysed
+//     before: a `malloc` inside a macro is now visible to `C009`.
+//
+// The line count is the invariant that makes this safe to do in the text: a
+// report that says "line 189" has to mean line 189 of the file the user has.

@@ -331,6 +331,49 @@ test "lang-c: the body of an #if 0 is dead code" {
 }
 
 ///|
+/// The code AFTER an `#if 0` block is analysed.
+///
+/// The block used to be skipped two lines at a time with the directive read
+/// from the second one, so the `#endif` was never counted, the nesting never
+/// reached zero, and **the rest of the file was swallowed as dead code** --
+/// with no error about it.
+///
+/// The test above cannot see that: a file whose whole tail is swallowed
+/// produces no warnings, which is exactly what it asserts. This one can: the
+/// unchecked `malloc` is AFTER the block, and a finding for it is the only
+/// thing that proves the tail was read.
+test "lang-c: the code after an #if 0 block is analysed" {
+  let source = "#if 0\n__BEGIN_DECLS\n#endif /* 0 */\n\nint g(int a) {\n  int *p = malloc(4);\n  return a + 1;\n}\n"
+  let result = @lang-c.analyze("x.c", source, [
+    ir_rule("C009", "unchecked malloc"),
+  ])
+  assert_eq(result.warnings.length(), 0)
+  assert_eq(result.hits.length(), 1)
+}
+
+///|
+/// A parenthesized name this file never declared is an EXPRESSION, not a
+/// cast.
+///
+/// `(NAME)` is a cast to a type from a header only when something follows it
+/// that the cast could apply to. `(NAME)` where an operand cannot follow is
+/// a parenthesized expression -- and reading it as a cast makes the parser
+/// want an operand that is not there.
+///
+/// MEASURED on riantr/moonbit_openssh@0.2.4: `verify_c/knownhosts_harness.c`
+/// has `memcmp((actual), (expected), (len))` in a macro body, and `V4_HASH`
+/// is a name from a header the file does not read, so `(V4_HASH)` was read
+/// as a cast -- and the whole file failed with "Unexpected token ',' at line
+/// 706".
+test "lang-c: a parenthesized undeclared name is an expression, not a cast" {
+  let source = "void f(void) { memcmp((actual), (expected), (len)); }\n"
+  let result = @lang-c.analyze("x.c", source, [
+    ir_rule("C009", "unchecked malloc"),
+  ])
+  assert_eq(result.warnings.length(), 0)
+}
+
+///|
 /// A UTF-8 BOM decodes to U+FEFF and is not code. The lexer's fallback
 /// turns every unknown character into an identifier, so the BOM became a
 /// stray name and the declaration after it was read as its continuation.

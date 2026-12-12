@@ -281,7 +281,19 @@ fn analyze(
   taint_spec : @taint.TaintSpec?,
   taint_mode : @config.TaintMode,
 ) -> FileScan {
-  let parsed = @parser.parse(spec, text, path)
+  // The C source is PREPROCESSED before either front end reads it: the
+  // macros are expanded and the directives are gone.
+  //
+  // Both front ends read the SAME text, so they cannot disagree about the
+  // program, and the expansion keeps the line count of the file, so a
+  // finding still points at the line the developer has to look at.
+  //
+  // MEASURED on riantr/moonbit_openssh@0.2.4: without this, 5 of the 68
+  // C-family files failed to parse at all and the other 63 carried syntax
+  // errors -- a macro invocation without a trailing `;` is an incomplete
+  // statement, and a macro body was never read at all.
+  let source = if spec.id == "c" { @cpreproc.preprocess(text) } else { text }
+  let parsed = @parser.parse(spec, source, path)
   let suppressions = @scoring.parse_suppressions(text)
   let run = @query-engine.run_rules(parsed, rules)
   let ir_warnings : Array[@core.ParseWarning] = []
@@ -291,7 +303,7 @@ fn analyze(
     // does NOT run the platform C preprocessor. The stub
     // for the other two backends returns no hits, and the tree-sitter C
     // grammar still covers the language there.
-    let (extra_hits, extra_warnings) = analyze_c(path, text, rules)
+    let (extra_hits, extra_warnings) = analyze_c(path, source, rules)
     for h in extra_hits {
       run.hits.push(h)
     }

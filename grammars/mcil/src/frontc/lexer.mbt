@@ -476,16 +476,25 @@ fn Lexer::at_dead_if(self : Lexer) -> Bool {
 /// counted. An `#else` or an `#elif` ends the dead part instead: the
 /// condition is false, so the `#else` branch is the live one and the code
 /// after it has to be analysed.
+///
+/// LOCAL PATCH (see grammars/mcil/README.md): the directive of EVERY line is
+/// counted. The block used to be skipped TWO lines at a time with the
+/// directive read from the SECOND one, so the `#endif` was skipped without
+/// being counted, the nesting never reached zero, and **the rest of the file
+/// was swallowed as dead code**. MEASURED: a file whose `#if 0` block ends on
+/// line 3 lost every line after it -- the analysis of the file stopped
+/// there, and the front end reported no error about it. The code after the
+/// block is CODE, and the preprocessor compiles it.
 fn Lexer::skip_dead_block(self : Lexer) -> Unit {
+  // the rest of the line the `#if 0` is on
+  self.skip_line()
   let mut depth = 1
   while depth > 0 && !self.is_eof() {
-    // the rest of the line the `#if 0` is on
+    let line = self.pos
     self.skip_line()
     if self.is_eof() {
       break
     }
-    let line = self.pos
-    self.skip_line()
     match self.directive_name_at(line) {
       None => ()
       Some(name) =>

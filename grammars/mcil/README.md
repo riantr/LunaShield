@@ -60,6 +60,17 @@ Behavioural patches, all measured:
   line 1; in a sweep of 41 trees, **4** of the **51** findings pointed at
   line 1, and every one of them was an allocation inside a `return`.
 
+- **A parenthesized name this file never declared is an EXPRESSION, not a cast**
+  (`parser.mbt`). `(NAME)` is a cast to a type from a header only when
+  something follows it that the cast could apply to; `(NAME)` where an operand
+  cannot follow is a parenthesized expression. The front end read every
+  `(NAME)` as a cast, so a parenthesized name that the file never declared
+  made the parser want an operand that was not there. MEASURED on
+  `riantr/moonbit_openssh@0.2.4`: `verify_c/knownhosts_harness.c` has
+  `memcmp((actual), (expected), (len))` in a macro body, and `V4_HASH` is a
+  name from a header the file does not read, so `(V4_HASH)` was read as a
+  cast -- and the whole file failed with "Unexpected token ',' at line 706".
+  The cast is still a cast when an operand follows it: `(HANDLE)x` is one.
 - **A UTF-8 BOM is not code** (`lexer.mbt`). The BOM decodes to U+FEFF, and the
   lexer's fallback turns every unknown character into an identifier -- so the BOM
   became a stray name and the declaration that followed it was read as its
@@ -74,6 +85,18 @@ Behavioural patches, all measured:
   now ends at the `#endif` that MATCHES it -- the nesting is counted -- and an
   `#else` or an `#elif` ends the dead part instead, because the condition is false
   and the `#else` branch is the live one.
+- **The `#if 0` block really does end at its `#endif`** (`lexer.mbt`). The entry
+  above claimed that the nesting is counted, and the code did not: the block was
+  skipped TWO lines at a time with the directive read from the SECOND one, so the
+  `#endif` was skipped WITHOUT being counted, the nesting never reached zero, and
+  **the rest of the file was swallowed as dead code** -- with no error about it.
+  MEASURED: a file whose `#if 0` block ends on line 3 lost every line after it,
+  and the front end reported nothing. The test that pinned the entry above could
+  not see it: a file whose whole tail is swallowed produces no warnings, which is
+  exactly what that test asserted. The rule that can see it is in
+  `libs/lang-c/analyze_test.mbt` -- "the code after an #if 0 block is analysed" --
+  and it puts an unchecked `malloc` AFTER the block, so a finding for it is the
+  only thing that proves the tail was read.
 - **The C11 `_Noreturn` specifier is accepted** (`cabs.mbt`, `parser.mbt`,
   `cabs2cil.mbt`). `_Noreturn` is a FUNCTION SPECIFIER: it goes in the declaration
   specifier list, in front of the return type. The lexer knew the token
@@ -106,14 +129,33 @@ Behavioural patches, all measured:
   `dllexport`) is not modelled, because the analysis needs the structure of
   the code and not its layout.
 
-Still not supported, and it is a whole subsystem rather than a patch: the
-front end does **not** expand macros, and it does not run the C
-preprocessor. A macro invocation that expands to a statement therefore fails
-to parse (MEASURED on the same tree: `triple_check/c/ed25519.c`, whose
-`F(0)` expands to `differentbits |= x[i] ^ y[i];`). Running the platform C
-preprocessor would need a compiler and the right SDK headers on the machine
-that runs the scan, and the front end's own `preprocess.mbt` is unused by
-the scan path.
+The macro boundary is CLOSED -- but it is closed in the SCAN PATH and not in
+the front end, and that is where it belongs. `libs/c-preproc` expands the
+macros and removes the directives BEFORE either C front end reads the file:
+the vendored MCIL front end here is still a pure parser, and the expansion
+happens in the TEXT, so the MCIL front end and the vendored tree-sitter C
+grammar read the SAME program and cannot disagree about it.
+
+The expansion keeps the LINE COUNT of the file: the expansion goes on the
+invocation's own line and the lines a directive or a continuation occupied are
+emptied rather than removed. A report that says "line 189" has to mean line
+189 of the file the user has, and that is the invariant this buys.
+
+MEASURED on `riantr/moonbit_openssh@0.2.4` (68 C/H files): before it, **5**
+of them failed to parse at all -- a macro that expands to a statement, read as
+an unknown identifier followed by a parenthesised list -- and the other **63**
+carried syntax errors from the tree-sitter grammar, whose ERROR nodes hide the
+code around them from every rule. After it, **68** of **68** parse and **none**
+carries a warning. The macro BODY is analysed too, which is more than the file
+was analysed before.
+
+What is still not supported, and it is a whole subsystem rather than a patch:
+the platform C preprocessor (`gcc -E`, which this package's own
+`preprocess.mbt` wraps) is not run. So a macro that lives in an INCLUDED
+HEADER is not expanded, and a header that is not in the tree cannot be read.
+MEASURED: the five files above define every macro they use, so the boundary
+does not bite there, but it is a real limit and it is stated rather than
+implied.
 
 The macro boundary has a second shape, and it is worth stating because it
 reads like a defect: a macro that stands where a DECLARATION SPECIFIER is
@@ -121,17 +163,9 @@ expected is an unknown identifier there, so the front end reads it as a type
 name and then wants a `;`. MEASURED on `riantr/moonbit_openssl@0.1.0`:
 `.ref/core/async/raw_fd/internal/raw_fd_test_util/stub.c` puts
 `MOONBIT_FFI_EXPORT` in front of a function definition, and the front end
-fails with "Expected ';', got '{'". Expanding that macro is the same missing
-subsystem, not a separate patch.
-
-That boundary reaches the TREE-SITTER C grammar too, and that grammar is a
-different component: `grammars/ts/c` is the vendored community grammar, it
-evaluates no condition, and it parses the body of an `#if 0` as live code. A
-header that guards an old API with `#if 0` AND uses a macro as a statement --
-`verify_c/bsd-sha2.h` uses `__BEGIN_DECLS` -- therefore still reports a
-`syntax error` from THAT parser. MEASURED: the same file with the `#if 0`
-removed and nothing else changed fails in BOTH parsers, so what is left is the
-macro boundary and not the dead-code one.
+fails with "Expected ';', got '{'". The expansion closes that one too -- the
+macro is expanded before the front end reads the file -- but a macro that
+comes from a HEADER is still not expanded, so the shape survives there.
 
 The fork is a package of THIS module -- `riantr/LunaShield/grammars/mcil`, with
 no `moon.mod` of its own -- so it cannot collide with the upstream registry
