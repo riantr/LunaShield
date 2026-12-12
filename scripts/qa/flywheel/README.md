@@ -17,6 +17,8 @@ the two sweeps it compared, the judge's verdicts, the corpus snapshot and the
 | `check_pruned.py` | the findings a change **pruned**, cross-checked against the judge's verdicts. A pruned true positive is an exit code of **1**. |
 | `peer_benchmark.py` | a scanner against the sibling scanner's **labelled** truth set, with that set's own gate: P2's false-positive rate at most **0.10** and strictly below P1's, and every VULNERABLE file still detected. |
 | `classify_sites.py` | every finding classified by what the site **is** -- a fixture, an example, a benchmark, product code -- so the judgement is made on a checkable rule. |
+| `judge_fixtures.py` | the sites a path rule only **classified**, judged: a fixture of the pack is judged by the pack's own `expected.json`, and a cross-firing is read and checked against the rule's own predicates. It reproduces the whole verdict table, so the table can be checked byte for byte. |
+| `check_unjudged_ledger.py` | the ledger's own claims about those sites, asserted from **both sides**: the corpus tree has to produce the number, and the ledger has to still say it. |
 | `write_experience.py` | the round's results written as the documents MAKED reads, one per finding, each carrying the verdict the round's reading reached. |
 | `maked_record.py` | the MAKED half read from the machine's **own records** -- the session, the ring, the outcome tally, the stopping point. MAKED owns the database; this reads it. |
 | `check_maked_ledger.py` | the MAKED numbers the ledger states, asserted from **both sides**: the record has to produce the number, and the ledger has to still say it. |
@@ -63,6 +65,22 @@ python scripts/qa/flywheel/classify_sites.py \
 python scripts/qa/flywheel/write_experience.py --out .tmp-fp/exp-docs \
     --findings .tmp-fp/before-report.tsv --classes .tmp-fp/classes.txt \
     --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv
+
+# 9. the sites a path rule only CLASSIFIED, judged -- and the whole table
+#    reproduced, so it can be checked byte for byte
+python scripts/qa/flywheel/judge_fixtures.py \
+    --corpus 'D:/src/WorkBuddy' \
+    --sweep docs/qa/flywheel-2026-12-12/sweep-0.4.10-report.tsv \
+    --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv \
+    --out .tmp-fp/verdicts-full.tsv
+python scripts/qa/flywheel/judge_fixtures.py \
+    --corpus 'D:/src/WorkBuddy' \
+    --sweep docs/qa/flywheel-2026-12-12/sweep-0.4.10-report.tsv \
+    --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv \
+    --check docs/qa/flywheel-2026-12-12/verdicts-full.tsv
+python scripts/qa/flywheel/check_unjudged_ledger.py \
+    --corpus 'D:/src/WorkBuddy' \
+    --ledger docs/qa/LUNASHIELD_REPORT.md
 ```
 
 ## The probe

@@ -4502,3 +4502,155 @@ python scripts/qa/flywheel/check_maked_ledger.py \
   --db 'D:/src/MiniMax/Projects/MAKED_moonbit/maked.db' \
   --ledger docs/qa/LUNASHIELD_REPORT.md
 ```
+
+# The 78 the round left unjudged — judged, and the tally they change
+
+**Date:** 2026-12-12.
+**Reads the:** "# The 12-12 round, second — the QA flywheel..." section, §3.
+
+The round judged **81** of the corpus's **159** findings and left **78**
+unjudged, classified by a path rule: they live in a fixture directory. A
+path rule says where a file sits; it does not say whether the finding is
+right. This section closes that gap, and the tally it produces is the one
+the round should have carried.
+
+## 1. Where the 78 are
+
+All **78** are in **one** corpus tree — `moonbit_KuiwanCodeSecurity` — and
+the path shape is the same for all of them:
+
+```
+sast-mbt/tests/fixtures/<RULE>/positive.<ext>
+```
+
+## 2. `sast-mbt/` is this scanner's own working tree
+
+MEASURED, the directory is not a vendored subset of a rule pack. It is a
+**working tree of this project**, under the module's former name:
+
+| the fact | the corpus copy | this repository |
+| --- | --- | --- |
+| the directory | `sast-mbt/` | the module root |
+| the workspace file | `moon.work` | **none** |
+| the root `moon.mod` | **absent** | present, `riantr/LunaShield` **0.4.11** |
+| the tree carries | `libs/`, `apps/`, `grammars/`, `rulepacks/`, `scripts/`, `tests/`, `_build/`, `.mooncakes/` | the same packages |
+| the rule pack | **84** rule ids | **84** rule ids — the same set |
+| `rules_sha256` | `687d3ecc12afdb80…` | `7e6d41168dd4b08a…` |
+| `taint_sha256` | `d77c63373ff3843b…` | `b4b7a5624422e637…` |
+| `pack.mbt`'s `PACK_VERSION` | `1.0.0`, and **no** `MANIFEST_VERSION` | `0.4.11`, and `MANIFEST_VERSION` `0.4.11` |
+| the fixture directories | **84**, all with a `positive.*` | **84** — the same set |
+| the toolchain pin | `0.10.21+06da1ed44` | `0.10.21+06da1ed44` — the same pin |
+
+So the **78** are this scanner's own rule pack's positive cases, in a copy
+of an **earlier** version of this project, sitting inside a peer's tree.
+
+## 3. The verdict does not need a reading
+
+Each of those fixture directories carries the pack's own `expected.json`:
+
+```json
+{ "rule_id": "C001", "positive_findings": 1, "negative_findings": 0,
+  "positive_lines": [ 1 ] }
+```
+
+MEASURED, the scanner that swept the corpus fired on **74 of 74** of them,
+each at **exactly** the rule and **exactly** the line the file declares.
+The corpus tree says, in its own file, what each fixture is FOR, and the
+scanner agrees with it — **74 out of 74**, on a copy of the pack it has
+never seen.
+
+**Two** of the **74** fixture files differ from this repository's copies:
+`JAVA002/positive.java` and `PY006/positive.py`, and only in the variable
+names inside the SQL concatenation (`WHERE id=` against `WHERE user_id=`).
+Both still trigger their rule at the declared line. The other **72** are
+byte-identical.
+
+**And the ten that are not in the 74.** The copy's **84** fixture
+directories are the same set as this repository's, but its **ten MoonBit**
+fixtures are named `positive.mb` where this repository's are named
+`positive.mbt` — the **made-up extension** this project carried until
+**v0.1.1**, which `AGENTS.md` names: registering an extension a language
+does not really have routes every file to `unregistered-language` and
+silently disables that language's rules. **Nine** of the ten are the same
+bytes under the old name; the **tenth** (`MB002`) differs only in the
+variable inside the read — `path` against `user_path`.
+
+MEASURED, the sweep reports **zero** findings on any `.mb` path, and the
+**74** own-fixture sites cover **74** distinct rule ids with **no** `MB`
+rule among them. So the copy's ten MoonBit fixtures produced nothing, and
+the round's 78 are exactly the **84** rules' fixtures minus those ten.
+
+## 4. The four that are not the pack's own case
+
+Four of the **78** fire a rule that is **not** the one their fixture
+declares. Those are cross-firings, and each one was read:
+
+| the site | the line | the reading |
+| --- | --- | --- |
+| `CPP001` at `sast-mbt/tests/fixtures/CPP010/positive.cpp:1` | `system(getenv("CMD"));` | the pack's **CPP010** positive case — and the same line satisfies **CPP001** too: the callee *is* `system()` and the argument is not a literal |
+| `JS001` at `p0-spike/p0-e2e/fixture/danger.js:2` | `eval(userInput);` | the peer's own end-to-end fixture for the eval path: a value reaches `eval()` directly |
+| `JS001` at `sast-mbt/tests/integration/fixtures/danger.js:2` | `eval(userInput);` | the integration fixture for the eval path, same shape |
+| `JS001` at `sast-mbt/tests/integration/fixtures/suppressed.js:3` | `eval(userInput);` | the file's **first** eval; the file's own `// sast-ignore: JS001` holds the **second** one down — and it did: the scanner reported line **3** and not line **8** |
+
+A cross-firing is not excused by sitting in a fixture directory, so the
+checker verifies each one against the rule's own predicates and against
+the line's own text, and fails if either does not hold.
+
+## 5. The version gap, and what it proves
+
+The copy's pack carries the **pre-fix** `PY009` and `PY010`: its `PY009`
+has no `usedforsecurity=False` exclusion and does not bind to
+`hashlib.md5`; its `PY010` matches **every** `assert_statement` — the
+zero-discrimination behaviour the ledger's own §3 records for the published
+**0.4.2** artifact.
+
+MEASURED, the scanner that measured the corpus — the published **0.4.10** —
+fired on the copy's own `PY009` and `PY010` positive cases anyway, at the
+declared lines: `hashlib.md5(data)` and `assert user.is_admin`. The
+rewrite that gave those two rules their discrimination did not lose the
+pack's own cases, and the copy's expectations are stable across the gap.
+
+## 6. The tally this changes
+
+| the bucket | as the round carried it | after this section |
+| --- | ---: | ---: |
+| true positive | **4** | **4** |
+| false positive | **57** | **57** |
+| intentional (a deliberately vulnerable sample) | **20** | **98** |
+| unjudged | **78** | **0** |
+| the total | 159 | **159** |
+
+Both columns add up to **159**. The **78** were never a separate kind of
+site; they were the rule pack's own examples of itself, which the round
+had classified but not judged.
+
+**What did not change.** The **81** rows the round judged are kept
+**exactly** as it wrote them: `verdicts.tsv` is byte-identical to the bytes
+the round committed (**12,360**), and the complete table is a **new** file,
+`verdicts-full.tsv`, whose every row this section's checker reproduces.
+The false-positive count — the number the repair was measured against — is
+untouched at **57**.
+
+## 7. Reproduce
+
+```sh
+# judge the 78, and reproduce the whole table
+python scripts/qa/flywheel/judge_fixtures.py \
+  --corpus 'D:/src/WorkBuddy' \
+  --sweep docs/qa/flywheel-2026-12-12/sweep-0.4.10-report.tsv \
+  --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv \
+  --out .tmp-fp/verdicts-full.tsv
+
+# and check the committed copy against it, byte for byte
+python scripts/qa/flywheel/judge_fixtures.py \
+  --corpus 'D:/src/WorkBuddy' \
+  --sweep docs/qa/flywheel-2026-12-12/sweep-0.4.10-report.tsv \
+  --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv \
+  --check docs/qa/flywheel-2026-12-12/verdicts-full.tsv
+
+# and this section's claims, asserted from BOTH sides: the corpus tree has to
+# produce the number, and the ledger has to still say it
+python scripts/qa/flywheel/check_unjudged_ledger.py \
+  --corpus 'D:/src/WorkBuddy' \
+  --ledger docs/qa/LUNASHIELD_REPORT.md
+```
