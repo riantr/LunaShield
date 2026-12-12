@@ -4495,4 +4495,10 @@ cat research/qa-flywheel-corpus.yaml
 # the records: the session, the ring, the outcome tally, the stopping point
 python scripts/qa/flywheel/maked_record.py \
   --db 'D:/src/MiniMax/Projects/MAKED_moonbit/maked.db'
+
+# the claims of this section, asserted from BOTH sides: the record has to
+# produce the number, and the ledger has to still say it
+python scripts/qa/flywheel/check_maked_ledger.py \
+  --db 'D:/src/MiniMax/Projects/MAKED_moonbit/maked.db' \
+  --ledger docs/qa/LUNASHIELD_REPORT.md
 ```

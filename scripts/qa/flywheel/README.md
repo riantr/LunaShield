@@ -19,6 +19,7 @@ the two sweeps it compared, the judge's verdicts, the corpus snapshot and the
 | `classify_sites.py` | every finding classified by what the site **is** -- a fixture, an example, a benchmark, product code -- so the judgement is made on a checkable rule. |
 | `write_experience.py` | the round's results written as the documents MAKED reads, one per finding, each carrying the verdict the round's reading reached. |
 | `maked_record.py` | the MAKED half read from the machine's **own records** -- the session, the ring, the outcome tally, the stopping point. MAKED owns the database; this reads it. |
+| `check_maked_ledger.py` | the MAKED numbers the ledger states, asserted from **both sides**: the record has to produce the number, and the ledger has to still say it. |
 
 ## The order a round runs in
 
