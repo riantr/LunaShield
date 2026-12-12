@@ -8,7 +8,7 @@
         { "name": "http_body", "node_kind": "member_expression", "text_contains": "req.body" },
         { "name": "http_params", "node_kind": "member_expression", "text_contains": "req.params" },
         { "name": "url_query", "node_kind": "member_expression", "text_contains": "location.search" },
-        { "name": "argv", "node_kind": "member_expression", "text_contains": "process.argv" },
+        { "name": "argv", "node_kind": "member_expression", "text_contains": "process.argv", "trust": "operator" },
         { "name": "cookie", "node_kind": "member_expression", "text_contains": "document.cookie" },
         { "name": "window_name", "node_kind": "member_expression", "text_contains": "window.name" },
         { "name": "var_user_input", "node_kind": "identifier", "text_contains": "userInput" },
@@ -27,7 +27,7 @@
         { "rule_id": "JS003", "capture": "val" },
         { "rule_id": "JS004", "capture": "arg" },
         { "rule_id": "JS005", "capture": "arg" },
-        { "rule_id": "JS010", "capture": "arg" }
+        { "rule_id": "JS010", "capture": "arg", "trust": "untrusted" }
       ]
     },
     {
@@ -36,7 +36,7 @@
         { "name": "http_query", "node_kind": "member_expression", "text_contains": "req.query" },
         { "name": "http_body", "node_kind": "member_expression", "text_contains": "req.body" },
         { "name": "http_params", "node_kind": "member_expression", "text_contains": "req.params" },
-        { "name": "argv", "node_kind": "member_expression", "text_contains": "process.argv" },
+        { "name": "argv", "node_kind": "member_expression", "text_contains": "process.argv", "trust": "operator" },
         { "name": "var_payload", "node_kind": "identifier", "text_contains": "payload" },
         { "name": "var_user_input", "node_kind": "identifier", "text_contains": "userInput" },
         { "name": "var_user_path", "node_kind": "identifier", "text_contains": "userPath" }
@@ -78,7 +78,7 @@
         { "name": "request_form", "node_kind": "attribute", "text_contains": "request.form" },
         { "name": "request_get", "node_kind": "attribute", "text_contains": "request.GET" },
         { "name": "request_post", "node_kind": "attribute", "text_contains": "request.POST" },
-        { "name": "argv", "node_kind": "attribute", "text_contains": "sys.argv" },
+        { "name": "argv", "node_kind": "attribute", "text_contains": "sys.argv", "trust": "operator" },
         { "name": "stdin", "node_kind": "call", "text_contains": "input(" },
         { "name": "var_user_input", "node_kind": "identifier", "text_contains": "user_input" },
         { "name": "var_cmd", "node_kind": "identifier", "text_contains": "cmd" },
@@ -128,8 +128,8 @@
     {
       "language": "moonbit",
       "sources": [
-        { "name": "env_args", "node_kind": "apply_expression", "text_contains": "@env.args" },
-        { "name": "env_var", "node_kind": "apply_expression", "text_contains": "@env.get_env_var" },
+        { "name": "env_args", "node_kind": "apply_expression", "text_contains": "@env.args", "trust": "operator" },
+        { "name": "env_var", "node_kind": "apply_expression", "text_contains": "@env.get_env_var", "trust": "operator" },
         { "name": "env_input", "node_kind": "apply_expression", "text_contains": "input(" },
         { "name": "var_cmd", "node_kind": "lowercase_identifier", "text_contains": "cmd" },
         { "name": "var_user_path", "node_kind": "lowercase_identifier", "text_contains": "user_path" }
@@ -141,15 +141,15 @@
       ],
       "sinks": [
         { "rule_id": "MB001", "capture": "arg" },
-        { "rule_id": "MB002", "capture": "arg" },
+        { "rule_id": "MB002", "capture": "arg", "trust": "untrusted" },
         { "rule_id": "MB007", "capture": "key" }
       ]
     },
     {
       "language": "c",
       "sources": [
-        { "name": "argv", "node_kind": "identifier", "text_contains": "argv" },
-        { "name": "env", "node_kind": "call_expression", "text_contains": "getenv" },
+        { "name": "argv", "node_kind": "identifier", "text_contains": "argv", "trust": "operator" },
+        { "name": "env", "node_kind": "call_expression", "text_contains": "getenv", "trust": "operator" },
         { "name": "stdin", "node_kind": "call_expression", "text_contains": "fgets" },
         { "name": "socket", "node_kind": "call_expression", "text_contains": "recv" },
         { "name": "var_user_input", "node_kind": "identifier", "text_contains": "user_input" },
@@ -166,14 +166,14 @@
         { "rule_id": "C002", "capture": "arg" },
         { "rule_id": "C003", "capture": "arg" },
         { "rule_id": "C005", "capture": "arg" },
-        { "rule_id": "C006", "capture": "arg" }
+        { "rule_id": "C006", "capture": "arg", "trust": "untrusted" }
       ]
     },
     {
       "language": "cpp",
       "sources": [
-        { "name": "argv", "node_kind": "identifier", "text_contains": "argv" },
-        { "name": "env", "node_kind": "call_expression", "text_contains": "getenv" },
+        { "name": "argv", "node_kind": "identifier", "text_contains": "argv", "trust": "operator" },
+        { "name": "env", "node_kind": "call_expression", "text_contains": "getenv", "trust": "operator" },
         { "name": "stdin", "node_kind": "call_expression", "text_contains": "getline" },
         { "name": "var_user_input", "node_kind": "identifier", "text_contains": "user_input" },
         { "name": "var_query", "node_kind": "identifier", "text_contains": "query" },
@@ -189,7 +189,7 @@
         { "rule_id": "CPP002", "capture": "arg" },
         { "rule_id": "CPP003", "capture": "arg" },
         { "rule_id": "CPP004", "capture": "arg" },
-        { "rule_id": "CPP005", "capture": "arg" },
+        { "rule_id": "CPP005", "capture": "arg", "trust": "untrusted" },
         { "rule_id": "CPP010", "capture": "arg" }
       ]
     }

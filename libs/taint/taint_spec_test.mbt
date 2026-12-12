@@ -38,6 +38,50 @@ fn expect_spec_error(
 }
 
 ///|
+/// Parse a manifest, or fail the test.
+///
+/// The parser's error type has no `Show`, so the message cannot be printed;
+/// the test says what it expected instead.
+fn parse_spec_or_abort(text : String) -> @taint.TaintSpec {
+  let json = @json.parse(text) catch { err => abort("bad json: \{err}") }
+  match (Some(@taint.parse_spec(json)) catch { _ => None }) {
+    Some(spec) => spec
+    None => abort("spec should parse")
+  }
+}
+
+///|
+/// A manifest written before the trust classes existed must still read: the
+/// classes are ADDITIVE, and a pack that does not say is the default.
+test "parse_spec: a manifest without the trust fields still reads" {
+  let text = "{\"version\":\"1.0.0\",\"languages\":[{\"language\":\"javascript\"," +
+    "\"sources\":[{\"name\":\"http_query\",\"node_kind\":\"member_expression\"," +
+    "\"text_contains\":\"req.query\"}],\"sanitizers\":[]," +
+    "\"sinks\":[{\"rule_id\":\"JS001\",\"capture\":\"arg\"}]}]}"
+  let parsed = parse_spec_or_abort(text)
+  assert_eq(parsed.languages.length(), 1)
+  let source = parsed.languages[0].sources[0]
+  assert_eq(source.name, "http_query")
+  assert_eq(source.trust, None)
+  let sink = parsed.languages[0].sinks[0]
+  assert_eq(sink.rule_id, "JS001")
+  assert_eq(sink.trust, None)
+}
+
+///|
+/// The trust classes are read when the manifest carries them.
+test "parse_spec: the trust fields are read when the manifest carries them" {
+  let text = "{\"version\":\"1.0.0\",\"languages\":[{\"language\":\"javascript\"," +
+    "\"sources\":[{\"name\":\"argv\",\"node_kind\":\"member_expression\"," +
+    "\"text_contains\":\"process.argv\",\"trust\":\"operator\"}]," +
+    "\"sanitizers\":[],\"sinks\":[{\"rule_id\":\"JS010\",\"capture\":\"arg\"," +
+    "\"trust\":\"untrusted\"}]}]}"
+  let parsed = parse_spec_or_abort(text)
+  assert_eq(parsed.languages[0].sources[0].trust, Some("operator"))
+  assert_eq(parsed.languages[0].sinks[0].trust, Some("untrusted"))
+}
+
+///|
 test "validate_spec: version and languages must not be empty" {
   expect_spec_error(spec("", [lang("javascript", [], [], [])]), [], "'version'")
   expect_spec_error(spec("1.0.0", []), [], "'languages'")
@@ -66,6 +110,7 @@ test "validate_spec: sources need a name, a node kind and unique names" {
     name: "",
     node_kind: "member_expression",
     text_contains: "",
+    trust: None,
   }
   expect_spec_error(
     spec("1.0.0", [lang("javascript", [no_name], [], [])]),
@@ -76,6 +121,7 @@ test "validate_spec: sources need a name, a node kind and unique names" {
     name: "http_query",
     node_kind: "",
     text_contains: "",
+    trust: None,
   }
   expect_spec_error(
     spec("1.0.0", [lang("javascript", [no_kind], [], [])]),
@@ -86,6 +132,7 @@ test "validate_spec: sources need a name, a node kind and unique names" {
     name: "http_query",
     node_kind: "member_expression",
     text_contains: "",
+    trust: None,
   }
   expect_spec_error(
     spec("1.0.0", [lang("javascript", [src, src], [], [])]),
@@ -129,19 +176,21 @@ test "validate_spec: sanitizers need a name, a needle and unique names" {
 test "validate_spec: sinks must name an existing rule exactly once" {
   expect_spec_error(
     spec("1.0.0", [
-      lang("javascript", [], [], [{ rule_id: "", capture: "arg", }]),
+      lang("javascript", [], [], [{ rule_id: "", capture: "arg", trust: None, }]),
     ]),
     [],
     "sink without 'rule_id'",
   )
   expect_spec_error(
     spec("1.0.0", [
-      lang("javascript", [], [], [{ rule_id: "PY001", capture: "arg", }]),
+      lang("javascript", [], [], [
+        { rule_id: "PY001", capture: "arg", trust: None, },
+      ]),
     ]),
     ["JS001"],
     "sink references unknown rule 'PY001'",
   )
-  let sink = @taint.SinkRule::{ rule_id: "JS001", capture: "arg", }
+  let sink = @taint.SinkRule::{ rule_id: "JS001", capture: "arg", trust: None, }
   expect_spec_error(
     spec("1.0.0", [lang("javascript", [], [], [sink, sink])]),
     ["JS001"],
@@ -151,11 +200,12 @@ test "validate_spec: sinks must name an existing rule exactly once" {
 
 ///|
 test "validate_spec: a well-formed manifest passes" {
-  let sink = @taint.SinkRule::{ rule_id: "JS001", capture: "arg", }
+  let sink = @taint.SinkRule::{ rule_id: "JS001", capture: "arg", trust: None, }
   let src = @taint.TaintSourceRule::{
     name: "http_query",
     node_kind: "member_expression",
     text_contains: "req.query",
+    trust: None,
   }
   let san = @taint.SanitizerRule::{
     name: "escape_html",
@@ -188,7 +238,7 @@ test "parse_spec: malformed manifest is a TaintSpecError, not a silent empty" {
 
 ///|
 test "lookup: for_language, sink_for and supported_languages" {
-  let sink = @taint.SinkRule::{ rule_id: "JS001", capture: "arg", }
+  let sink = @taint.SinkRule::{ rule_id: "JS001", capture: "arg", trust: None, }
   let s = spec("1.0.0", [
     lang("javascript", [], [], [sink]),
     lang("python", [], [], []),

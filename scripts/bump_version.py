@@ -26,12 +26,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-OLD = "0.4.9"
-NEW = "0.4.10"
+OLD = "0.4.10"
+NEW = "0.4.11"
 
 # (path, old, new, expected occurrences)
 EDITS = [
-    ("moon.mod", 'version = "0.4.9"', 'version = "0.4.10"', 1),
+    ("moon.mod", 'version = "0.4.10"', 'version = "0.4.11"', 1),
     # The README quotes the version in eleven places and mentions it twice more
     # where it talks about the PAST -- "Since 0.4.1 a CRLF checkout parses"
     # and "Before 0.4.1 the same tree reported" -- and a sentence about the
@@ -46,74 +46,74 @@ EDITS = [
     # the tree as it was BEFORE that documentation -- so the next release
     # would report STALE on a site that is perfectly correct. The 12-10 round
     # measured the drift commit by commit and corrected the count here.
-    ("README.md", "LunaShield 0.4.9", "LunaShield 0.4.10", 7),
-    ("README.md", "package version `0.4.9`", "package version `0.4.10`", 1),
+    ("README.md", "LunaShield 0.4.10", "LunaShield 0.4.11", 7),
+    ("README.md", "package version `0.4.10`", "package version `0.4.11`", 1),
     (
         "README.md",
-        "moon add riantr/LunaShield@0.4.9",
         "moon add riantr/LunaShield@0.4.10",
+        "moon add riantr/LunaShield@0.4.11",
         1,
     ),
-    ("README.md", '"riantr/LunaShield@0.4.9"', '"riantr/LunaShield@0.4.10"', 1),
-    ("README.md", '"version":"0.4.9"', '"version":"0.4.10"', 1),
-    ("AGENTS.md", "and its version is `0.4.9`", "and its version is `0.4.10`", 1),
+    ("README.md", '"riantr/LunaShield@0.4.10"', '"riantr/LunaShield@0.4.11"', 1),
+    ("README.md", '"version":"0.4.10"', '"version":"0.4.11"', 1),
+    ("AGENTS.md", "and its version is `0.4.10`", "and its version is `0.4.11`", 1),
     (
         "AGENTS.md",
-        "hence `riantr/LunaShield@0.4.9`",
         "hence `riantr/LunaShield@0.4.10`",
+        "hence `riantr/LunaShield@0.4.11`",
         1,
     ),
-    ("libs/orchestrator/tree.mbt", 'None => "0.4.9"', 'None => "0.4.10"', 1),
+    ("libs/orchestrator/tree.mbt", 'None => "0.4.10"', 'None => "0.4.11"', 1),
     (
         "libs/report/markdown_test.mbt",
-        "| Analyzer | LunaShield 0.4.9 |",
         "| Analyzer | LunaShield 0.4.10 |",
+        "| Analyzer | LunaShield 0.4.11 |",
         1,
     ),
     (
         "libs/report/render.mbt",
-        'pub const ANALYZER_VERSION : String = "0.4.9"',
         'pub const ANALYZER_VERSION : String = "0.4.10"',
+        'pub const ANALYZER_VERSION : String = "0.4.11"',
         1,
     ),
     (
         "libs/report/render_test.mbt",
-        'text.has_prefix("LunaShield 0.4.9\\n")',
         'text.has_prefix("LunaShield 0.4.10\\n")',
+        'text.has_prefix("LunaShield 0.4.11\\n")',
         1,
     ),
     (
         "libs/report/render_test.mbt",
-        'text.has_prefix("{\\"version\\":\\"0.4.9\\",\\"stats\\":{")',
         'text.has_prefix("{\\"version\\":\\"0.4.10\\",\\"stats\\":{")',
+        'text.has_prefix("{\\"version\\":\\"0.4.11\\",\\"stats\\":{")',
         1,
     ),
-    ("tests/cram/gate.md", "LunaShield 0.4.9", "LunaShield 0.4.10", 1),
-    ("tests/cram/scan.md", "LunaShield 0.4.9", "LunaShield 0.4.10", 11),
-    ("tests/cram/scan.md", '"version":"0.4.9"', '"version":"0.4.10"', 1),
-    ("scripts/gen_rulepack.py", '"version": "0.4.9"', '"version": "0.4.10"', 1),
+    ("tests/cram/gate.md", "LunaShield 0.4.10", "LunaShield 0.4.11", 1),
+    ("tests/cram/scan.md", "LunaShield 0.4.10", "LunaShield 0.4.11", 11),
+    ("tests/cram/scan.md", '"version":"0.4.10"', '"version":"0.4.11"', 1),
+    ("scripts/gen_rulepack.py", '"version": "0.4.10"', '"version": "0.4.11"', 1),
     (
         "scripts/gen_rulepack.py",
-        '"analyzer_min_version": "0.4.9"',
         '"analyzer_min_version": "0.4.10"',
+        '"analyzer_min_version": "0.4.11"',
         1,
     ),
     (
         "rulepacks/official/README.md",
-        "moon add riantr/LunaShield@0.4.9",
         "moon add riantr/LunaShield@0.4.10",
+        "moon add riantr/LunaShield@0.4.11",
         1,
     ),
     (
         "rulepacks/official/pack.mbt",
-        'pub const PACK_VERSION : String = "0.4.9"',
         'pub const PACK_VERSION : String = "0.4.10"',
+        'pub const PACK_VERSION : String = "0.4.11"',
         1,
     ),
     (
         "rulepacks/official/pack.mbt",
-        'pub const MANIFEST_VERSION : String = "0.4.9"',
         'pub const MANIFEST_VERSION : String = "0.4.10"',
+        'pub const MANIFEST_VERSION : String = "0.4.11"',
         1,
     ),
 ]

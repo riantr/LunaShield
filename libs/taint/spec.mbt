@@ -96,6 +96,19 @@ pub fn validate_spec(
           message="taint.json: \{label}: source '\{s.name}' without 'node_kind'",
         )
       }
+      // The trust class is a WORD the analysis branches on, so a typo in it
+      // would silently mean something else: "Operator" would read as
+      // untrusted, and an unknown word would read as the default. That is the
+      // same silent-disable this file exists to prevent, so it is an error.
+      match s.trust {
+        None => ()
+        Some(value) =>
+          if !contains_string([TRUST_UNTRUSTED, TRUST_OPERATOR], value) {
+            raise TaintSpecError(
+              message="taint.json: \{label}: source '\{s.name}' has an unknown trust '\{value}'",
+            )
+          }
+      }
       guard !contains_string(seen_sources, s.name) else {
         raise TaintSpecError(
           message="taint.json: \{label}: duplicate source name '\{s.name}'",
@@ -133,6 +146,19 @@ pub fn validate_spec(
         raise TaintSpecError(
           message="taint.json: \{label}: sink references unknown rule '\{k.rule_id}'",
         )
+      }
+      // A sink's trust says WHAT a source has to be for it to be confirmed:
+      // `any` takes the default, `untrusted` refuses the operator's value.
+      // An unknown word would read as `any`, which is the looser of the two,
+      // so a typo here would loosen the rule without anyone noticing.
+      match k.trust {
+        None => ()
+        Some(value) =>
+          if !contains_string([SINK_ANY, TRUST_UNTRUSTED], value) {
+            raise TaintSpecError(
+              message="taint.json: \{label}: sink for rule '\{k.rule_id}' has an unknown trust '\{value}'",
+            )
+          }
       }
       guard !contains_string(seen_sinks, k.rule_id) else {
         raise TaintSpecError(

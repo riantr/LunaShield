@@ -1,0 +1,82 @@
+tree	rule	path	line	verdict	reason
+moonbit_Acunetix	MB002	scan/persist.mbt	259	2	the path is built from the task id and the task dir the operator chose on the command line; a local CLI reading its own checkpoint directory is not traversal
+moonbit_AddressSanitizer	MB008	native/bridge.mbt	22	3	the extern C declaration IS the package's purpose; the stub bounds-checks every access and the pointer stays opaque
+moonbit_BurpSuiteProfessional	CFG007	config/burp.example.json	24	2	the wildcard host sits in an Exclude rule, which is the DENY direction; scope.mbt answers out-of-scope requests with 403
+moonbit_BurpSuiteProfessional	MB002	cmd/burp/config.mbt	44	2	the path is the operator's own --config flag, read by the operator's own process at start-up
+moonbit_BurpSuiteProfessional	MB002	cmd/burp/main.mbt	231	2	the path is the --request flag or a literal default; a Repeater command reading the operator's own request file
+moonbit_BurpSuiteProfessional	MB002	intruder/intruder.mbt	52	2	the path is the --payload-file flag, chosen by the operator
+moonbit_CFFExplorer	MB002	cmd/main/main.mbt	102	2	the path is the positional <file> operand of a local PE browser
+moonbit_DependencyWalker	MB002	cmd/main/fs_native.mbt	9	2	every call site passes the operator's --file / --pkg paths
+moonbit_EDR	MB002	adapters/persistence.mbt	44	2	the events file is the operator's --events flag
+moonbit_EMET	MB002	cmd/emetctl/main.mbt	133	2	the path is the documented positional <config.json> operand
+moonbit_IDA	MB002	cmd/main/main.mbt	57	2	the path is the operand the operator typed at the REPL, via --cmd or via a --script they chose
+moonbit_PE-bear	MB002	cmd/main/main.mbt	95	2	the path is the positional PE operand; the code even existence-checks it and caps it at 256 MiB
+moonbit_ProcMon	MB002	cmd/main/main.mbt	559	2	the path is assembled from @fs.tmpdir() and a literal filename, so it carries no external data at all
+moonbit_TCPDump	C006	src/platform/platform.c	62	2	the fopen path comes from the operator's --read flag; no captured packet reaches it
+moonbit_TCPDump	MB008	src/platform/platform.mbt	8	3	the extern C shim is the documented purpose of the file; the boundary is handle- and length-based
+moonbit_TCPViewer	MB008	src/ffi.mbt	8	3	the file is the declared narrow boundary between MoonBit and native.c; every buffer is borrowed with an explicit length
+moonbit_ThreadSanitizer	MB008	native/bridge.mbt	22	3	only integers cross the boundary, so there is no unsafe memory surface behind the declaration
+moonbit_Checkmarx	MB002	app.mbt	50	2	the root is the CLI scan target, args[1]; a CLI reading the directory the user named is not traversal
+moonbit_Checkmarx	MB002	dispatch_wbtest.mbt	7	2	the walk starts at a string-literal root; the read is of the project's own example corpus
+moonbit_Checkmarx	MB002	flow_wbtest.mbt	7	2	the walk starts at a string-literal root; the white-box harness reads its own fixtures
+moonbit_Checkmarx	MB002	injection_wbtest.mbt	16	2	every call site passes a literal; the file read is the deliberately vulnerable example, the READ is not the defect
+moonbit_Checkmarx	MB002	interproc_wbtest.mbt	7	2	the only callers pass the literal "examples/interproc"
+moonbit_Checkmarx	MB002	rules.mbt	293	2	the path is the operator's --config option, an overlay rulebook they typed
+moonbit_Checkmarx	MB002	store.mbt	97	2	the id is filtered to ascii alphanumerics plus _ and - and rejected otherwise, so traversal is impossible; the scanner did not model the guard
+moonbit_Checkmarx	MB002	taint_wbtest.mbt	15	2	the callers pass literals; the example file is deliberately vulnerable but the READ is a test helper
+moonbit_KuiwanCodeSecurity	C001	p0-spike/mcil/sample.c	10	3	the file says it is the MCIL spike's regression sample: argv to snprintf to system, on purpose
+moonbit_KuiwanCodeSecurity	JS001	sast-mbt/libs/source-file/testdata/ignored/skip.js	1	3	the file exists so the ignore matcher has testdata; it is never executed
+moonbit_KuiwanCodeSecurity	JS001	sast-mbt/libs/source-file/testdata/secret.js	1	3	the file name IS the fixture; the content is inert ignore-matcher testdata
+moonbit_KuiwanCodeSecurity	MB002	p0-spike/p0-e2e/cmd/main/main.mbt	73	2	the path is args[1] of a spike CLI whose usage banner says "p0-e2e <file.js>"
+moonbit_KuiwanCodeSecurity	MB002	sast-mbt/apps/rules-validate/main.mbt	61	2	the path is the tool's own rule-pack directory, the same trust class as opening a config file
+moonbit_KuiwanCodeSecurity	MB002	sast-mbt/apps/scan/main.mbt	231	2	the path is the --baseline report the user explicitly named
+moonbit_KuiwanCodeSecurity	MB002	sast-mbt/libs/cache/cache.mbt	209	2	the key component is a SHA-256 hex and the dir is the --cache-dir option; both are tool-controlled
+moonbit_KuiwanCodeSecurity	MB002	sast-mbt/libs/orchestrator/scan.mbt	76	2	the rules path is the scanner's own --rules option, or a loopback daemon client's own choice
+moonbit_KuiwanCodeSecurity	MB002	sast-mbt/libs/source-file/discover.mbt	196	2	the read is the project's own ignore file at the root the user asked to scan
+moonbit_KuiwanCodeSecurity	MB002	sast-mbt/libs/source-file/read.mbt	30	2	the path comes from discover(): relative paths of files found under the operator-specified scan root, with size and NUL limits enforced
+moonbit_KuiwanCodeSecurity	MB002	sast-mbt/tests/integration/pipeline.mbt	29	2	a reusable integration-test helper reading fixture paths the tests chose
+moonbit_PlatformIO	MB001	src/build/execute.mbt	11	2	the command comes from the project's own platformio.ini; spawning the configured compiler is the build tool's purpose
+moonbit_PlatformIO	MB001	src/device/device.mbt	133	2	the command is set by the embedding program, never by request data
+moonbit_PlatformIO	MB002	src/cli/cli.mbt	56	2	the root is the operator's --project-dir and the file is that project's own platformio.ini
+moonbit_QiAnXin	MB001	native/native.mbt	349	2	valid_program and valid_template_arg reject .., whitespace and shell metacharacters before the spawn, and the spawn is an argv array
+moonbit_QiAnXin	MB002	cmd/dsl/main.mbt	106	2	the path is the positional file operand of a "parse <file.json>" subcommand
+moonbit_QiAnXin	MB002	db/db.mbt	223	2	the only product caller passes the constant _build/db_cli/cli-events.json
+moonbit_QiAnXin	MB002	kernel/kernel.mbt	96	2	the loop variable is filtered to a canonical decimal pid, so it cannot contain / or ..
+moonbit_QiAnXin	MB002	native/isolate_repro_test.mbt	42	2	the path is fully constant: _build/qax_host_state/isolation/<literal>.json
+moonbit_QiAnXin	MB002	native/native_test.mbt	104	2	the path is the quarantine destination the test itself created under _build/
+moonbit_QiAnXin	MB002	persist/file.mbt	68	2	a snapshot file path the operator chose, loaded by qaxstore load <path>
+moonbit_QiAnXin	MB002	signing/signing.mbt	85	2	the path is a string literal concatenation: "_build/signing" + "/signature.tmp"
+moonbit_SymantecDLP	MB002	hot_reload.mbt	56	2	hot-reloading the operator's policy file is the feature
+moonbit_SymantecDLP	MB002	persistence.mbt	58	2	the snapshot paths come from the demo CLI under _build/, written by the program itself; there is no web surface in this tree
+moonbit_VisualExpert	MB002	cli/main.mbt	43	2	the root is the CLI root argument and only *.mbt files under it are read
+moonbit_WDAC	MB002	cmd/main/main.mbt	13	2	the policy and event files are the documented positional operands
+moonbit_WindowsSandbox	MB001	native/executor.mbt	32	2	the program and args are literals, the spawn is argv-based and the env is allowlisted by policy
+moonbit_WireShark	MB002	src/cmd/main/main.mbt	74	2	the path is the pcap file passed on the command line; reading the capture the user asked to analyse is the tool's function
+moonbit_WriteProcessMemory_DebugActiveProcess	MB008	src/ffi.native.mbt	17	3	the declaration is the entire foreign surface, and the FFI boundary IS the architecture this project exists to provide
+moonbit_checksec	MB002	cmd/main/main.mbt	72	2	the path is the ELF file operand a binary-analysis CLI was given
+moonbit_winappdbg	MB008	ffi.mbt	12	3	the file states it is the complete platform boundary; the declaration itself performs no unsafe memory operation
+moonbit_Checkmarx	JAVA001	examples/injection/taint.java	9	3	the file is the scanner's own verification sample: a request parameter reaches Runtime.exec on purpose
+moonbit_Checkmarx	JS001	examples/vulnerable/app.js	10	3	the file header says it is a deliberately vulnerable sample used by the scanner verification cases
+moonbit_Checkmarx	JS003	examples/vulnerable/app.js	11	3	the file header says it is a deliberately vulnerable sample used by the scanner verification cases
+moonbit_Checkmarx	JS004	examples/injection/taint.js	7	3	the file is a verification sample whose purpose is to carry a request value into a command
+moonbit_Checkmarx	JS005	examples/dispatch/dynamic.js	7	3	the file is a verification sample whose purpose is to carry a request value into a query
+moonbit_Checkmarx	JS005	examples/flow/types.js	9	3	the file is a verification sample whose purpose is to carry a request value into a query
+moonbit_Checkmarx	PY005	examples/injection/command.py	2	3	the file is a verification sample whose purpose is to carry user input into a shell
+moonbit_Checkmarx	PY005	examples/injection/taint.py	12	3	the file is a verification sample whose purpose is to carry a request value into a shell
+moonbit_Checkmarx	PY006	examples/dispatch/dynamic.py	6	3	the file is a verification sample whose purpose is to carry a request value into a query
+moonbit_Checkmarx	PY006	examples/flow/types.py	2	3	the file is a verification sample whose purpose is to carry a request value into a query
+moonbit_Checkmarx	PY007	examples/vulnerable/server.py	1	3	the file header says it is a deliberately vulnerable sample used by the scanner verification cases
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-01.js	1	2	the peer's own FP benchmark declares this file safe: the value comes from a configuration object; the taint layer already refuses it, the AST-only view does not
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-02.js	1	2	the peer's own FP benchmark declares this file safe: the value is allowlist-sanitized before it reaches eval
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-03.js	1	2	the peer's own FP benchmark declares this file safe: the value is URI-encoded before it reaches eval
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-04.js	1	2	the peer's own FP benchmark declares this file safe: the value is narrowed to an integer before it reaches eval
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-05.js	1	2	the peer's own FP benchmark declares this file safe: the value comes from a local cache
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-06.js	1	2	the peer's own FP benchmark declares this file safe: the value comes from a settings object
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-07.js	1	2	the peer's own FP benchmark declares this file safe: the value is allowlist-sanitized before it reaches eval
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-08.js	1	2	the peer's own FP benchmark declares this file safe: the value is URI-encoded before it reaches eval
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-09.js	1	2	the peer's own FP benchmark declares this file safe: the value is DOM-purified before it reaches eval
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/safe/safe-10.js	1	2	the peer's own FP benchmark declares this file safe: the value comes from a configuration object
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/vulnerable/vuln-01.js	1	1	the peer's own FP benchmark declares this file vulnerable: a user-controlled value reaches eval directly
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/vulnerable/vuln-02.js	1	1	the peer's own FP benchmark declares this file vulnerable: a request value reaches eval directly
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/vulnerable/vuln-03.js	1	1	the peer's own FP benchmark declares this file vulnerable: a request body value reaches eval directly
+moonbit_KuiwanCodeSecurity	JS001	benchmarks/owasp-subset/vulnerable/vuln-04.js	1	1	the peer's own FP benchmark declares this file vulnerable: a user-controlled value reaches eval directly

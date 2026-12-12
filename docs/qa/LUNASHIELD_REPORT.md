@@ -3924,3 +3924,321 @@ moonx riantr/LunaShield@0.4.10 tests/fixtures --format json \
 sha256sum .tmp-fp/det-0410-*/findings.json .tmp-fp/wasm-0410-b/findings.json \
   .tmp-fp/pub-0410/findings.json
 ```
+
+# The 12-12 round, second — the QA flywheel: the trust anchor, and the 26 false positives it prunes
+
+**Date:** 2026-12-12.
+**Version:** `0.4.11` (prepared here; the publish runs in CI — see §8).
+
+This round ran the scanner over a corpus it does not own, judged every
+finding by reading the source behind it, fed the judged findings through
+MAKED's loop as experience, and turned what the loop exposed into a change
+in the scanner. The change is a **trust model**: the analysis now says whose
+value a finding is about, and it is measured on the corpus, on the peer
+scanner's own labelled truth set, and on a probe of what it costs.
+
+## 1. The round, as five roles
+
+| the role | what it was here |
+| --- | --- |
+| **Model** | this scanner, `riantr/LunaShield` |
+| **Data** | the **70** trees under `D:/src/WorkBuddy` |
+| **Attack** | the **published 0.4.10** artifact, run through `moonx` |
+| **Experience** | **165** documents: the **159** findings and **6** measurement records |
+| **Knowledge** | the analysis of those findings, which became the trust anchor |
+
+The Attack was the **published** artifact on purpose: the question this round
+answers is "what does the scanner as its users have it say?", and a local
+build would have answered a different question.
+
+**The raw records are committed**, in
+[`docs/qa/flywheel-2026-12-12/`](../flywheel-2026-12-12/): both sweeps in
+three modes, the judge's verdicts, the corpus snapshot and the **165**
+experience documents. Every number in this section can be checked against a
+file there rather than taken on trust.
+
+## 2. The Attack: the published 0.4.10 over 70 trees
+
+MEASURED, `moonx riantr/LunaShield@0.4.10` over every tree in
+`D:/src/WorkBuddy`:
+
+| the mode | the findings |
+| --- | ---: |
+| `--taint report` | **159** |
+| `--taint strict` | **131** |
+| `--taint off` | **159** |
+
+**The corpus did not move.** The snapshot — every tree's newest mtime and its
+file count — was taken before the first scan and after the last, and the two
+files are byte for byte the same, SHA-256
+`6FFCF101E20FD8764F78AA1B42D4218EA3BB32898E1312B821BD8E9DF6BCB8AD` over all
+**70** lines. Every number in this section is therefore a measurement of the
+**same input**, and the A/B in §6 is a measurement of the **same input** by two
+scanners.
+
+## 3. The judging: 159 sites, all of them read
+
+All **159** sites are accounted for, and the two halves are told apart rather
+than averaged: **81** were **read** — two independent readers over 56 sites,
+then the peer tree's own bench and example subset, 25 more — and the other
+**78** sit in the rule pack's own **fixture** directories, where a finding is
+the rule working and there was nothing to judge. The classes are:
+
+| the class | the sites |
+| --- | ---: |
+| **true positive** | **4** |
+| **false positive** | **57** |
+| **intentional** — a deliberately vulnerable sample | **20** |
+| **unjudged** — the fixture directories the corpus carries | **78** |
+
+**The 4 true positives are the peer's own labelled VULNERABLE samples**:
+`moonbit_KuiwanCodeSecurity/benchmarks/owasp-subset/vulnerable/vuln-01..04.js`.
+They are true positives because the peer says so in the directory's own name.
+
+**So the corpus side's bill is 0.** Every finding that landed on a scanned
+project's own code was a false positive or a deliberate sample; the four true
+positives are deliberate samples in one project. That is worth stating
+plainly, because a table that says "4 true positives" reads like a bill of
+4 defects, and it is not: the numbers **4 / 57 / 20 / 78** are a count of
+*findings*, and the count of *defects in the corpus* is **zero**. No corpus
+tree was changed, and the round says so rather than inventing work.
+
+## 4. The Experience: MAKED's loop over the findings
+
+The **165** documents — one per finding, carrying the finding, the verdict
+and the slot, plus **6** measurement records — were driven through MAKED's
+`POST /api/research/drive`. MEASURED: **165** documents driven, **165**
+`session_steps` recorded, and the machine's own ring walked:
+
+```
+M/Standing --act--> Freedom
+D/Encounter --hold--> (same)
+E/Honor --hold--> Habit
+A/Evil --unveil--> Shame
+K/Cultivation --act--> (same)
+M/Freedom
+```
+
+**4** steps advanced and **162** had no path or were undetermined. The ring
+**did not close**: it stopped at `M/Freedom` with an **Open** outcome — the
+machine refuses to pick the target itself, and the caller has to answer with
+`POST /api/loop/step/:slot`. No such call was made, so the round ends there.
+This is a walk that reached the machine's own stopping point, not a closed
+loop, and it is recorded that way.
+
+## 5. The Knowledge: the root cause, and the repair
+
+**The root cause** is one sentence in `libs/taint/analyze.mbt`'s
+`parameter_source`, and it is a definition rather than a bug: *a value that
+enters a function from outside is untrusted by definition*. MEASURED on the
+corpus: of the **41** path-traversal findings, **24** were Confirmed purely
+from a parameter source and **8** from a source the manifest names
+(`argv`/`env`, matched by name); and **24** of the **41** sat in files that
+show **no** attacker input of their own. The analysis could not say "that
+value was the operator's own command line", because it had no vocabulary for
+who a value belonged to.
+
+**The repair** is a trust model, and it is three parts:
+
+1. a **source** declares who controls it — `untrusted` or `operator`;
+2. a **sink** declares what a source has to be for it to be confirmed —
+   `any` or `untrusted`;
+3. a **parameter's** trust is the **file's trust anchor**: a file that shows
+   an attacker input of its own has a way for an attacker's value to arrive,
+   so what enters its functions is the attacker's; a file that shows none has
+   only the operator's command line to pass on, so what enters its functions
+   is the operator's.
+
+All of it is **data**: `rulepacks/official/taint.json`. The classes are
+additive — a manifest that does not mention them reads exactly as it did —
+and a trust word the analysis does not know is a **hard error**, not a
+silent default, because a typo in it would silently mean the looser thing.
+The **AST** rules are untouched: `rules_sha256` is the same digest
+`7e6d41168dd4b08a1db6c5771ff4add072f15060aa250af73892d9a7b103f4d5` before
+and after.
+
+**The four path sinks** (`JS010`, `MB002`, `C006`, `CPP005`) demand an
+attacker's value. The **code-execution** sinks keep taking any source's word
+for it, because a value that is **executed** is executed whoever wrote it —
+and the peer's labelled corpus requires that: `eval(process.argv[1])` is one
+of its four VULNERABLE files.
+
+## 6. What the repair measures
+
+### 6.1 The corpus: 26 false positives gone, 0 true positives lost
+
+MEASURED, the published 0.4.10 against this tree's build, over the **same**
+**70** trees (the corpus snapshot is byte-identical across both sweeps):
+
+| the mode | 0.4.10 | this build | the difference |
+| --- | ---: | ---: | --- |
+| `--taint off` | **159** | **159** | **0** added, **0** removed, **0** moved |
+| `--taint report` | **159** | **159** | **24** sites `high` → `low`; **2** files change their representative line |
+| `--taint strict` | **131** | **105** | **26** removed, **0** added, **0** moved |
+
+**Every one of the 26 pruned sites was judged a false positive.** They are
+cross-checked against §3's table, site by site: **26 false positives, 0 true
+positives, 0 intentional, 0 unjudged**. The **4** true positives survive, all
+of them `high`.
+
+The default output does not move: `--taint off` is **159 → 159** with **0**
+rows added, **0** removed and **0** moved, tree by tree.
+
+The **2** files whose representative line moves in `report` mode are
+`moonbit_Checkmarx/store.mbt` (line **97** → line **57**) and
+`moonbit_ProcMon/cmd/main/main.mbt` (line **559** → line **218**). This is
+the documented "strongest claim" behaviour, not a new mechanism: the line
+that used to represent the file was the **confirmed** one, and it no longer
+is, so the tie keeps the first in the canonical order. The **rule** and the
+**file** are the same before and after.
+
+### 6.2 The peer's labelled corpus: no regression
+
+The peer tree carries its own truth set — `benchmarks/owasp-subset`, **10**
+files labelled SAFE and **4** labelled VULNERABLE — and its own gate. MEASURED
+with that gate's arithmetic, against both scanners:
+
+| the scanner | P1 (`--taint off`) | P2 (`--taint strict`) | the detection |
+| --- | --- | --- | --- |
+| the published **0.4.10** | **10** FP (rate **1.0000**) | **0** FP (rate **0.0000**) | **4 → 4** |
+| this build | **10** FP (rate **1.0000**) | **0** FP (rate **0.0000**) | **4 → 4** |
+
+The peer's condition — P2's rate at most **0.10** and strictly below P1's —
+holds for both, and the trust anchor **changed nothing here**: the **10** SAFE
+files were already pruned by the existing mechanism, because the values those
+files reach their sinks with are the ones the program built.
+
+### 6.3 The recall the anchor costs, named
+
+The anchor is a file-level approximation, and there is one shape it cannot
+tell apart. A helper that receives an attacker's value **from another file**
+and shows no attacker input of its own looks exactly like a helper that
+receives the operator's own path.
+
+MEASURED on a two-file probe — `a-caller.js` reads `req.query` and hands it
+to `b-helper.js`, which calls `fs.readFile`:
+
+| the scanner | the finding |
+| --- | --- |
+| the published **0.4.10** | **1** — `JS010` at `b-helper.js:12`, `high` |
+| this build | **0** |
+
+**This is a true positive that this build loses**, and it is the price of the
+**26** false positives it removes. The project takes leaks over false
+positives, so the trade is the right way round — but it is a trade, and it is
+written here rather than left to be found.
+
+### 6.4 Why the call-site alternative was dropped
+
+The other way to close §6.3 is to resolve the **call site**: decide a
+parameter's trust by looking at what the caller passed. It was **not** built,
+and the reason is recorded so that the next round does not re-derive it:
+
+- the analysis is **intra-function** by design and reads **one file at a
+  time**; a call site is often in **another file**, so this means a
+  cross-file and cross-module dependency the design does not have;
+- the corpus's false positives do **not** need it — the anchor alone removes
+  **26** of them, every one judged false;
+- the peer's labelled set stays at **4 / 4** detection with the anchor alone.
+
+### 6.5 What did not change
+
+- The **rule pack's** `rules.json` is byte-identical: `rules_sha256`
+  `7e6d4116…f4d5` before and after.
+- The **AST** rules, the queries and the reports are untouched.
+- The **default** output over the corpus is byte-identical.
+- The **published 0.4.10** artifact is unaffected: a build does not change
+  because a later commit changed the scanner.
+
+## 7. The gate on this tree
+
+`bash scripts/verify.sh` — the **14** steps, in their order — on this tree:
+`ALL CHECKS PASSED`, exit **0**.
+
+| the gate's own measure | the number |
+| --- | --- |
+| `moon check`, the four backends | **330 / 330 / 11 / 10 warnings, 0 errors** |
+| `moon test`, the four backends | **329 / 329 / 255 / 254**, **0** failed |
+| the coverage gate | `libs/**` aggregates **91.6 %** (floor **90 %**), every file ≥ **75 %** |
+| the golden rule pack | **84 / 84** detected, **0 %** false positives |
+| the cram suite | **37** cases |
+| the shard equivalence | the merged report is byte-identical to a single run |
+
+The warning counts are **exactly** the baseline this repository has carried
+since 0.4.3: **330 / 330 / 11 / 10**. A change that added a warning would
+have failed the rule, and this change added none.
+
+**And the unit count this README used to quote was stale.** MEASURED by
+checking the **0.4.10** tree out and running the suite there — not by
+counting the declarations, which is a different number — the tree at the
+tag reports **320 / 320** on `native` and `wasm`, **246 / 246** on `js` and
+**245 / 245** on `wasm-gc`, while the README said **316 / 316**, **242 / 242**
+and **241 / 241**. The **4** it was short by were added before the 0.4.10
+release and the number was never re-measured. This round adds **9** tests of
+its own, and **329 − 320 = 9** on every backend — which is the check that the
+two numbers are talking about the same thing. The README now says the
+measured number.
+
+## 8. Reproduce
+
+```sh
+# the Attack: the PUBLISHED artifact over the corpus, three modes
+for m in report strict off; do
+  python scripts/qa/sweep_corpus.py --corpus 'D:/src/WorkBuddy' --taint $m \
+    --exe .tmp-fp/pub-0410.cmd --out .tmp-fp/before-$m.tsv
+done
+
+# the corpus snapshot -- BEFORE anything is measured, and again after
+python scripts/qa/flywheel/snapshot_corpus.py --corpus 'D:/src/WorkBuddy' \
+  --out .tmp-fp/corpus-before.txt
+python scripts/qa/flywheel/snapshot_corpus.py --corpus 'D:/src/WorkBuddy' \
+  --out .tmp-fp/corpus-after.txt --compare .tmp-fp/corpus-before.txt
+
+# the Model side: this tree's build, the same corpus, the same three modes
+moon build --target native apps/scan
+for m in report strict off; do
+  python scripts/qa/sweep_corpus.py --corpus 'D:/src/WorkBuddy' --taint $m \
+    --exe _build/native/debug/build/apps/scan/scan.exe --out .tmp-fp/after-$m.tsv
+done
+
+# the A/B, row by row -- a count is not a comparison
+python scripts/qa/flywheel/ab_diff.py .tmp-fp/before-strict.tsv .tmp-fp/after-strict.tsv
+python scripts/qa/flywheel/check_pruned.py .tmp-fp/before-strict.tsv \
+  .tmp-fp/after-strict.tsv \
+  --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv
+
+# the peer's labelled corpus, with its own gate
+python scripts/qa/flywheel/peer_benchmark.py --label flywheel \
+  --scanner .tmp-fp/pub-0410.cmd _build/native/debug/build/apps/scan/scan.exe
+
+# the recall the anchor costs, on the two-file probe
+moonx riantr/LunaShield@0.4.10 scripts/qa/flywheel/probe-crossfile \
+  --taint strict --format json --out .tmp-fp/probe-old --fail-on never
+_build/native/debug/build/apps/scan/scan.exe scripts/qa/flywheel/probe-crossfile \
+  --taint strict --format json --out .tmp-fp/probe-new --fail-on never
+
+# the 165 documents the round drove, regenerated from the committed evidence
+python scripts/qa/flywheel/classify_sites.py \
+  --findings docs/qa/flywheel-2026-12-12/sweep-0.4.10-report.tsv \
+  --out .tmp-fp/classes.txt
+python scripts/qa/flywheel/write_experience.py --out .tmp-fp/exp-docs \
+  --findings docs/qa/flywheel-2026-12-12/sweep-0.4.10-report.tsv \
+  --classes .tmp-fp/classes.txt \
+  --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv
+
+# the rule pack, the bump and the interfaces
+python scripts/bump_version.py
+python scripts/gen_rulepack.py
+moon info -p libs/taint
+moon info -p libs/report
+moon info -p rulepacks/official
+
+# the gate
+bash scripts/verify.sh
+```
+
+**The MAKED half** is configured in the MAKED tree — `research/qa-flywheel.yaml`
+is the mapping table and `research/qa-flywheel-corpus.yaml` points at
+`docs/qa/flywheel-2026-12-12/experience/`, which is where the **165**
+documents this round drove are committed. MEASURED: a MAKED instance
+configured that way loads exactly **165** documents from that path.

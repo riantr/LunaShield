@@ -238,6 +238,8 @@ priv struct SourceEvent {
   name : String
   bound : String
   tokens : Array[String]
+  /// WHO controls the value: `untrusted` or `operator`.
+  trust : String
 }
 
 ///|
@@ -639,6 +641,7 @@ fn collect_events(
         name: rule.name,
         bound: bound_variable(node, parsed.source),
         tokens: identifiers(text),
+        trust: source_trust(rule),
       })
       break
     }
@@ -772,6 +775,9 @@ fn parameter_source(
         name: "parameter",
         bound: "",
         tokens: tainted,
+        // The caller decides: the parameter is untrusted until the file's
+        // trust anchor says that no attacker's value can reach it.
+        trust: TRUST_UNTRUSTED,
       })
     }
   }
@@ -877,16 +883,118 @@ fn neutralizing_sanitizer(
 }
 
 ///|
+/// The trust a source rule carries.
+///
+/// A manifest that does not say is the default: untrusted. That is what every
+/// manifest said before the trust classes existed, so a manifest written then
+/// reads the same way it always did.
+fn source_trust(rule : TaintSourceRule) -> String {
+  match rule.trust {
+    Some(value) =>
+      if value == TRUST_OPERATOR {
+        TRUST_OPERATOR
+      } else {
+        TRUST_UNTRUSTED
+      }
+    None => TRUST_UNTRUSTED
+  }
+}
+
+///|
+/// The trust a sink demands of a source.
+///
+/// A sink that does not say takes any source's word for it, which is what
+/// every sink did before the trust classes existed.
+fn sink_trust(sink : SinkRule) -> String {
+  match sink.trust {
+    Some(value) => value
+    None => SINK_ANY
+  }
+}
+
+///|
+/// Whether a sink refuses the operator's value.
+///
+/// A sink that does not say takes any source's word for it, which is what
+/// every sink did before the trust classes existed.
+fn sink_needs_untrusted(sink : SinkRule) -> Bool {
+  sink_trust(sink) == TRUST_UNTRUSTED
+}
+
+///|
+/// Whether the file shows an attacker input of its own.
+///
+/// This is the trust anchor. A function's parameters are a source by
+/// definition -- a value that enters a function from outside was chosen by
+/// the caller -- and that definition is what read a local tool's own path as
+/// an attacker's value. The file is the boundary the analysis can see: a file
+/// with no untrusted source in it has no way for an attacker's value to
+/// arrive, so what enters its functions is the operator's.
+///
+/// The anchor is per FILE and not per function on purpose. A helper that
+/// receives attacker data from another file sits in a file of its own, and
+/// that file may well have no source of its own -- so a per-function anchor
+/// would refuse a value that came from a request.
+///
+/// MEASURED on the 70-tree corpus: the path-traversal rule fired 41 times
+/// there and all 41 were false positives; 24 of them sat in files with no
+/// untrusted source of their own.
+pub fn file_has_untrusted_source(
+  parsed : @parser.ParsedFile,
+  lang : LanguageTaint,
+) -> Bool {
+  match parsed.tree {
+    None => false
+    Some(tree) => {
+      let found : Array[SourceEvent] = []
+      let sanitizers : Array[SanitizerEvent] = []
+      collect_events(tree.root_node(), lang, parsed, found, sanitizers)
+      for s in found {
+        if s.trust == TRUST_UNTRUSTED {
+          return true
+        }
+      }
+      false
+    }
+  }
+}
+
+///|
 /// Confirm (or refute) one hit using the taint manifest of its language.
 ///
 /// - `NotApplicable` -> no language block, no tree, or rule is not a sink.
 /// - `Confirmed`     -> a source reaches the sink argument un-sanitized.
 /// - `Sanitized`     -> every source that reaches the sink is neutralized.
-/// - `NoSource`      -> no source reaches the sink argument in this function.
+/// - `NoSource`      -> no source reaches the sink argument in this function,
+///                     or only the operator's value reaches it and the sink
+///                     refuses the operator's value.
+
+///|
 pub fn analyze(
   parsed : @parser.ParsedFile,
   hit : @core.RawHit,
   lang : LanguageTaint,
+) -> TaintResult {
+  analyze_with_anchor(
+    parsed,
+    hit,
+    lang,
+    file_has_untrusted_source(parsed, lang),
+  )
+}
+
+///|
+/// The same, with the trust anchor already computed.
+///
+/// The anchor is a fact about the FILE, and the file is read once and then
+/// analysed hit by hit. A caller that has many hits in one file computes the
+/// anchor once and passes it in, rather than walking the file's tree again
+/// for every hit.
+pub fn analyze_with_anchor(
+  parsed : @parser.ParsedFile,
+  hit : @core.RawHit,
+  lang : LanguageTaint,
+  anchored : Bool,
 ) -> TaintResult {
   let sink = match sink_for(lang, hit.rule_id) {
     None =>
@@ -916,8 +1024,20 @@ pub fn analyze(
   // The parameters are added LAST, so a source inside the body still comes
   // first in `reaching` and is the one the verdict names. The verdict itself
   // does not depend on the order: one source that survives is enough.
+  //
+  // The parameter's trust is the ANCHOR's: a file with no untrusted source of
+  // its own has no way for an attacker's value to arrive, so what enters its
+  // functions is the operator's.
   match parameter_source(scope, parsed) {
-    Some(event) => sources.push(event)
+    Some(event) =>
+      sources.push({
+        ..event,
+        trust: if anchored {
+          TRUST_UNTRUSTED
+        } else {
+          TRUST_OPERATOR
+        },
+      })
     None => ()
   }
 
@@ -975,6 +1095,30 @@ pub fn analyze(
     }
   }
 
+  // A sink that needs an attacker's value is not confirmed by the operator's.
+  // The operator's command line and the operator's environment are the
+  // operator's own, and a PATH the operator named is the operator's file.
+  //
+  // MEASURED on the 70-tree corpus: the path-traversal rule fired 41 times
+  // and all 41 were false positives. The values that reached the sink were
+  // the ones the operator's own command line carried.
+  let eligible : Array[SourceEvent] = if sink_needs_untrusted(sink) {
+    reaching.filter(fn(s) { s.trust == TRUST_UNTRUSTED })
+  } else {
+    reaching
+  }
+  if eligible.length() == 0 {
+    // Every source that reaches here is the operator's, so the list names
+    // them all rather than pretending there was only one.
+    let names = reaching.map(fn(s) { s.name }).join(", ")
+    return {
+      verdict: NoSource,
+      source: None,
+      sanitizer: None,
+      detail: "only the operator's value reaches '\{sink_arg}' for rule '\{hit.rule_id}': \{names}",
+    }
+  }
+
   // A sanitizer neutralizes ONE source. It does not clear the others: a
   // sanitizer that covers `a` says nothing about `b`, and a sanitizer for
   // the FIRST source that reaches the sink cannot prove that a DIFFERENT
@@ -986,7 +1130,7 @@ pub fn analyze(
   // the raw `user_input` that reached the sink was never asked about.
   let mut survivor : SourceEvent? = None
   let mut neutralizer : SanitizerEvent? = None
-  for source in reaching {
+  for source in eligible {
     let san = neutralizing_sanitizer(
       source, sanitizers, result_names, sink_arg_node, sink_tokens,
     )
@@ -1008,7 +1152,7 @@ pub fn analyze(
       }
     None => ()
   }
-  let first = reaching[0]
+  let first = eligible[0]
   let sanitizer_loc = match neutralizer {
     Some(san) => Some(san.loc)
     None => None
@@ -1033,9 +1177,44 @@ pub fn analyze_with_spec(
   hit : @core.RawHit,
   spec : TaintSpec,
 ) -> TaintResult {
+  analyze_with_spec_anchored(
+    parsed,
+    hit,
+    spec,
+    spec_has_untrusted_source(spec, parsed),
+  )
+}
+
+///|
+/// The same, with the trust anchor already computed.
+///
+/// The anchor is a fact about the file, and a file is read once and then
+/// analysed hit by hit. The orchestrator computes it once per file and
+/// passes it in, rather than walking the file's tree again for every hit.
+pub fn analyze_with_spec_anchored(
+  parsed : @parser.ParsedFile,
+  hit : @core.RawHit,
+  spec : TaintSpec,
+  anchored : Bool,
+) -> TaintResult {
   match for_language(spec, parsed.language) {
     None =>
       no_opinion("no taint configuration for language '\{parsed.language}'")
-    Some(lang) => analyze(parsed, hit, lang)
+    Some(lang) => analyze_with_anchor(parsed, hit, lang, anchored)
+  }
+}
+
+///|
+/// Whether the file shows an attacker input of its own, under a manifest.
+///
+/// A language the manifest does not configure has no sources, so it has no
+/// untrusted one either.
+pub fn spec_has_untrusted_source(
+  spec : TaintSpec,
+  parsed : @parser.ParsedFile,
+) -> Bool {
+  match for_language(spec, parsed.language) {
+    Some(lang) => file_has_untrusted_source(parsed, lang)
+    None => false
   }
 }

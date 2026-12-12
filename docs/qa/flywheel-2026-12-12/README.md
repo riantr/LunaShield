@@ -1,0 +1,122 @@
+# The 12-12 QA flywheel — the round's raw evidence
+
+This directory holds the **raw records** of the QA flywheel round that
+[the QA ledger](../../LUNASHIELD_REPORT.md) writes up. The ledger is the
+narrative; this is the material it is made of, so every number quoted there
+can be checked against a file here rather than taken on trust.
+
+The round's five roles, and where each one's output landed:
+
+| the role | what it was | where it is |
+| --- | --- | --- |
+| **Model** | this scanner, `riantr/LunaShield` | the tree |
+| **Data** | the **70** trees under `D:/src/WorkBuddy` | the corpus, not copied here |
+| **Attack** | the **published 0.4.10** artifact, through `moonx` | `sweep-0.4.10-*.tsv` |
+| **Experience** | **165** documents, one per finding plus the measurements | `experience/` |
+| **Knowledge** | the analysis of them, which became the trust anchor | the tree, and the ledger |
+
+## The files
+
+| the file | what it is |
+| --- | --- |
+| `sweep-0.4.10-report.tsv` | the Attack's output, `--taint report` — **159** findings |
+| `sweep-0.4.10-strict.tsv` | the Attack's output, `--taint strict` — **131** findings |
+| `sweep-0.4.10-off.tsv` | the Attack's output, `--taint off` — **159** findings |
+| `sweep-0.4.11-report.tsv` | this tree's build, `--taint report` — **159** findings |
+| `sweep-0.4.11-strict.tsv` | this tree's build, `--taint strict` — **105** findings |
+| `sweep-0.4.11-off.tsv` | this tree's build, `--taint off` — **159** findings |
+| `verdicts.tsv` | the judge's reading of every one of the **159** sites |
+| `corpus-snapshot.txt` | every tree's newest mtime and file count, after the last scan |
+| `experience/` | the **165** documents MAKED drove |
+
+A sweep row is `tree`, `rule`, `path`, `line`, `column`, `confidence`, tab
+separated. A verdict row is `tree`, `rule`, `path`, `line`, `verdict`,
+`reason`, tab separated, and the verdict is **1** (a true positive),
+**2** (a false positive) or **3** (intentional — a deliberately vulnerable
+sample).
+
+## The three comparisons that matter
+
+A **count** is not a comparison: 159 findings before and 159 after can be 159
+different findings. The comparison is on the site key — tree, rule, path,
+line, column — and it comes out three ways:
+
+- **added** — a site that is in the new sweep and not in the old one;
+- **removed** — a site that was in the old sweep and not in the new one;
+- **moved** — the same site with a different confidence.
+
+MEASURED over the **same** corpus (the snapshot in `corpus-snapshot.txt` is
+byte-identical across both sweeps):
+
+| the mode | the difference |
+| --- | --- |
+| `--taint off` | **0** added, **0** removed, **0** moved — the default does not move |
+| `--taint report` | **24** sites `high` → `low`, and **2** files report a different line for the same rule |
+| `--taint strict` | **26** removed, **0** added, **0** moved |
+
+**All 26 of the removed sites are verdict 2** — false positives. No true
+positive was removed, and the **4** true positives survive as `high`.
+
+## Reproducing
+
+The sweeps are the corpus sweep the repository already ships:
+
+```sh
+# the Attack: the PUBLISHED artifact, three modes
+for m in report strict off; do
+  python scripts/qa/sweep_corpus.py --corpus 'D:/src/WorkBuddy' --taint $m \
+    --exe .tmp-fp/pub-0410.cmd --out docs/qa/flywheel-2026-12-12/sweep-0.4.10-$m.tsv
+done
+
+# the Model side: this tree's build, the same corpus, the same three modes
+moon build --target native apps/scan
+for m in report strict off; do
+  python scripts/qa/sweep_corpus.py --corpus 'D:/src/WorkBuddy' --taint $m \
+    --exe _build/native/debug/build/apps/scan/scan.exe \
+    --out docs/qa/flywheel-2026-12-12/sweep-0.4.11-$m.tsv
+done
+```
+
+The corpus snapshot is what makes the comparison a measurement rather than an
+impression, and it is taken **before the first scan and after the last**:
+
+```sh
+python .tmp-fp/snapshot-mtimes-file.py 'D:/src/WorkBuddy' \
+  docs/qa/flywheel-2026-12-12/corpus-snapshot.txt
+```
+
+The MAKED side is configured by `research/qa-flywheel.yaml` (the mapping
+table) and `research/qa-flywheel-corpus.yaml` (the corpus pointer) in the
+MAKED tree; the corpus pointer names `experience/` in this directory, so the
+**165** documents MAKED drove are the ones here.
+
+**One document is older than the round's last measurement.**
+`experience/0017__measurement-blind-spot.md.md` says the round "did not
+measure how often" the cross-file shape occurs. That was true when MAKED
+drove the documents — it is the record of what was known then — and the round
+measured it afterwards: a two-file probe, the published artifact reporting
+**1** finding and this build reporting **0**. The documents are kept as they
+were driven, because they are what the machine read; the ledger's §6.3
+carries the measurement that followed.
+
+(The measurement documents carry a doubled `.md.md`, because the generator
+appends the suffix to a name that already has one. The names are kept as
+they were driven; renaming them would change the set the machine read.)
+
+## The generator reproduces these documents
+
+The committed generator reproduces the committed set byte for byte, so the
+round is not a reading of a file nothing can rebuild:
+
+```sh
+python scripts/qa/flywheel/classify_sites.py \
+  --findings docs/qa/flywheel-2026-12-12/sweep-0.4.10-report.tsv \
+  --out .tmp-fp/classes.txt
+python scripts/qa/flywheel/write_experience.py --out .tmp-fp/exp-docs \
+  --findings docs/qa/flywheel-2026-12-12/sweep-0.4.10-report.tsv \
+  --classes .tmp-fp/classes.txt \
+  --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv
+# then compare .tmp-fp/exp-docs with docs/qa/flywheel-2026-12-12/experience
+```
+
+MEASURED: **165** documents regenerated, **0** differing.

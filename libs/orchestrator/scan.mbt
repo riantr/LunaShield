@@ -300,12 +300,22 @@ fn analyze(
     }
   }
   let findings : Array[@core.Finding] = []
+  // The trust anchor is a fact about the FILE: a file that shows no
+  // attacker input of its own has no way for an attacker's value to arrive,
+  // so what enters its functions is the operator's. It is computed once
+  // here, because a file is read once and then analysed hit by hit.
+  let anchored = match taint_spec {
+    Some(manifest) => @taint.spec_has_untrusted_source(manifest, parsed)
+    None => false
+  }
   for h in run.hits {
     let mut hit = h
     if taint_mode != @config.Off {
       match taint_spec {
         Some(manifest) => {
-          let result = @taint.analyze_with_spec(parsed, hit, manifest)
+          let result = @taint.analyze_with_spec_anchored(
+            parsed, hit, manifest, anchored,
+          )
           hit = { ..hit, taint: result.verdict, }
         }
         None => ()

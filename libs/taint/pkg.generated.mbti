@@ -9,9 +9,21 @@ import {
 }
 
 // Values
+pub const SINK_ANY : String = "any"
+
+pub const TRUST_OPERATOR : String = "operator"
+
+pub const TRUST_UNTRUSTED : String = "untrusted"
+
 pub fn analyze(@parser.ParsedFile, @core-model.RawHit, LanguageTaint) -> TaintResult
 
+pub fn analyze_with_anchor(@parser.ParsedFile, @core-model.RawHit, LanguageTaint, Bool) -> TaintResult
+
 pub fn analyze_with_spec(@parser.ParsedFile, @core-model.RawHit, TaintSpec) -> TaintResult
+
+pub fn analyze_with_spec_anchored(@parser.ParsedFile, @core-model.RawHit, TaintSpec, Bool) -> TaintResult
+
+pub fn file_has_untrusted_source(@parser.ParsedFile, LanguageTaint) -> Bool
 
 pub fn for_language(TaintSpec, String) -> LanguageTaint?
 
@@ -20,6 +32,8 @@ pub fn no_opinion(String) -> TaintResult
 pub fn parse_spec(@json.Json) -> TaintSpec raise TaintSpecError
 
 pub fn sink_for(LanguageTaint, String) -> SinkRule?
+
+pub fn spec_has_untrusted_source(TaintSpec, @parser.ParsedFile) -> Bool
 
 pub fn supported_languages(TaintSpec) -> Array[String]
 
@@ -51,6 +65,7 @@ pub(all) struct SanitizerRule {
 pub(all) struct SinkRule {
   rule_id : String
   capture : String
+  trust : String?
 }
 
 pub(all) struct TaintResult {
@@ -65,6 +80,7 @@ pub(all) struct TaintSourceRule {
   name : String
   node_kind : String
   text_contains : String
+  trust : String?
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

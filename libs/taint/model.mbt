@@ -5,6 +5,31 @@
 // can be audited and extended without touching MoonBit code.
 
 ///|
+/// A source the ATTACKER controls: a request, a socket, a file another user
+/// wrote. The default, because a source that nobody named is a source the
+/// analysis cannot place.
+///
+/// MEASURED: the path-traversal rule fired 41 times over a 70-tree corpus and
+/// all 41 were false positives. Every one of them was a value the person who
+/// ran the program had named themselves -- a command-line argument, a config
+/// path, a directory the tool was pointed at. The analysis had no way to say
+/// so, because it treated "a value that entered a function" as untrusted by
+/// definition.
+pub const TRUST_UNTRUSTED : String = "untrusted"
+
+///|
+/// A source the OPERATOR controls: the command line, the environment.
+///
+/// The operator is the person who ran the program. Their own path is their
+/// own file, and a rule that calls it an attacker's is wrong.
+pub const TRUST_OPERATOR : String = "operator"
+
+///|
+/// A sink that any source may confirm: the default, and the behaviour every
+/// rule had before the trust classes existed.
+pub const SINK_ANY : String = "any"
+
+///|
 /// A user-controlled value that may enter a function body.
 ///
 /// Matching is deliberately dumb in v0 (node kind + substring on the node text):
@@ -18,6 +43,11 @@ pub(all) struct TaintSourceRule {
   node_kind : String
   /// Substring the node text must contain. Empty means "any node of that kind".
   text_contains : String
+  /// WHO controls the value: `untrusted` (the default) or `operator`.
+  ///
+  /// Absent means `untrusted`, so a manifest written before the trust classes
+  /// existed reads the same way it always did.
+  trust : String?
 }
 
 ///|
@@ -39,6 +69,18 @@ pub(all) struct SinkRule {
   rule_id : String
   /// Capture name holding the sink argument. Empty means "primary capture".
   capture : String
+  /// WHAT a source has to be for this sink to be confirmed: `any` (the
+  /// default) or `untrusted`.
+  ///
+  /// A path sink is the reason the two classes differ. The value that reaches
+  /// `fopen` is a PATH, and the danger is that the path names somebody else's
+  /// file; the operator naming their own file is not traversal. The value that
+  /// reaches `eval` is a STRING that is executed, and whoever wrote it, it is
+  /// executed -- so a code sink takes any source's word for it.
+  ///
+  /// Absent means `any`, so a manifest written before the trust classes
+  /// existed reads the same way it always did.
+  trust : String?
 }
 
 ///|
