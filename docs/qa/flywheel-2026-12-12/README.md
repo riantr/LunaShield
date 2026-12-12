@@ -59,13 +59,22 @@ positive was removed, and the **4** true positives survive as `high`.
 
 ## Reproducing
 
-The sweeps are the corpus sweep the repository already ships:
+**The reproduce block writes to a scratch directory, never over the committed
+evidence.** The tables in this directory ARE the round's measurements; a
+re-run that overwrote them would destroy the record it is checking.
+
+The wrapper the Attack needs: `sweep_corpus.py` passes the target first, and
+`moonx` wants the module coordinate in front of it, so the coordinate goes
+into a wrapper:
 
 ```sh
+# the wrapper: the published artifact as the Attack
+printf '@echo off\r\nmoonx riantr/LunaShield@0.4.10 %%*\r\n' > .tmp-fp/pub-0410.cmd
+
 # the Attack: the PUBLISHED artifact, three modes
 for m in report strict off; do
   python scripts/qa/sweep_corpus.py --corpus 'D:/src/WorkBuddy' --taint $m \
-    --exe .tmp-fp/pub-0410.cmd --out docs/qa/flywheel-2026-12-12/sweep-0.4.10-$m.tsv
+    --exe .tmp-fp/pub-0410.cmd --out .tmp-fp/before-$m.tsv
 done
 
 # the Model side: this tree's build, the same corpus, the same three modes
@@ -73,17 +82,28 @@ moon build --target native apps/scan
 for m in report strict off; do
   python scripts/qa/sweep_corpus.py --corpus 'D:/src/WorkBuddy' --taint $m \
     --exe _build/native/debug/build/apps/scan/scan.exe \
-    --out docs/qa/flywheel-2026-12-12/sweep-0.4.11-$m.tsv
+    --out .tmp-fp/after-$m.tsv
 done
+
+# the corpus snapshot -- BEFORE anything is measured, and again after
+python scripts/qa/flywheel/snapshot_corpus.py --corpus 'D:/src/WorkBuddy' \
+  --out .tmp-fp/corpus-before.txt
+python scripts/qa/flywheel/snapshot_corpus.py --corpus 'D:/src/WorkBuddy' \
+  --out .tmp-fp/corpus-after.txt --compare .tmp-fp/corpus-before.txt
+
+# the A/B, row by row, and what was pruned against the judge's verdicts
+python scripts/qa/flywheel/ab_diff.py .tmp-fp/before-strict.tsv .tmp-fp/after-strict.tsv
+python scripts/qa/flywheel/check_pruned.py .tmp-fp/before-strict.tsv \
+  .tmp-fp/after-strict.tsv --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv
 ```
 
-The corpus snapshot is what makes the comparison a measurement rather than an
-impression, and it is taken **before the first scan and after the last**:
-
-```sh
-python .tmp-fp/snapshot-mtimes-file.py 'D:/src/WorkBuddy' \
-  docs/qa/flywheel-2026-12-12/corpus-snapshot.txt
-```
+**The corpus path.** The goal this round served names
+`D:/src/Workbuddy/Projects`, and that path **does not exist**: the trees sit
+directly under `D:\src\Workbuddy` (`D:\src\WorkBuddy` — the same directory,
+Windows being case-insensitive). MEASURED, the corpus holds **70** trees, and
+`corpus-snapshot.txt` carries one line per tree. The ledger says so in the
+**12-06** and **12-11** sections as well, because the corpus is not a fixed
+corpus: trees arrive and leave.
 
 The MAKED side is configured by `research/qa-flywheel.yaml` (the mapping
 table) and `research/qa-flywheel-corpus.yaml` (the corpus pointer) in the
