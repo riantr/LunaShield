@@ -129,10 +129,11 @@ that says whether the build should be blocked.
   **That digest moves with the release, and with TWO things, not one: the
   analyzer version the report carries, and the tree, because the rule pack's
   own fixtures live in it.** MEASURED over this same tree: the **0.4.9**
-  artifact the registry serves hashes to
+  artifact the registry served until this release hashed to
   `108CD0843F9F9DD1B9C9D080899BED0B61D9E7DC762069A550EE861D92A11F28`, and
-  this tree's 0.4.10 builds hash to the `7B2993CD…` above. The **same 86**
-  findings, and the digest over the finding rows is the **same**
+  this tree's 0.4.10 builds — and the **published 0.4.10 artifact** — hash to
+  the `7B2993CD…` above. The **same 86** findings, and the digest over the
+  finding rows is the **same**
   `1468056359BA876E5231A90E04BA9E7A861C7696CC90EA964DC76A4B0D319E33` in both —
   the version string is the only difference between the two reports.
 
@@ -993,8 +994,8 @@ endings and the registry serves the blobs as they are.
 
 The published wasm artifact is **not self-contained**. It asks the host for
 every symbol it needs, and the host has to provide each one. MEASURED on the
-published **0.4.9** artifact — the file the registry serves,
-`~/.moon/registry/cache/assets/riantr/LunaShield/0.4.9/LunaShield.wasm` — by
+published **0.4.10** artifact — the file the registry serves,
+`~/.moon/registry/cache/assets/riantr/LunaShield/0.4.10/LunaShield.wasm` — by
 `scripts/qa/wasm_imports.mjs`, which reads the artifact's own import section;
 it is not inferred from the source:
 
@@ -1010,9 +1011,9 @@ produced the artifact, not to this tree's source.** MEASURED: this tree's own
 `wasm` build — `_build/wasm/debug/build/apps/scan/scan.wasm`, **8,900,910 B** —
 asks for **109** symbols in a different shape (`moonbitlang/async` 94,
 `__moonbit_fs_unstable` 13, `wasi_snapshot_preview1` 2), and so did the
-published **0.4.7** and **0.4.8** artifacts. The published 0.4.8 and 0.4.9
-artifacts ask for **105** in the **same** shape, and the source between those
-two publishes changed by more than a version string — it carried the two
+published **0.4.7** and **0.4.8** artifacts. The published 0.4.8, 0.4.9 and
+**0.4.10** artifacts ask for **105** in the **same** shape, and the source
+between those publishes changed by more than a version string — it carried the
 repairs. So the difference is not in the source at all: the runtime that built
 the published artifact hands out `env/get_env_var` from `moonbitlang/core` and
 `args_get`/`args_sizes_get` from WASI, where the pinned toolchain routes both
@@ -1021,11 +1022,11 @@ So the published artifact's contract is a fact about **that** build, and a
 reader's host has to satisfy the contract the published artifact states, not
 the one this tree's build states.
 
-That same published file is **5,831,181 B**, where the published 0.4.8 artifact
-was **5,830,917 B**. Its SHA-256 is
-**1e4a0e09dc372e4a987170a81c089c7a845ad5fb416276cc51c15a2fa8c7a5f8**, while the
+That same published file is **5,831,348 B**, where the published 0.4.9 artifact
+was **5,831,181 B**. Its SHA-256 is
+**f8d75fce45d73841f8512f1bc97028d6992cef2e27c9fa4aac0b6b7069da3707**, while the
 registry's own `checksum` for the version is
-**de9c3859d78cc7c55e7ba242b7e61de50118cb4e6d76f089696193769ec50c95** — the two
+**28a91a27c16c2ef555c261f2a7f5dfe4f2638a0f0f5ca36596a6df6eae499fef** — the two
 are over different files, and the registry's is the one it publishes.
 
 The registry builds the artifact itself, so the published file is **not**
@@ -1105,17 +1106,17 @@ findings: 138 (critical 0, high 113, medium 22, low 3, info 0)
 warnings: 11
 ```
 
-**The published 0.4.9 artifact over that same module reports the same 138, and
+**The published 0.4.10 artifact over that same module reports the same 138, and
 its `findings.json` is byte-identical to this build's** — both hash to
-`CBE21130C725D16905D4827D5AF74A52AC7D69D50F62A4960883BC1DD4E307BD`
-(54,274 B).
+`70510F77AE36AC9EE07B2891B8024068A55E499C55FE851656FA78CA69A96A8A`
+(54,275 B).
 
 **The published 0.4.8 artifact over that same module reports 131, not 138.** The
 difference is exactly the **7** `MB002` read-family findings named above — the
 0.4.8 pack names one API of the family, this one names five. The two agree on
 every other finding.
 
-**And the published 0.4.9 artifact over the published 0.4.9 module** — the
+**And the published 0.4.10 artifact over the published 0.4.10 module** — the
 self-check the command above performs — reports **139** findings over **468**
 scanned files, one more file and one more finding than the 0.4.8 module, and the
 extra finding is the `MB002` on the **second** positive fixture the read-family
@@ -1132,7 +1133,7 @@ the same as in the Example above; the other two are MoonBit syntax errors on
 `scripts/qa/taint/probes/generic/mb_generic/main.mbt`, a probe file the
 package now ships. The flags are in [CLI reference](#cli-reference).
 
-**A checkout is not the package.** The published **0.4.9** module is **583
+**A checkout is not the package.** The published **0.4.10** module is **583
 files**, where the published 0.4.8 one held **582**; the registry leaves out
 the dot-files, the CI workflows, and everything a
 **nested** `.gitignore` excludes. This scanner reads only the **root-level**

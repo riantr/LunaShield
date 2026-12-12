@@ -3713,3 +3713,137 @@ python .tmp-fp/ab-report.py rows .tmp-fp/c1211-str-final.tsv .tmp-fp/c0410-str.t
 # the gate
 bash scripts/verify.sh
 ```
+
+# The 0.4.10 publication — what the registry serves after the tag
+
+**Date:** 2026-12-12.
+**Tag:** `v0.4.10` → commit `33faa7f`.
+**Runs:** the publish workflow **48908942035**, success, **2m53s**; the CI check
+on master **48908912953**, success.
+
+The section before this one records what was measured **before** the tag. This
+one records what the registry **serves** after it, because those are facts
+about a build that only exists once CI has run it — and the only honest way to
+state them is to measure the artifact the registry hands out.
+
+## 1. The publish ran in CI, and the gate ran there too
+
+`v0.4.10` points at commit `33faa7f` — the release commit — and
+`.github/workflows/release.yml` did the publishing: it checked the tag against
+`moon.mod`, installed the pinned toolchain (`moon 0.1.20261117`,
+`moonc 0.10.21+06da1ed44`), re-ran the **14-step gate on the tagged commit**,
+checked the rule pack against its generator, ran `moon publish`, and created
+the GitHub Release. MEASURED in the run's own step list: the acceptance gate
+step **succeeded** (2m13s), the rule-pack sync **succeeded**, the publish
+**succeeded**, the release creation **succeeded**.
+
+**Nothing on this machine published.** The local `moon publish --dry-run` of
+the section before it answered `202 Accepted` and created nothing; the version
+appeared in the registry index only after the workflow ran.
+
+| | the value |
+| --- | ---: |
+| the release workflow | **48908942035**, success, **2m53s** |
+| the CI check on master | **48908912953**, success |
+| the GitHub Release | `LunaShield 0.4.10`, published **2026-12-12T00:55:32Z** |
+| the tag | annotated — the tag object is `36a7c41a…`, the commit it carries is `33faa7f…` |
+| both remotes | `git ls-remote` shows the **same** two hashes on gitee and on GitHub |
+
+## 2. What the registry serves for 0.4.10
+
+MEASURED from the local registry index after `moon update`:
+
+| | the value |
+| --- | ---: |
+| the versions in the index | **18** — 0.1.0 … 0.4.10 |
+| the registry's own `checksum` for 0.4.10 | `28a91a27c16c2ef555c261f2a7f5dfe4f2638a0f0f5ca36596a6df6eae499fef` |
+| `created_at` | `2026-12-12T00:55:29Z` |
+| `preferred-target` / `supported-targets` | `wasm` / `+native+wasm+js+wasm-gc` |
+| `license` | MIT |
+| `yanked` | false |
+| the published wasm artifact | **5,831,348 B** — where the published 0.4.9 one was **5,831,181 B** |
+| its SHA-256 | `f8d75fce45d73841f8512f1bc97028d6992cef2e27c9fa4aac0b6b7069da3707` |
+| the published module's own size | **583** files, where the published 0.4.8 one held **582** |
+
+## 3. The published artifact's host contract — 105 symbols, the same shape
+
+MEASURED with `scripts/qa/wasm_imports.mjs` on the file the registry put in the
+local cache, `~/.moon/registry/cache/assets/riantr/LunaShield/0.4.10/LunaShield.wasm`:
+
+| Import module | Symbols |
+|---|---:|
+| `moonbitlang/async` | 96 |
+| `wasi_snapshot_preview1` | 4 |
+| `__moonbit_fs_unstable` | 4 |
+| `moonbitlang/core` | 1 |
+
+**105** symbols, the **same shape** the published 0.4.8 and 0.4.9 artifacts ask
+for, where this tree's own build asks for **109** (`moonbitlang/async` 94,
+`__moonbit_fs_unstable` 13, `wasi_snapshot_preview1` 2). So the shape did not
+move with the source: between the 0.4.9 and the 0.4.10 publishes this tree
+carried a real repair, and the published artifact's contract is still the one
+the **registry's** build states.
+
+## 4. The published artifact agrees with this tree's build
+
+MEASURED, not assumed:
+
+| | the published 0.4.10 artifact | this tree's build |
+| --- | --- | --- |
+| over `tests/fixtures` | `7B2993CD…`, **28,442 B**, **86** findings | `7B2993CD…`, **28,442 B**, **86** findings |
+| the digest over the **86** finding rows | `1468056359…` | `1468056359…` |
+| over the published 0.4.8 module | `70510F77…`, **54,275 B**, **138** findings | `70510F77…`, **54,275 B**, **138** findings |
+
+**The two reports are byte-identical on both trees.** Over `tests/fixtures` the
+published artifact's `findings.json` hashes to
+`7B2993CDA144964E35978C96DF52873DFCD26055DE911626A7FF4C64FD46CD74` — the same
+digest as this tree's **six** native runs and **two** wasm runs — and over the
+published 0.4.8 module both hash to
+`70510F77AE36AC9EE07B2891B8024068A55E499C55FE851656FA78CA69A96A8A`.
+
+**And the self-check the README quotes.** MEASURED with
+`moonx riantr/LunaShield@0.4.10 riantr/LunaShield@0.4.10`: **468** scanned,
+**115** skipped, **144** raw hits, **139** findings (critical 0, high 114,
+medium 22, low 3, info 0) — the same numbers the 0.4.9 round measured over the
+0.4.9 module, because the module's own file count did not move.
+
+**And the repair this release carries is measurable in the published
+artifact.** MEASURED over the published 0.4.8 module: the published 0.4.10
+artifact reports **138** findings where the published 0.4.8 artifact over that
+same module reports **131** — the **7** it adds are the `MB002` read-family
+findings, and the **0** it removes are none. The two row digests are
+`DC8779D4E4DE893483E38E3A82B0EEAFB93018A44AE3F06E928B201882A98702` (0.4.10)
+and `53B398364A445009F8F32BBF97642BDD3A56A6CEFF4B24937CA5DE985D9DA2AA` (0.4.8),
+and the reports are **51,908 B** and **54,275 B**.
+
+## 5. What this round did NOT carry
+
+The three gaps the 12-10 and 12-12 rounds attributed and left open are still
+open, because closing any of them moves the rule pack's **bytes**, and a
+published version's pack cannot be edited after the fact:
+
+- the `JS004` bare-callee shape;
+- the peer's `req.param` not being a manifest source;
+- the branch-local sanitisation boundary.
+
+They are release decisions, not defects that a 0.4.10 could carry.
+
+## 6. Reproduce
+
+```sh
+# what the registry serves
+moon update
+grep -o '"version":"[^"]*"' ~/.moon/registry/index/user/riantr/LunaShield.index | tail -3
+
+# the published artifact over this tree's fixtures
+moonx riantr/LunaShield@0.4.10 tests/fixtures --format json \
+  --out .tmp-fp/pub-0410 --fail-on never
+sha256sum .tmp-fp/pub-0410/findings.json
+
+# the published artifact's own host contract
+node scripts/qa/wasm_imports.mjs \
+  ~/.moon/registry/cache/assets/riantr/LunaShield/0.4.10/LunaShield.wasm
+
+# the self-check
+moonx riantr/LunaShield@0.4.10 riantr/LunaShield@0.4.10 --format console --fail-on never
+```
