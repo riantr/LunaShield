@@ -49,7 +49,11 @@ fn excluded_dirs() -> Array[String] {
 
 ///|
 fn to_posix(p : String) -> String {
-  p.replace(old="\\", new="/")
+  // `replace_all`, not `replace`: `String::replace` replaces the FIRST
+  // occurrence only (MEASURED: "a/b/c".replace(old="/", new="-") is "a-b/c"),
+  // so a WINDOWS PATH kept every backslash but the first -- and the path
+  // that came out of it was not a POSIX path at all.
+  p.replace_all(old="\\", new="/")
 }
 
 ///|

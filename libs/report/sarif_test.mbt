@@ -143,6 +143,12 @@ test "sarif: several rules are indexed once each and sorted by id" {
   }
   assert_true(first >= 0 && second > first)
   // The duplicated JS002 must appear exactly once in the rules array.
-  let count = text.replace(old="\"id\":\"JS002\"", new="").length()
+  //
+  // `replace_all`, not `replace`: `String::replace` replaces the FIRST
+  // occurrence only, so the difference it measured was the length of ONE
+  // occurrence -- and a text with TWO occurrences would have measured the
+  // same 12 characters and PASSED.  The assertion now counts every
+  // occurrence, which is what the sentence above says.
+  let count = text.replace_all(old="\"id\":\"JS002\"", new="").length()
   assert_eq(text.length() - count, 12)
 }

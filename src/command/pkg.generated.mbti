@@ -16,6 +16,8 @@ pub fn cli_args() -> Array[String]
 
 pub fn compare_versions(String, String) -> Int32
 
+pub fn dir_within(String, String) -> Bool
+
 pub async fn fetch_module(Coordinate, String) -> FetchResult
 
 pub fn fetched_resolution(String, String, String) -> TargetResolution
@@ -23,6 +25,10 @@ pub fn fetched_resolution(String, String, String) -> TargetResolution
 pub fn inline_resolution() -> TargetResolution
 
 pub fn local_resolution(String) -> TargetResolution
+
+pub fn markdown_report_dir(String, String) -> (String, Bool)
+
+pub fn normalize_path(String) -> String
 
 pub fn parse_coordinate(String) -> Coordinate?
 

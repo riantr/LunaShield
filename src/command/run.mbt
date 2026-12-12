@@ -115,10 +115,21 @@ async fn run_scan(
 /// The MARKDOWN report is the exception: it is always a FILE. It carries the
 /// Mermaid diagrams, and a diagram is worth nothing in a terminal, so with no
 /// `--out` it lands in the current directory and STDOUT says where.
+///
+/// AND IT NEVER LANDS IN THE TREE THAT WAS SCANNED.  The current directory
+/// is very often that tree, and a scanner that writes into the tree it
+/// scans has changed the tree -- and the next scan reads a different one, so
+/// the two runs are not the same run any more.  MEASURED (2026-12-12) on
+/// `riantr/moonbit_image@0.3.15`: a scan of the project root wrote
+/// `findings.md` (5 024 B) into that project root.  The report therefore goes
+/// to the system's TEMP directory when the current directory is inside the
+/// tree, and STDOUT says where it went and why.
 async fn emit(
   opts : Opts,
   outcome : @orchestrator.ScanOutcome,
   ctx : @report.ReportContext,
+  tree_root : String,
+  cwd : String,
 ) -> Unit {
   for entry in render(opts, outcome, ctx) {
     match entry.file_name {
@@ -127,9 +138,26 @@ async fn emit(
         if opts.out_dir.length() > 0 {
           let _ = write_report_file(opts.out_dir, name, entry.text + "\n")
         } else if entry.format == "markdown" {
-          let path = write_report_file(".", name, entry.text + "\n")
-          if path.length() > 0 {
-            println("report: " + path)
+          let (dir, moved) = markdown_report_dir(tree_root, cwd)
+          if dir.length() == 0 {
+            // Nowhere to write it that is not the tree: STDOUT carries it.
+            println(entry.text)
+            println(
+              "note: the current directory is inside the tree that was scanned, " +
+              "and no temporary directory is available, so the report went to " +
+              "stdout; pass --out <dir> to choose the place",
+            )
+          } else {
+            let path = write_report_file(dir, name, entry.text + "\n")
+            if path.length() > 0 {
+              println("report: " + path)
+              if moved {
+                println(
+                  "note: the report was not written into the scanned tree; " +
+                  "pass --out <dir> to choose the place",
+                )
+              }
+            }
           }
         } else {
           println(entry.text)
@@ -188,7 +216,7 @@ pub async fn run(args : Array[String]) -> Unit {
     resolution,
     cwd,
   )
-  emit(opts, { ..outcome, result, }, ctx)
+  emit(opts, { ..outcome, result, }, ctx, resolution.root, cwd)
   if gated(opts, result) {
     @env.exit(1)
   }
