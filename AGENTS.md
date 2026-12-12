@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.4.9`, and its license is **MIT** (the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.4.10`, and its license is **MIT** (the
   `LICENSE` file, and `license = "MIT"` in `moon.mod` — the registry shows that field next to the
   package, so the two have to agree). The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
@@ -312,7 +312,7 @@ that breaks the other side is a change that needs saying out loud.
   `Server status: 202 Accepted`, and the registry index still held **16** versions afterwards with no
   0.4.9 among them, so the dry run does NOT create a release
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.9`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.10`
 
 ## PR & commit conventions
 

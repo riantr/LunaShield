@@ -3531,3 +3531,185 @@ moon publish --dry-run
 # the gate
 bash scripts/verify.sh
 ```
+
+# The 0.4.10 release round — the version that carries the representative repair, and what the bump moves
+
+**Date:** 2026-12-12.
+**Corpus:** `D:\src\Workbuddy` — **70** trees.
+**Tool:** this tree, **0.4.10**.
+**Scanner:** `_build/native/debug/build/apps/scan/scan.exe` (native), and the same
+tree's **wasm** build for the digest.
+
+The 12-06, 12-08, 12-09, 12-10, 12-11 and 12-12 sections are left exactly as they
+were measured — a dated measurement is a measurement of that day. This one records
+**the release** of the repair the 12-10 round measured and the 12-11 round's referee
+confirmed, and what the version bump itself moves.
+
+**The reason this release exists is a wrong report, not a missing one.** The dedupe's
+representative was the **first** match of a file, so a file whose first match the
+taint analysis could not confirm reported that one and **dropped** the confirmed
+one. The 12-10 round measured it on the Workbuddy corpus and repaired it; the 12-11
+round found the same shape a second time and this time the corpus carried a
+**referee** — the peer scanner's own reports — whose verdict agrees with the repair.
+The published **0.4.9** artifact is built from a tree **before** the repair, so a
+user of `riantr/LunaShield@0.4.9` still gets the old representative. The rule
+pack's bytes did not move, so the version had to move for the **scanner**, not for
+the pack.
+
+## 1. What was measured
+
+| | the number |
+| --- | ---: |
+| the version | **0.4.10** |
+| the sites the version lives in | **21** — `bump_version.py` reported `bumped 0.4.9 -> 0.4.10 in 21 site(s)`, **0** `STALE` |
+| the rule pack's `rules_sha256` | **7e6d4116…** — **unchanged** from the 12-08 round |
+| the rule pack's `taint_sha256` | **60f8dc57…** — **unchanged** from the 12-08 round |
+| the trees the corpus holds | **70** — unchanged since the 12-11 round's A/B |
+| the corpus rows, report | **159 → 159** — **0** added, **0** removed, row for row identical to the 12-11 table |
+| the corpus rows, strict | **131 → 131** — **0** added, **0** removed, row for row identical to the 12-11 table |
+| the default-mode console output, Workbuddy | **70 / 70** byte-identical once the version banner is normalised — the banner is the **only** difference |
+| the fixtures tree | **253** scanned, **0** skipped, **86** raw hits, **86** findings |
+| this tree's `findings.json` digest | **7B2993CD…** — **eight** builds, one digest: six **native** runs and two **wasm** runs |
+| the digest over the **86** finding rows | **1468056359…** — **unchanged** from the 0.4.9 release |
+| the published 0.4.9 artifact over the same tree | **108CD084…** — the **same 86** findings, the version string apart |
+
+**The version bump moves no rule.** The pack's **content** digests are the ones the
+12-08 round measured, so only `manifest.json`'s `version` and `analyzer_min_version`
+moved, beside the digests that prove the content did not. And the digest over the
+finding rows is **unchanged**: the report carries the version, the rows do not.
+
+**And the default output moves in exactly one line.** MEASURED over the corpus, the
+0.4.10 build's console output against the 12-11 round's capture, tree by tree: with
+the version banner normalised, **70 / 70** are byte-identical. The banner is the
+only thing that moved — which is what a version bump is supposed to do, and what the
+12-10 round's round for 43 qoder trees measured for its own bump.
+
+**The digest over the report moves, and it is the version string that moved it.**
+MEASURED over the same `tests/fixtures` tree: this tree's builds hash to
+**7B2993CDA144964E35978C96DF52873DFCD26055DE911626A7FF4C64FD46CD74** and the
+published 0.4.9 artifact hashes to
+**108CD0843F9F9DD1B9C9D080899BED0B61D9E7DC762069A550EE861D92A11F28** — the same
+**86** findings and the same row digest, and one string of the report apart.
+
+**And that is a checked claim, not a reading.** The two reports were compared
+**field by field**: `stats`, `warnings` (9 each), `skipped_files` and the **86**
+`findings` are **equal**, and the only top-level key that differs is `version`.
+The digest over the finding rows is the same
+`1468056359BA876E5231A90E04BA9E7A861C7696CC90EA964DC76A4B0D319E33` on both sides
+— computed over `rule_id|path|line|column|fingerprint` per finding, the lines
+joined with `\n`, UTF-8 — and it is the same for **all eight** of this tree's
+builds, the published 0.4.9 artifact included.
+
+## 2. The report sizes at this version
+
+| the report | the bytes |
+| --- | ---: |
+| `findings.json` | **28,442** |
+| `findings.sarif` | **36,948** |
+| `junit.xml` | **15,196** |
+| `findings.md`, relative target | **22,291** |
+| `findings.md`, absolute target | **22,444** |
+| `findings.html` | **10,394** |
+
+Four of the five are a property of the **tree**; `findings.md` prints the target in
+its title, in §1 and in §10, so its byte count follows the length of the path it was
+given. Both numbers are **measured**, one per target spelling.
+
+## 3. The local wasm artifact
+
+MEASURED on this tree's own `wasm` build, `_build/wasm/debug/build/apps/scan/scan.wasm`
+— **8,900,910 B** — with `scripts/qa/wasm_imports.mjs`, which reads the artifact's own
+import section and does not infer it from the source:
+
+| Import module | Symbols |
+|---|---:|
+| `moonbitlang/async` | 94 |
+| `__moonbit_fs_unstable` | 13 |
+| `wasi_snapshot_preview1` | 2 |
+
+**109** symbols in total, the same shape the 12-10 round measured. The published
+artifact's own contract is a fact about the build that produced it, and the published
+0.4.9 artifact asks for **105** in a different shape — the README says so, and the
+post-publish commit of this round will carry the published 0.4.10 numbers.
+
+## 4. The gate on this tree
+
+`bash scripts/verify.sh`: **ALL CHECKS PASSED**, exit 0. MEASURED on this
+tree, on the day of the release.
+
+| | the number |
+| --- | ---: |
+| warnings, native / wasm / js / wasm-gc | **330 / 330 / 11 / 10**, **0** errors — the baseline does not move |
+| the unit tests, native / js / wasm / wasm-gc | **320 / 246 / 320 / 245** |
+| the C IR regression | **26 / 26** |
+| the cram end-to-end | **37 / 37** (2 documents) |
+| the golden rule pack | **84** rules, **100.0%** detection, **0.0%** false positives |
+| the coverage gate | **2288 / 2500 = 91.5%** aggregate over `libs/**` |
+| the sharded scan | byte-identical to a single run, in **4** shapes (py-off, py-report, py-strict, sh), **85** findings each |
+| the resident daemon | cache reuse, determinism, gate, baseline and shutdown all pass |
+| the README and report **diagram** check | **ran** — the README's **7** mermaid blocks and the report's **3** blocks parse with the **official** parser |
+| the rules-validate acceptance | the official pack exits **0**, a broken pack exits **2** with line and column, and the three taint cases each exit **2** with their own diagnostic |
+
+**The diagram check ran; it was not skipped.** The gate prints
+`7/7 mermaid block(s) parsed` for the README and the three report blocks each
+report `OK`. The parser is installed under `_build/qa/mermaid/`, so the step
+that the 12-11 round repaired — it had been looking only in the npm layout while
+the documentation named the tarball layout — did its work here.
+
+## 5. The publish runs in CI, not here
+
+The `v0.4.10` tag points at this release commit, and
+`.github/workflows/release.yml` does the publishing: it checks the tag against
+`moon.mod`, installs the pinned toolchain, re-runs the **14-step gate on the tagged
+commit**, runs `moon publish` with the registry credentials, and creates the GitHub
+Release. Nothing on this machine publishes.
+
+MEASURED before the tag: `moon publish --dry-run` on this tree passes the **local**
+build check — `Check passed`, **85** tasks, **330 warnings / 0 errors** — and the
+registry answers `Server status: 202 Accepted`, which is the registry accepting
+**0.4.10** for a build check. MEASURED on the same machine afterwards: the
+local registry index still holds **17** versions and **no** 0.4.10 among them,
+so the dry run did **not** create a release — the release comes from the tag's
+CI run and from nowhere else.
+
+(The **0.4.9** tree measured the opposite answer on this same command, and the
+difference is the version guard and not a defect in either tree: 0.4.9 was
+already published, so the registry refused that number with
+`409 Conflict, 0.4.9 is duplicated with an existing version`. 0.4.10 is not
+published, so it is accepted.)
+
+## 6. Reproduce
+
+```sh
+# the bump, the generator and the interfaces
+python scripts/bump_version.py
+python scripts/gen_rulepack.py
+moon info -p libs/report
+moon info -p rulepacks/official
+
+# the digest, five builds, one digest
+_build/native/debug/build/apps/scan/scan.exe tests/fixtures --format json \
+  --out .tmp-fp/det-0410-a --fail-on never
+moon run --target wasm apps/scan -- tests/fixtures --format json \
+  --out .tmp-fp/wasm-0410 --fail-on never
+sha256sum .tmp-fp/det-0410-a/findings.json .tmp-fp/wasm-0410/findings.json
+
+# the report sizes, one per target spelling
+_build/native/debug/build/apps/scan/scan.exe tests/fixtures \
+  --format json,sarif,junit,html,markdown --out .tmp-fp/selfcheck-0410-rel --fail-on never
+python .tmp-fp/selfcheck.py .tmp-fp/selfcheck-0410-rel
+
+# the local wasm artifact's import section
+node scripts/qa/wasm_imports.mjs _build/wasm/debug/build/apps/scan/scan.wasm
+
+# the corpus, in the three modes, and the two tables against the 12-11 round's
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint report \
+  --exe _build/native/debug/build/apps/scan/scan.exe --out .tmp-fp/c0410-rep.tsv
+python scripts/qa/sweep_corpus.py --corpus D:/src/Workbuddy --taint strict \
+  --exe _build/native/debug/build/apps/scan/scan.exe --out .tmp-fp/c0410-str.tsv
+python .tmp-fp/ab-report.py rows .tmp-fp/c1211-rep-final.tsv .tmp-fp/c0410-rep.tsv
+python .tmp-fp/ab-report.py rows .tmp-fp/c1211-str-final.tsv .tmp-fp/c0410-str.tsv
+
+# the gate
+bash scripts/verify.sh
+```

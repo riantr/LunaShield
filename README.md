@@ -120,19 +120,34 @@ that says whether the build should be blocked.
 
 * Deterministic output
 
-  The same input twice produces **byte-identical** output. Measured: three
-  consecutive scans of the `tests/fixtures` tree give the same SHA-256 for
-  `findings.json` —
-  `108CD0843F9F9DD1B9C9D080899BED0B61D9E7DC762069A550EE861D92A11F28` — and so
-  does a run of the **wasm** build over the same tree, **and so does the
-  published 0.4.9 artifact** over the same tree: three builds, one digest.
+  The same input twice produces **byte-identical** output. Measured: **eight**
+  scans of the `tests/fixtures` tree — six **native** and two **wasm** — give
+  the same SHA-256 for `findings.json`:
+  `7B2993CDA144964E35978C96DF52873DFCD26055DE911626A7FF4C64FD46CD74`. Eight
+  builds, one digest.
 
-  That digest moves with the release, and with **two** things, not one: the
+  **That digest moves with the release, and with TWO things, not one: the
   analyzer version the report carries, and the tree, because the rule pack's
-  own fixtures live in it. **This tree moved the rule pack** — `MB002` now
-  names the whole `@fs` **read** family — so the published 0.4.8 artifact does
-  not agree with it. MEASURED over this same tree:
-  `riantr/LunaShield@0.4.8`, run through `moonx`, hashes to
+  own fixtures live in it.** MEASURED over this same tree: the **0.4.9**
+  artifact the registry serves hashes to
+  `108CD0843F9F9DD1B9C9D080899BED0B61D9E7DC762069A550EE861D92A11F28`, and
+  this tree's 0.4.10 builds hash to the `7B2993CD…` above. The **same 86**
+  findings, and the digest over the finding rows is the **same**
+  `1468056359BA876E5231A90E04BA9E7A861C7696CC90EA964DC76A4B0D319E33` in both —
+  the version string is the only difference between the two reports.
+
+  **And the rule pack's CONTENT did not move with this release**:
+  `rules_sha256` stays
+  `7e6d41168dd4b08a1db6c5771ff4add072f15060aa250af73892d9a7b103f4d5` and
+  `taint_sha256` stays
+  `60f8dc57684df6b8b35a47dc4a53490a421231a2170fa5f20feb402e46eabb1d`, so the
+  pack this artifact carries is the one the 12-08 round measured. Only the
+  version in `manifest.json` moved, beside the digests that prove the content
+  did not.
+
+  The published 0.4.8 artifact agrees with neither, because the pack changed
+  between them: MEASURED over this same tree, `riantr/LunaShield@0.4.8`, run
+  through `moonx`, hashes to
   `720D61B25243B65C494D12FA339DAE1557F70B7066436FBEB9931E3EAEE4568B` and
   reports **85** findings against this tree's **86**. The difference is
   exactly `MB002`: the 0.4.8 pack names one API of the read family, this one
@@ -260,13 +275,13 @@ that says whether the build should be blocked.
   findings), with all six formats produced in one run from the **module
   root** (`scan tests/fixtures --format
   console,json,junit,sarif,html,markdown --out out`): `findings.json`
-  28,441 B, `findings.sarif` 36,947 B, `findings.md` 22,290 B, `junit.xml`
+  28,442 B, `findings.sarif` 36,948 B, `findings.md` 22,291 B, `junit.xml`
   15,196 B, `findings.html` 10,394 B.
 
   Four of those five sizes are a property of the **tree**. `findings.md` is
   not: it prints the target in its title, in §1 and in §10, so its byte count
   follows the length of the path it was given — the same tree scanned under
-  an **absolute** path yields a larger `findings.md` (**22,443 B**, measured)
+  an **absolute** path yields a larger `findings.md` (**22,444 B**, measured)
   and the **same** other four. The size above is the one for the **relative**
   target of the example.
 
@@ -281,7 +296,7 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.9
+  LunaShield 0.4.10
   files: 56 scanned, 17 skipped, 9 raw hits
   findings: 3 (critical 0, high 3, medium 0, low 0, info 0)
   ...
@@ -347,7 +362,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.9`) that declares the sources, sinks and propagation
+  package version `0.4.10`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -413,14 +428,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.9
+moon add riantr/LunaShield@0.4.10
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.9",
+  "riantr/LunaShield@0.4.10",
 }
 ```
 
@@ -552,7 +567,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.4.9
+LunaShield 0.4.10
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -610,7 +625,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.9
+LunaShield 0.4.10
 files: 56 scanned, 17 skipped, 9 raw hits
 findings: 3 (critical 0, high 3, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -626,7 +641,7 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.9
+LunaShield 0.4.10
 files: 253 scanned, 0 skipped, 86 raw hits
 findings: 86 (critical 0, high 62, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -661,7 +676,7 @@ The same target, the first lines of the Markdown report (measured output,
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.4.9 |
+| Analyzer | LunaShield 0.4.10 |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -691,7 +706,7 @@ A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.9",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.10",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}},
  {"id":"MB001","shortDescription":{"text":"Command injection: process.run with untrusted command"}},
@@ -992,7 +1007,7 @@ it is not inferred from the source:
 
 **105** symbols in total. **And the contract belongs to the build that
 produced the artifact, not to this tree's source.** MEASURED: this tree's own
-`wasm` build — `_build/wasm/debug/build/apps/scan/scan.wasm`, **8,900,302 B** —
+`wasm` build — `_build/wasm/debug/build/apps/scan/scan.wasm`, **8,900,910 B** —
 asks for **109** symbols in a different shape (`moonbitlang/async` 94,
 `__moonbit_fs_unstable` 13, `wasi_snapshot_preview1` 2), and so did the
 published **0.4.7** and **0.4.8** artifacts. The published 0.4.8 and 0.4.9
@@ -1084,7 +1099,7 @@ Measured on **this tree's build** scanning the **published 0.4.8 module** — th
 tree the registry served for 0.4.8, 582 files:
 
 ```text
-LunaShield 0.4.9
+LunaShield 0.4.10
 files: 467 scanned, 115 skipped, 143 raw hits
 findings: 138 (critical 0, high 113, medium 22, low 3, info 0)
 warnings: 11
@@ -1107,7 +1122,7 @@ extra finding is the `MB002` on the **second** positive fixture the read-family
 repair added:
 
 ```text
-LunaShield 0.4.9
+LunaShield 0.4.10
 files: 468 scanned, 115 skipped, 144 raw hits
 findings: 139 (critical 0, high 114, medium 22, low 3, info 0)
 ```
