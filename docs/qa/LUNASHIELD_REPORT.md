@@ -3847,3 +3847,80 @@ node scripts/qa/wasm_imports.mjs \
 # the self-check
 moonx riantr/LunaShield@0.4.10 riantr/LunaShield@0.4.10 --format console --fail-on never
 ```
+
+# The 0.4.10 publication, corrected — the ninth build, and one stale phrase
+
+**Date:** 2026-12-12.
+**Tag:** `v0.4.10` → commit `33faa7f`.
+
+The section before this one recorded the publication. Two numbers in it and in
+the section before **that** one were measured over a set of builds that the
+publish then made one larger, and one phrase in a reproduce block was left
+saying **five**. This section states the corrected numbers. The earlier
+sections stay byte for byte as they were measured — they are the record of
+what was known when they were written, and the **tag** carries them.
+
+## 1. The build count moved from eight to nine, and then to nine in the README
+
+MEASURED over the `tests/fixtures` tree, every build that this round produced
+and every artifact the registry serves, one SHA-256:
+
+| the build | the SHA-256 of `findings.json` |
+| --- | --- |
+| the native build, run **six** times | `7B2993CD…` |
+| the wasm build, run **twice** | `7B2993CD…` |
+| the **published 0.4.10 artifact**, through `moonx` | `7B2993CD…` |
+
+**Nine scans, one digest** — and the ninth one is the file a user of
+`riantr/LunaShield@0.4.10` actually runs. The README says so now. The count
+of `LunaShield 0.4.10` in the README is **still exactly seven**, so the next
+release's checklist still passes; the sentence adds no such string.
+
+The digest over the **86** finding rows — `rule_id|path|line|column|fingerprint`
+per finding, the lines joined with `\n`, UTF-8 — is
+`1468056359BA876E5231A90E04BA9E7A861C7696CC90EA964DC76A4B0D319E33` on **all
+nine**, the published 0.4.9 artifact included.
+
+## 2. A stale phrase in the release section's reproduce block
+
+The **0.4.10 release round** section (§6, "Reproduce") carries the comment
+`# the digest, five builds, one digest`. MEASURED, the number was **eight**
+when that section was written — six native runs and two wasm runs — and it is
+**nine** now that the published artifact is one of them. The phrase was a
+comment on a shell block, and it was written when the set was five; the table
+in that section's §1 was already correct at eight when the section was
+committed.
+
+**Why it is corrected here and not in the section it belongs to.** The section
+is in the **tag**: `v0.4.10` points at `33faa7f`, and that commit carries the
+phrase. The rule this ledger has followed since the 12-09 round is that a
+dated measurement stays as it was measured, and that a correction is a **new**
+dated section. So the phrase stays where it is, and this section says what it
+should say.
+
+## 3. What this did NOT change
+
+- The **published** 0.4.10 artifact, the tag's README, and the registry's
+  checksum are unaffected: the artifact is a build, and a build does not
+  change because a later commit counted it.
+- The **rule pack** is unaffected: `rules_sha256` `7e6d4116…` and
+  `taint_sha256` `60f8dc57…` are the same digests the 12-08 round measured.
+- The **gate** is unaffected: the last run on this tree is
+  `ALL CHECKS PASSED`, exit 0, and the numbers in the release section's §4
+  are the ones that run produced.
+
+## 4. Reproduce
+
+```sh
+# the nine scans over one tree
+for i in a b c d; do
+  _build/native/debug/build/apps/scan/scan.exe tests/fixtures --format json \
+    --out .tmp-fp/det-0410-$i --fail-on never
+done
+moon run --target wasm apps/scan -- tests/fixtures --format json \
+  --out .tmp-fp/wasm-0410-b --fail-on never
+moonx riantr/LunaShield@0.4.10 tests/fixtures --format json \
+  --out .tmp-fp/pub-0410 --fail-on never
+sha256sum .tmp-fp/det-0410-*/findings.json .tmp-fp/wasm-0410-b/findings.json \
+  .tmp-fp/pub-0410/findings.json
+```
