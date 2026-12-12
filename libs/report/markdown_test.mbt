@@ -110,7 +110,7 @@ test "markdown: the acquisition table names the target, the version and the pack
   )
   assert_true(text.contains("| Rule pack | embedded in the artifact |"))
   assert_true(text.contains("| Taint mode | off |"))
-  assert_true(text.contains("| Analyzer | LunaShield 0.4.11 |"))
+  assert_true(text.contains("| Analyzer | LunaShield 0.4.12 |"))
 }
 
 ///|
@@ -437,7 +437,7 @@ test "markdown: the method summary is a table of capability, engine and limit" {
   )
   assert_true(
     text.contains(
-      "| Rule matching | data-driven tree-sitter queries plus host-side predicates, and for three rules a native #match? inside the query |",
+      "| Rule matching | data-driven tree-sitter queries plus host-side predicates, and for six rules a native #match? inside the query |",
     ),
   )
   assert_true(text.contains("| C rules (MCIL) |"))

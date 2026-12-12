@@ -16,7 +16,7 @@ test "rule pack: the embedded pack parses, and every rule in it is enabled" {
       return
     }
   }
-  assert_eq(pack.rules.length(), 84)
+  assert_eq(pack.rules.length(), 86)
   assert_true(pack.digest.length() > 0)
 }
 

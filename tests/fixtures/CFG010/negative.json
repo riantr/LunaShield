@@ -1,4 +1,5 @@
 {
   "vaultRef": "vault:svc/credential",
+  "UserSecrets": "Microsoft.Extensions.Configuration.UserSecrets",
   "name": "svc"
 }

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generate the official rule pack (84 rules: 50 MVP + 10 MoonBit + 4 P3 + 10 C + 10 C++) and fixtures.
+"""Generate the official rule pack (86 rules: 51 MVP + 11 MoonBit + 4 P3 + 10 C + 10 C++) and fixtures.
 
 One-off authoring helper: the generated `rules.json` and fixtures are the
-committed source of truth, this script only makes it feasible to write 84 rules
-plus 252 fixture files without copy-paste drift. Re-run after editing the table.
+committed source of truth, this script only makes it feasible to write 86 rules
+plus 258 fixture files without copy-paste drift. Re-run after editing the table.
 
 Usage:
     python3 scripts/gen_rulepack.py            # write files
@@ -97,6 +97,61 @@ JAVA_LOCAL_STR = '(local_variable_declaration declarator: (variable_declarator n
 JSON_PAIR_STR = '(pair key: (string) @key value: (string) @val) @pair'
 JSON_PAIR_TRUE = '(pair key: (string) @key value: (true) @val) @pair'
 JSON_PAIR_FALSE = '(pair key: (string) @key value: (false) @val) @pair'
+
+# CFG010 -- secret material in a configuration file.
+#
+# The condition is an OR over the SPELLINGS a secret key takes, and the
+# host-side predicates are ANDed and carry no regex, so an OR cannot be
+# expressed with them; the native `#match?` carries a regex, and a regex
+# carries the alternation. The predicate sits INSIDE the capture list, which
+# is the only form the runtime enforces.
+#
+# MEASURED 2026-12-12 on `riantr/moonbit_openssl@0.1.0`: the rule matched the
+# key `master_secret_hex` and nothing else, so the same file's
+# `private_key_hex`, `premaster_hex`, `client_key_hex` and `server_key_hex`
+# went unreported -- ten secret-named fields in that one file, one finding.
+#
+# THE WORD LIST IS A WORD LIST, not a judgement about the value: a key named
+# `vaultRef` holds a reference, not a secret, and stays unreported.
+#
+# THE BOUNDARY IS MEASURED, NOT ASSUMED. The first version of this rule
+# matched the word anywhere in the key, and on the 70-tree WorkBuddy corpus
+# it reported TWO files it should not have: the NuGet package identifier
+# `Microsoft.Extensions.Configuration.UserSecrets`, in
+# `MipRmsBridge.csproj.nuget.dgspec.json` and in `project.assets.json`. That
+# is a package name, not secret material. The word must be a WORD in the key:
+# the characters around it may not be letters. The boundary keeps every
+# spelling the corpus has -- `secret`, `SECRET`, `apiKey`, `api_key`,
+# `API_KEY`, `PRIVATE_KEY` -- and drops the one that was not a secret.
+#
+# The case-folding is deliberate: the corpus spells the same word three ways,
+# and a rule that only reads the lowercase spelling misses two of them.
+JSON_PAIR_SECRET = (
+    '((pair key: (string) @key value: (string) @val) @pair'
+    ' (#match? @key "(?i)(^|[^a-z])(secret|private[_-]?key|passphrase'
+    '|api[_-]?key|access[_-]?key|client[_-]?key|server[_-]?key'
+    '|master[_-]?key|premaster)([^a-z]|$)"))'
+)
+
+# PY011 / MB011 -- a PEM private key block in SOURCE.
+#
+# The block is a string, not a configuration key, so it is a different query
+# and a different rule: CFG010 looks at a JSON key, this looks at the CONTENT
+# of a string in any language. The pattern is the PEM header itself, and the
+# negative case is the same shape with a PUBLIC key, so the rule says "a
+# private key" and not "a PEM block".
+#
+# The header is matched, not the whole body: the body is base64 that changes
+# with every key, and a rule that matched the body would need a body.
+PEM_PRIVATE_KEY = '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+PY_PEM_PRIVATE = (
+    '((string) @str'
+    ' (#match? @str "' + PEM_PRIVATE_KEY + '"))'
+)
+MB_PEM_PRIVATE = (
+    '((string_literal) @str'
+    ' (#match? @str "' + PEM_PRIVATE_KEY + '"))'
+)
 MB_CALL_PKG = '(apply_expression (qualified_identifier (package_identifier) @pkg (dot_lowercase_identifier) @fn) (arguments . (argument) @arg)) @call'
 MB_RAND_METHOD = '(apply_expression (method_expression (type_name (qualified_type_identifier (package_identifier) @pkg (dot_identifier (dot_uppercase_identifier) @ty))) (lowercase_identifier) @fn) (arguments)) @call'
 MB_TLS_VERIFY = '(apply_expression (method_expression (type_name (qualified_type_identifier (package_identifier) @pkg (dot_identifier (dot_uppercase_identifier) @ty))) (lowercase_identifier) @fn) (arguments (argument) (argument (labelled_argument (lowercase_identifier) @label (atomic_expression (literal (boolean_literal) @val)))))) @call'
@@ -348,6 +403,26 @@ RULES = [
         "assert user.is_admin",
         PY010_NEGATIVE,
     ),
+    (
+        # A PEM private key in SOURCE. The block is a string, not a
+        # configuration key, so it is a different query from CFG010 and a
+        # different rule: CFG010 looks at a JSON key, this looks at the
+        # CONTENT of a string.
+        #
+        # MEASURED 2026-12-12 on `riantr/moonbit_openssl@0.1.0`: three PEM
+        # private keys sat in `tools/gen_rsa_vectors.py` and no rule reported
+        # them -- the pack had a rule for a secret in a configuration file and
+        # none for a private key written into a source file.
+        "PY011", "python", "high", [321], ["A02:2021"], PY_PEM_PRIVATE,
+        [],
+        "Private key material embedded in source",
+        'KEY_PEM = """-----BEGIN PRIVATE KEY-----\n'
+        'MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBALGnjqX8GXZUrIiN\n'
+        '-----END PRIVATE KEY-----"""\n',
+        'PUBLIC_PEM = """-----BEGIN PUBLIC KEY-----\n'
+        'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n'
+        '-----END PUBLIC KEY-----"""\n',
+    ),
     # ---- Java (JAVA001-JAVA010) ----
     (
         "JAVA001", "java", "high", [78], ["A03:2021"], JAVA_CALL,
@@ -486,11 +561,20 @@ RULES = [
         '{\n  "cipherSuite": "TLS_AES_256_GCM_SHA384",\n  "name": "svc"\n}',
     ),
     (
-        "CFG010", "json", "high", [522], ["A05:2021"], JSON_PAIR_STR,
-        [p("contains", "key", "secret")],
+        # The key SPELLINGS are an OR, so the alternation rides in a native
+        # `#match?` inside the capture list: the host-side predicates are ANDed
+        # and carry no regex, so they cannot express it.
+        "CFG010", "json", "high", [522], ["A05:2021"], JSON_PAIR_SECRET,
+        [],
         "Secret material stored in plaintext configuration",
         '{\n  "client_secret": "s3cr3t-value",\n  "name": "svc"\n}',
-        '{\n  "vaultRef": "vault:svc/credential",\n  "name": "svc"\n}',
+        # The negative case carries the two shapes the corpus taught: a key
+        # that holds a REFERENCE, and a key whose word is part of a longer
+        # word. The second one is the measured false positive -- the NuGet
+        # package identifier `Microsoft.Extensions.Configuration.UserSecrets`.
+        '{\n  "vaultRef": "vault:svc/credential",\n'
+        '  "UserSecrets": "Microsoft.Extensions.Configuration.UserSecrets",\n'
+        '  "name": "svc"\n}',
     ),
     # ---- MoonBit (MB001-MB010): first-batch rules from the P4 spike ----
     (
@@ -602,6 +686,25 @@ RULES = [
         "Exception swallowed by empty catch",
         'fn main {\n  try { risky() } catch { }\n}\n',
         'fn main {\n  try { risky() } catch { e => println(e) }\n}\n',
+    ),
+    (
+        # The MoonBit twin of PY011: the same PEM private key written into a
+        # source file, in the language the scanner is written in and the
+        # language the QA subject is written in. The node is `string_literal`
+        # here and `string` in Python; the condition is the same header.
+        #
+        # MEASURED 2026-12-12 on `riantr/moonbit_openssl@0.1.0`: the pack had
+        # no rule at all for private key material in a source file, in either
+        # language.
+        "MB011", "moonbit", "high", [321], ["A02:2021"], MB_PEM_PRIVATE,
+        [],
+        "Private key material embedded in source",
+        'fn main {\n  let key = "-----BEGIN PRIVATE KEY-----\\n'
+        'MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBALGnjqX8GXZUrIiN\\n'
+        '-----END PRIVATE KEY-----"\n}\n',
+        'fn main {\n  let key = "-----BEGIN PUBLIC KEY-----\\n'
+        'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\\n'
+        '-----END PUBLIC KEY-----"\n}\n',
     ),
     # ---- P3 language expansion: one injection rule per new grammar ----
     (
@@ -997,8 +1100,8 @@ def build():
         # Keep in sync with the module version and pack.mbt: this is
         # the rule pack SNAPSHOT version, not the taint spec format version
         # (that one stays "1.0.0" inside taint.json and is a separate thing).
-        "version": "0.4.11",
-        "analyzer_min_version": "0.4.11",
+        "version": "0.4.12",
+        "analyzer_min_version": "0.4.12",
         "rules_file": "rules.json",
         "rules_sha256": sha,
     }

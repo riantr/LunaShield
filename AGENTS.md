@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.4.11`, and its license is **MIT** (the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.4.12`, and its license is **MIT** (the
   `LICENSE` file, and `license = "MIT"` in `moon.mod` — the registry shows that field next to the
   package, so the two have to agree). The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
@@ -116,7 +116,7 @@ once in `src/command/args.mbt`. Do not hardcode an index.
   statement. The front end does NOT expand macros and
   the scan does NOT run the C preprocessor, so a macro that expands to a
   statement still fails to parse; that is a missing subsystem, not a patch
-- `rulepacks/official` — the 84-rule pack (generated) + the embedded constants + the runtime SHA-256 self-check
+- `rulepacks/official` — the 86-rule pack (generated) + the embedded constants + the runtime SHA-256 self-check
 - `scripts/` — acceptance gates and benchmarks; `scripts/qa/` — measurement helpers (e.g.
   `wasm_imports.mjs`, which reads a wasm artifact's import section; and the taint
   **probe corpus** under `scripts/qa/taint/`, which drives the analysis with the REAL
@@ -249,7 +249,7 @@ that breaks the other side is a change that needs saying out loud.
 
 ## Rule pack — generated, not hand-edited
 
-- `scripts/gen_rulepack.py` holds the 84 rule definitions and **generates** `rulepacks/official/rules.json`,
+- `scripts/gen_rulepack.py` holds the 86 rule definitions and **generates** `rulepacks/official/rules.json`,
   `rulepacks/official/manifest.json`, `rulepacks/official/embedded.mbt`, and every
   `tests/fixtures/<RULE_ID>/{positive,negative,expected.json}`
 - `python scripts/gen_rulepack.py --check` fails if any generated file drifts — after editing a rule,
@@ -279,7 +279,7 @@ that breaks the other side is a change that needs saying out loud.
   predicate is enforced **only inside the capture list** — `((node) @cap (#match? @cap "…"))` —
   and a sibling form `(node) @cap (#match? @cap "…")` is accepted by the compiler and then
   **silently ignored**. The regex is the `regex` crate's, so `(?i)`, `|` and `[.]` work.
-  `MB010`, `PY009` and `PY010` are the three rules that use one
+  `MB010`, `PY009`, `PY010`, `CFG010`, `PY011` and `MB011` are the six rules that use one
 - **A query that fails to compile disables its rule silently** — the scan goes on and only a
   per-file console line says so; nothing in the JSON report carries it. `apps/rules-validate`
   compiles every rule against the real grammar, and `scripts/check_rules_validate.sh` is the
@@ -312,7 +312,7 @@ that breaks the other side is a change that needs saying out loud.
   `Server status: 202 Accepted`, and the registry index still held **16** versions afterwards with no
   0.4.9 among them, so the dry run does NOT create a release
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.11`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.12`
 
 ## PR & commit conventions
 

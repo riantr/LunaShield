@@ -86,7 +86,7 @@ echo "==> [8/14] cram end-to-end (must pass the tests directory explicitly)"
 moon build --target native apps/scan
 moon cram test tests/cram/
 
-echo "==> [9/14] golden rulepack check (84 rules, detection/FP thresholds)"
+echo "==> [9/14] golden rulepack check (86 rules, detection/FP thresholds)"
 $PY scripts/gen_rulepack.py --check
 $PY scripts/check_golden.py
 

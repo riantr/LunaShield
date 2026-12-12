@@ -739,6 +739,21 @@
     "enabled": true
   },
   {
+    "id": "PY011",
+    "language": "python",
+    "severity": "high",
+    "cwe": [
+      321
+    ],
+    "owasp": [
+      "A02:2021"
+    ],
+    "query": "((string) @str (#match? @str \"-----BEGIN [A-Z ]*PRIVATE KEY-----\"))",
+    "predicates": [],
+    "message": "Private key material embedded in source",
+    "enabled": true
+  },
+  {
     "id": "JAVA001",
     "language": "java",
     "severity": "high",
@@ -1192,14 +1207,8 @@
     "owasp": [
       "A05:2021"
     ],
-    "query": "(pair key: (string) @key value: (string) @val) @pair",
-    "predicates": [
-      {
-        "kind": "contains",
-        "capture": "key",
-        "value": "secret"
-      }
-    ],
+    "query": "((pair key: (string) @key value: (string) @val) @pair (#match? @key \"(?i)(^|[^a-z])(secret|private[_-]?key|passphrase|api[_-]?key|access[_-]?key|client[_-]?key|server[_-]?key|master[_-]?key|premaster)([^a-z]|$)\"))",
+    "predicates": [],
     "message": "Secret material stored in plaintext configuration",
     "enabled": true
   },
@@ -1485,6 +1494,21 @@
     "query": "((try_catch_clause) @catch (#not-match? @catch \"=>\"))",
     "predicates": [],
     "message": "Exception swallowed by empty catch",
+    "enabled": true
+  },
+  {
+    "id": "MB011",
+    "language": "moonbit",
+    "severity": "high",
+    "cwe": [
+      321
+    ],
+    "owasp": [
+      "A02:2021"
+    ],
+    "query": "((string_literal) @str (#match? @str \"-----BEGIN [A-Z ]*PRIVATE KEY-----\"))",
+    "predicates": [],
+    "message": "Private key material embedded in source",
     "enabled": true
   },
   {

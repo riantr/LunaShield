@@ -397,7 +397,7 @@ fn method_rows() -> Array[Array[String]] {
       "Parsing", "tree-sitter grammars, one per registered language", "every file whose extension a grammar claims is parsed; a file no grammar claims is SKIPPED and reported in section 8, never counted as clean",
     ],
     [
-      "Rule matching", "data-driven tree-sitter queries plus host-side predicates, and for three rules a native #match? inside the query",
+      "Rule matching", "data-driven tree-sitter queries plus host-side predicates, and for six rules a native #match? inside the query",
       "a match survives only if the rule's predicates accept it; the pack encodes patterns, and a pattern is not a proof",
     ],
     [
