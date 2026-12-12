@@ -120,10 +120,11 @@ that says whether the build should be blocked.
 
 * Deterministic output
 
-  The same input twice produces **byte-identical** output. Measured: **eight**
-  scans of the `tests/fixtures` tree — six **native** and two **wasm** — give
-  the same SHA-256 for `findings.json`:
-  `7B2993CDA144964E35978C96DF52873DFCD26055DE911626A7FF4C64FD46CD74`. Eight
+  The same input twice produces **byte-identical** output. Measured: **nine**
+  scans of the `tests/fixtures` tree — six **native**, two **wasm**, and the
+  **published 0.4.10 artifact** the registry serves — give the same SHA-256 for
+  `findings.json`:
+  `7B2993CDA144964E35978C96DF52873DFCD26055DE911626A7FF4C64FD46CD74`. Nine
   builds, one digest.
 
   **That digest moves with the release, and with TWO things, not one: the
