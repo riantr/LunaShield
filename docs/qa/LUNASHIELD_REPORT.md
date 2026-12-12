@@ -4031,12 +4031,22 @@ loop, and it is recorded that way.
 **The root cause** is one sentence in `libs/taint/analyze.mbt`'s
 `parameter_source`, and it is a definition rather than a bug: *a value that
 enters a function from outside is untrusted by definition*. MEASURED on the
-corpus: of the **41** path-traversal findings, **24** were Confirmed purely
+corpus: of the **41** `MB002` findings, **24** were Confirmed purely
 from a parameter source and **8** from a source the manifest names
 (`argv`/`env`, matched by name); and **24** of the **41** sat in files that
 show **no** attacker input of their own. The analysis could not say "that
 value was the operator's own command line", because it had no vocabulary for
 who a value belonged to.
+
+**The family, counted.** MEASURED over the Attack's own report sweep, the path
+family — `MB002`, `JS010`, `C006`, `CPP005` — fired **45** times: **42**
+judged false positives, and **3** sites in the peer's own fixture directories,
+where the rule firing is the rule working. The **41** of `MB002` alone are
+**all** of the false positives among them; the fourth is a `C006` in a C
+project, and the **3** are one fixture each for `JS010`, `C006` and `CPP005`.
+So the claim "every one of them was wrong" holds for the **41** that were
+read, and the **3** that were not read are the rule pack's own examples of
+itself.
 
 **The repair** is a trust model, and it is three parts:
 
@@ -4120,7 +4130,7 @@ to `b-helper.js`, which calls `fs.readFile`:
 
 | the scanner | the finding |
 | --- | --- |
-| the published **0.4.10** | **1** — `JS010` at `b-helper.js:12`, `high` |
+| the published **0.4.10** | **1** — `JS010` at `b-helper.js:14`, `high` |
 | this build | **0** |
 
 **This is a true positive that this build loses**, and it is the price of the
