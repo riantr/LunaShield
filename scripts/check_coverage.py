@@ -14,13 +14,37 @@ Exit codes: 0 = gate passed, 1 = coverage below threshold, 2 = tooling failure.
 """
 import argparse
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD = ROOT / "_build"
+
+# The coverage measurement runs in its OWN target directory, and that
+# directory is REMOVED before every run.
+#
+# MEASURED: with a warm `_build`, `moon test --enable-coverage` rebuilds and
+# re-instruments only the packages whose sources changed since the last
+# build, and the reporter then sees a SUBSET of the tree -- 7 packages and
+# 887 lines where a cold build measures 21 packages and 3012 lines.  The
+# aggregate over the subset was 92.3% and over the whole 89.6%, so a warm
+# local build PASSES a gate that the cold CI build FAILS.  A denominator that
+# depends on what happened to be in the build directory is not a measurement.
+#
+# The same run with `--target-dir` pointing at a directory that did not exist
+# produced all 76 trace files, and the same run with a warm one produced 14.
+COVERAGE_BUILD = BUILD / "coverage"
+
 LINE_RE = re.compile(r"^\s*(.+?):\s*(\d+)/(\d+)\s*$")
+
+
+def fresh_coverage_build() -> None:
+    """Remove the coverage build directory, so the instrumented run that
+    follows is a COLD build and measures the whole tree."""
+    if COVERAGE_BUILD.exists():
+        shutil.rmtree(COVERAGE_BUILD, ignore_errors=True)
 
 
 def drop_stale_traces() -> int:
@@ -94,7 +118,12 @@ def main() -> int:
     # `libs/orchestrator` does not compile. MEASURED: with those traces
     # present, the reporter failed with "invalid source range in
     # 'libs\\orchestrator\\scan.mbt'".
-    instrumented = run(["moon", "test", "--target", "native", "--enable-coverage"])
+    #
+    # The build directory is FRESH, so the instrumented binaries are rebuilt
+    # and every package's trace is written.  See `COVERAGE_BUILD`.
+    fresh_coverage_build()
+    instrumented = run(["moon", "test", "--target", "native", "--enable-coverage",
+                        "--target-dir", str(COVERAGE_BUILD)])
     if instrumented.returncode != 0:
         print("instrumented test run failed:", instrumented.stderr[-800:],
               file=sys.stderr)

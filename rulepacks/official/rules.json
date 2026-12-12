@@ -748,7 +748,7 @@
     "owasp": [
       "A02:2021"
     ],
-    "query": "((string) @str (#match? @str \"-----BEGIN [A-Z ]*PRIVATE KEY-----\"))",
+    "query": "((string) @str (#match? @str \"-----BEGIN [A-Z ]*PRIVATE KEY-----(?s).*[A-Za-z0-9+/]{16}\"))",
     "predicates": [],
     "message": "Private key material embedded in source",
     "enabled": true
@@ -1506,7 +1506,7 @@
     "owasp": [
       "A02:2021"
     ],
-    "query": "((string_literal) @str (#match? @str \"-----BEGIN [A-Z ]*PRIVATE KEY-----\"))",
+    "query": "((string_literal) @str (#match? @str \"-----BEGIN [A-Z ]*PRIVATE KEY-----(?s).*[A-Za-z0-9+/]{16}\"))",
     "predicates": [],
     "message": "Private key material embedded in source",
     "enabled": true

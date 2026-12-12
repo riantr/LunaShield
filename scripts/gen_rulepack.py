@@ -141,9 +141,31 @@ JSON_PAIR_SECRET = (
 # negative case is the same shape with a PUBLIC key, so the rule says "a
 # private key" and not "a PEM block".
 #
-# The header is matched, not the whole body: the body is base64 that changes
-# with every key, and a rule that matched the body would need a body.
-PEM_PRIVATE_KEY = '-----BEGIN [A-Z ]*PRIVATE KEY-----'
+# THE HEADER AND THE BODY, NOT THE HEADER ALONE.
+#
+# The header alone is not key material: it is the CONSTANT every PEM reader
+# has.  MEASURED on riantr/moonbit_openssh@0.2.4:
+# `src/keyfile/encode.mbt` has
+# `pub const MARK_BEGIN : String = "-----BEGIN OPENSSH PRIVATE KEY-----\n"`
+# and five more files have the same string.  The rule fired on all six, and
+# not one of them was key material -- a rule that cannot tell a marker from a
+# key is a rule that gets switched off.
+#
+# The body is what makes it a key: base64 that FOLLOWS the header.  The body
+# is not matched exactly -- it changes with every key -- but the rule can
+# require that base64 comes after the header, and that is the difference
+# between a marker and a key.
+#
+# `(?s)` makes `.` match a line ending, so the body may be on the next line.
+# The Python fixture has a REAL line ending there; the MoonBit one has the
+# two characters `\` and `n`.
+#
+# WHAT IS NOT DETECTED: a key assembled by CONCATENATION, with the header in
+# one literal and the body in another.  The rule reads one literal at a
+# time, and a literal that holds only the header is a marker.
+PEM_PRIVATE_KEY = (
+    '-----BEGIN [A-Z ]*PRIVATE KEY-----(?s).*[A-Za-z0-9+/]{16}'
+)
 PY_PEM_PRIVATE = (
     '((string) @str'
     ' (#match? @str "' + PEM_PRIVATE_KEY + '"))'
@@ -421,7 +443,9 @@ RULES = [
         '-----END PRIVATE KEY-----"""\n',
         'PUBLIC_PEM = """-----BEGIN PUBLIC KEY-----\n'
         'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n'
-        '-----END PUBLIC KEY-----"""\n',
+        '-----END PUBLIC KEY-----"""\n'
+        # The MARKER on its own is not a key: it is what a PEM reader holds.
+        'PRIVATE_MARKER = """-----BEGIN PRIVATE KEY-----\n"""\n',
     ),
     # ---- Java (JAVA001-JAVA010) ----
     (
@@ -691,7 +715,8 @@ RULES = [
         # The MoonBit twin of PY011: the same PEM private key written into a
         # source file, in the language the scanner is written in and the
         # language the QA subject is written in. The node is `string_literal`
-        # here and `string` in Python; the condition is the same header.
+        # here and `string` in Python; the condition is the same header AND
+        # the body after it -- see `PEM_PRIVATE_KEY`.
         #
         # MEASURED 2026-12-12 on `riantr/moonbit_openssl@0.1.0`: the pack had
         # no rule at all for private key material in a source file, in either
@@ -704,7 +729,9 @@ RULES = [
         '-----END PRIVATE KEY-----"\n}\n',
         'fn main {\n  let key = "-----BEGIN PUBLIC KEY-----\\n'
         'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\\n'
-        '-----END PUBLIC KEY-----"\n}\n',
+        '-----END PUBLIC KEY-----"\n'
+        # The MARKER on its own is not a key: it is what a PEM reader holds.
+        '  let marker = "-----BEGIN OPENSSH PRIVATE KEY-----\\n"\n}\n',
     ),
     # ---- P3 language expansion: one injection rule per new grammar ----
     (

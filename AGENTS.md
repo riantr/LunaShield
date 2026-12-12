@@ -112,10 +112,23 @@ once in `src/command/args.mbt`. Do not hardcode an index.
   file declaring one failed to parse entirely). Measured on `riantr/moonbit_openssh@0.2.4` (68 C/H files): 60 of
   them failed to parse and the IR rules ran on nothing, because a typedef that
   lives in a header is an unknown type name to the front end; after the patches
-  63 parse, and the 5 that still fail are the ones where a MACRO expands to a
-  statement. The front end does NOT expand macros and
-  the scan does NOT run the C preprocessor, so a macro that expands to a
-  statement still fails to parse; that is a missing subsystem, not a patch
+  63 parse, and the 5 that still failed were the ones where a MACRO expands to a
+  statement. That last boundary is closed now, but NOT in the front end: the
+  front end is still a pure parser, and `libs/c-preproc` expands the macros and
+  removes the directives BEFORE either C front end reads the file. The expansion
+  happens in the TEXT and keeps the LINE COUNT of the file, so both front ends
+  read the same program and a finding still points at the line the developer has
+  to look at. Measured on the same tree: 68 of 68 parse and none carries a
+  warning, where 5 failed to parse and 63 carried syntax errors before. The
+  platform C preprocessor (`gcc -E`) is still NOT run, so a macro that lives in
+  an INCLUDED HEADER is not expanded — a real limit, stated rather than implied
+- `libs/c-preproc` — the C preprocessor the scan path runs: the macro table, the
+  substitution (object-like, function-like, `#`, `##`, `__VA_ARGS__`), and the
+  `#if 0` / `#ifdef` handling. It is a leaf package with no imports, so every
+  backend compiles it, and it is the ONE place where the semantics of a C macro
+  live — the text expander and any other reader of the macros use the same
+  pieces, so a rule about how a macro expands cannot be true in one place and
+  false in another
 - `rulepacks/official` — the 86-rule pack (generated) + the embedded constants + the runtime SHA-256 self-check
 - `scripts/` — acceptance gates and benchmarks; `scripts/qa/` — measurement helpers (e.g.
   `wasm_imports.mjs`, which reads a wasm artifact's import section; and the taint
