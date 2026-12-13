@@ -171,10 +171,26 @@ def main() -> int:
           "1.0.0")
     check("the copy has no MANIFEST_VERSION",
           "MANIFEST_VERSION" in (old_pack / "pack.mbt").read_text(encoding="utf-8"), False)
-    check("this repo's MANIFEST_VERSION",
-          re.search(r'MANIFEST_VERSION\s*:\s*String\s*=\s*"([^"]+)"',
-                    (new_pack / "pack.mbt").read_text(encoding="utf-8")).group(1),
-          "0.4.12")
+    # The section's right column records `MANIFEST_VERSION` as it measured it,
+    # and the VERSION is the one field the release process is designed to move:
+    # 0.4.13 bumped it and left the pack alone. The two digests above are the
+    # proof that the pack did not move, so the tree is allowed to be at the
+    # recorded version or a LATER one -- a version that advances while the
+    # digests stand still is the release process working, not drift. A literal
+    # here would go red on every release for the one reason the ledger expects.
+    section_version = "0.4.12"
+    tree_version = re.search(
+        r'MANIFEST_VERSION\s*:\s*String\s*=\s*"([^"]+)"',
+        (new_pack / "pack.mbt").read_text(encoding="utf-8")).group(1)
+
+    def as_tuple(v):
+        return tuple(int(part) for part in v.split("."))
+
+    check("this repo's MANIFEST_VERSION >= the section's",
+          as_tuple(tree_version) >= as_tuple(section_version), True)
+    if tree_version != section_version:
+        print("NOTE the tree is at %s where the section records %s; the digests "
+              "above are what prove the pack did not move" % (tree_version, section_version))
 
     old_rules = rules_of(old_pack / "rules.json")
     new_rules = rules_of(new_pack / "rules.json")

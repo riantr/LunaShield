@@ -4680,3 +4680,107 @@ python scripts/qa/flywheel/check_unjudged_ledger.py \
   --corpus 'D:/src/WorkBuddy' \
   --ledger docs/qa/LUNASHIELD_REPORT.md
 ```
+
+# The 0.4.13 release: the documentation of what 0.4.12 shipped
+
+0.4.12 changed a user-visible behaviour and shipped without documenting it. The Markdown
+report no longer lands in the tree that was scanned — since `a2b794e` it goes to the
+system's TEMP directory when the current directory IS that tree — and the README still said
+"with no `--out` it lands in the current directory". The registry serves the README as the
+module's documentation page, so a corrected page needs a version of its own. This is that
+version, and nothing else: the rule pack's content did not move.
+
+## What the page said, and what the tree measures
+
+Three claims were false against the tree as it stood, and each one was re-measured rather
+than carried forward.
+
+| Claim | Was | Measures |
+|---|---|---|
+| unit suite, native and wasm | 329 / 329 | **393 / 393** |
+| unit suite, `js` | 255 / 255 | **317 / 317** |
+| unit suite, `wasm-gc` | 254 / 254 | **316 / 316** |
+| coverage, `libs/**` | 91.6 % | **92.4 %** (2782/3012) |
+| fixture tree | 253 files, 86 findings | **259 files, 88 findings** |
+| `findings.json` over the fixtures | 28,442 B | **29,329 B** |
+| `findings.sarif` / `findings.md` / `junit.xml` / `findings.html` | 36,948 / 22,291 / 15,196 / 10,394 B | **37,829 / 22,953 / 15,825 / 10,637 B** |
+| `findings.md` under an absolute target | 22,444 B | **23,106 B** |
+| incremental cache, cold / warm | 3,792 ms / 230 ms | **5,016 ms / 364 ms** |
+
+The 64 tests the 0.4.12 round added are named and counted, because "the number moved" is not
+a measurement: **20** macro tests and **35** branch tests in `libs/c-preproc`, **7**
+report-destination tests in `src/command/destination_test.mbt`, and **2** in
+`libs/lang-c/analyze_test.mbt` sum to **64**, which is exactly `393 − 329`. The two
+`lang-c` tests are not in the `js` and `wasm-gc` suites, which is the 62 those two moved by
+(`255 + 62 = 317`, `254 + 62 = 316`).
+
+Two paragraphs were not stale but WRONG, and the difference matters:
+
+- The self-check paragraph said the published 0.4.10 artifact's `findings.json` is
+  **byte-identical** to "this build's". That was true in the 0.4.10 round, when both sides
+  were the same version. MEASURED over the published 0.4.8 module: the 0.4.12 build and
+  this one write **54,275 B** each and differ in **exactly one byte**, at offset 17, inside
+  `"version"` — `DE7304FC…` against
+  `FD6013F7DBB31A98B390BC4619C93E9AA6F66DD1290A4EFE39D2DB976857F828` — with the same
+  **138** findings and the same row digest `DC8779D4…`. A digest quoted without the version
+  that wrote it is a digest nobody can check.
+- The cache paragraph said the cache is "keyed on `(size, mtime)`". `libs/cache/cache.mbt`
+  keys the strict path on `sha256(path | content_hash | rules_digest | analyzer_version)`;
+  `(path, size, mtime)` is the PROBE index that `--fast-cache` reads. MEASURED: touching a
+  fixture's mtime and rescanning gives `259 hit, 0 miss`; changing its bytes gives
+  `258 hit, 1 miss`. The page says which is which now.
+
+## The report destination, measured both ways
+
+A one-file tree, the same command run from the tree's parent and from inside it:
+
+```text
+$ scan tree          # cwd outside the tree
+report: ./findings.md
+
+$ scan .             # cwd IS the tree
+report: C:\Users\<you>\AppData\Local\Temp/lunashield/tree/findings.md
+note: the report was not written into the scanned tree; pass --out <dir> to choose the place
+```
+
+The scanned directory held the source file and **nothing else** after both runs. `--out`
+is obeyed as given, without the tree test; when no temporary directory exists the report
+goes to stdout with a note rather than into the tree.
+
+## The release
+
+| Item | Value |
+|---|---|
+| version sites | **21**, rewritten by `scripts/bump_version.py` (retargeted with `set-bump-target.py`) |
+| rule pack | regenerated, **262 files**, **86 rules**; `gen_rulepack.py --check` clean |
+| `rules_sha256` / `taint_sha256` | `6dd3d723…` / `b4b7a562…` — the two digests 0.4.12 published, unchanged |
+| gate, on the released tree | `ALL CHECKS PASSED`, 14 steps; warnings **330/330/11/10**; tests **393/317/393/316** plus the IR suite's **28**; cram **37**; golden **86 rules, 100.0 % / 0.0 %** over 259 files and 88 raw hits; coverage **2782/3012 = 92.4 %**; Mermaid **7/7** blocks parsed |
+| commit | `b8fc753` |
+| tag | `v0.4.13`, annotated, object `27f748d2ec73a8eec3aab5e652ddb40a9ed9eacf`, the same on **both** remotes |
+| CI | publish run **49122392855**, every step success (gate → rule-pack sync → `moon publish` → release) |
+| registry | **21** versions; 0.4.13 checksum `b3da67e40f89af24ee73f51aafe09cb9cc48412b3fd911cdbaad65d416e7648b`, `build_status success`, `yanked false` |
+| published wasm | **5,850,713 B**, SHA-256 `6C47FB052CF0E5F33D5F3BE49B5BAB84C0DB1D0CFB493BEEF8777152B9D17FB4`, imports **105** (96 async / 4 wasi / 4 fs_unstable / 1 core) |
+| published artifact over `tests/fixtures` | `259 scanned, 88 findings (64/21/3)`, `findings.json` **29,329 B**, digest `9ADB6C26…` — byte-identical to the local build's |
+
+A version that moves only a string still moves the artifact: the published wasm is the same
+**5,850,713 B** as 0.4.12's, and its digest differs, which is the check that the file the
+registry serves is this commit's and not the last one.
+
+## Reproducing it
+
+```sh
+# the version sites, the rule pack, and the two digests that did not move
+python scripts/bump_version.py
+python scripts/gen_rulepack.py --check
+python -c "import json;d=json.load(open('rulepacks/official/manifest.json'));print(d['rules_sha256'],d['taint_sha256'])"
+
+# the gate, on the released tree
+bash scripts/verify.sh
+
+# the published artifact, imported into the local cache and measured
+moonx riantr/LunaShield@0.4.13 tests/fixtures --format console,json --out /tmp/pub-0413
+node scripts/qa/wasm_imports.mjs ~/.moon/registry/cache/assets/riantr/LunaShield/0.4.13/LunaShield.wasm
+
+# the registry's own answer
+curl -s https://mooncakes.io/api/v0/modules/riantr/LunaShield | head -c 400
+```
