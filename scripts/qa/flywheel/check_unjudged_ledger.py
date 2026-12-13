@@ -17,11 +17,8 @@ Usage:
 """
 
 import argparse
-import hashlib
 import json
 import re
-import sqlite3
-import subprocess
 import sys
 from pathlib import Path
 
@@ -40,22 +37,24 @@ CLAIMS = [
     ("the path shape",
      "sast-mbt/tests/fixtures/<RULE>/positive.<ext>"),
     ("the copy is a working tree",
-     "It is a\n**working tree of this project**, under the module's former name"),
+     "It is a\n**working tree of this project**, at an earlier state"),
     ("the workspace file",
      "| the workspace file | `moon.work` | **none** |"),
     ("the root manifest",
-     "| the root `moon.mod` | **absent** | present, `riantr/LunaShield` **0.4.11** |"),
+     "| the root `moon.mod` | **absent** | present, `riantr/LunaShield` **0.4.12** |"),
     ("the rule id count",
-     "| the rule pack | **84** rule ids | **84** rule ids \u2014 the same set |"),
+     "| the rule pack | **84** rule ids | **86** \u2014 the copy's **84** are all still here "
+     "(`MB011` and `PY011` were added since) |"),
     ("the rules digest",
-     "| `rules_sha256` | `687d3ecc12afdb80\u2026` | `7e6d41168dd4b08a\u2026` |"),
+     "| `rules_sha256` | `687d3ecc12afdb80\u2026` | `6dd3d723d1f12801\u2026` |"),
     ("the taint digest",
-     "| `taint_sha256` | `d77c63373ff3843b\u2026` | `b4b7a5624422e637\u2026` |"),
+     "| `taint_sha256` | `d77c63373ff3843b\u2026` | `b4b7a5624422e637\u2026` \u2014 unchanged |"),
     ("the pack version",
      "| `pack.mbt`'s `PACK_VERSION` | `1.0.0`, and **no** `MANIFEST_VERSION` | "
-     "`0.4.11`, and `MANIFEST_VERSION` `0.4.11` |"),
+     "`0.4.12`, and `MANIFEST_VERSION` `0.4.12` |"),
     ("the fixture count",
-     "| the fixture directories | **84**, all with a `positive.*` | **84** \u2014 the same set |"),
+     "| the fixture directories | **84**, all with a `positive.*` | **86** \u2014 the copy's "
+     "**84** are all still here |"),
     ("the toolchain pin",
      "| the toolchain pin | `0.10.21+06da1ed44` | `0.10.21+06da1ed44` \u2014 the same pin |"),
     ("the expected.json shape",
@@ -63,13 +62,27 @@ CLAIMS = [
     ("the 74 of 74",
      "the scanner that swept the corpus fired on **74 of 74** of them,\n"
      "each at **exactly** the rule and **exactly** the line the file declares"),
+    ("the expectations hold in situ",
+     "So the pack's\nexpectations hold **in situ**: in another tree, against an older pack, on\na "
+     "copy of the fixtures the repository's own golden gate checks against the\n"
+     "current pack's copies."),
     ("the two differing files",
      "**Two** of the **74** fixture files differ from this repository's copies:\n"
      "`JAVA002/positive.java` and `PY006/positive.py`"),
     ("the 72 identical",
      "The other **72** are\nbyte-identical."),
+    ("the four cross-firings",
+     "Four of the **78** fire a rule that is **not** the one their fixture\ndeclares."),
+    ("the suppression held",
+     "the scanner reported line **3** and not line **8**"),
+    ("the breakdown",
+     "- **74** \u2014 the pack's own fixtures, each producing exactly one finding on\n"
+     "  its own positive case;\n"
+     "- **4** \u2014 the cross-firings of \u00a74: **one** inside the pack's own fixture\n"
+     "  tree (`CPP010`'s fixture firing `CPP001`) and **three** outside it (the\n"
+     "  peer's end-to-end and integration fixtures)."),
     ("the ten MoonBit fixtures",
-     "its **ten MoonBit**\nfixtures are named `positive.mb` where this repository's are named\n"
+     "the copy's **ten MoonBit**\nfixtures are named `positive.mb` where this repository's are named\n"
      "`positive.mbt`"),
     ("the made-up extension",
      "the **made-up extension** this\nproject carried until **v0.1.1**"),
@@ -80,10 +93,8 @@ CLAIMS = [
      "the sweep reports **zero** findings on any `.mb` path, and the\n"
      "**74** own-fixture sites cover **74** distinct rule ids with **no** `MB`\n"
      "rule among them"),
-    ("the four cross-firings",
-     "Four of the **78** fire a rule that is **not** the one their fixture\ndeclares."),
-    ("the suppression held",
-     "the scanner reported line **3** and not line **8**"),
+    ("the 78 are the 84 less ten plus four",
+     "the round's **78** are the copy's **84** rules' fixtures less those ten, plus the\n**four** cross-firings."),
     ("the tally",
      "| unjudged | **78** | **0** |"),
     ("the false positives did not move",
@@ -91,15 +102,13 @@ CLAIMS = [
      "untouched at **57**."),
     ("the round's table is untouched",
      "`verdicts.tsv` is byte-identical to the bytes\nthe round committed (**12,360**)"),
+    ("the documents stay as they were driven",
+     "**78** of the round's **165**\nexperience documents carry `VERDICT: not judged`"),
 ]
 
 
 def norm(text):
     return " ".join(text.split())
-
-
-def digest(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def rules_of(path):
@@ -150,7 +159,7 @@ def main() -> int:
     check("the copy's rules_sha256",
           old_man["rules_sha256"][:16], "687d3ecc12afdb80")
     check("this repo's rules_sha256",
-          new_man["rules_sha256"][:16], "7e6d41168dd4b08a")
+          new_man["rules_sha256"][:16], "6dd3d723d1f12801")
     check("the copy's taint_sha256",
           old_man["taint_sha256"][:16], "d77c63373ff3843b")
     check("this repo's taint_sha256",
@@ -165,23 +174,28 @@ def main() -> int:
     check("this repo's MANIFEST_VERSION",
           re.search(r'MANIFEST_VERSION\s*:\s*String\s*=\s*"([^"]+)"',
                     (new_pack / "pack.mbt").read_text(encoding="utf-8")).group(1),
-          "0.4.11")
+          "0.4.12")
 
     old_rules = rules_of(old_pack / "rules.json")
     new_rules = rules_of(new_pack / "rules.json")
     check("the copy's rule count", len(old_rules), 84)
-    check("this repo's rule count", len(new_rules), 84)
-    check("the same rule id set", set(old_rules) == set(new_rules), True)
+    check("this repo's rule count", len(new_rules), 86)
+    check("the copy's rule ids are all still here",
+          set(old_rules) <= set(new_rules), True)
+    check("the rule ids added since",
+          sorted(set(new_rules) - set(old_rules)), ["MB011", "PY011"])
 
     check("the toolchain pin",
           (copy_root / "moonbit-version").read_text(encoding="utf-8").strip(),
           (root / "moonbit-version").read_text(encoding="utf-8").strip())
 
-    old_fx = old_pack.parent.parent / "tests" / "fixtures"
+    old_fx = copy_root / "tests" / "fixtures"
     new_fx = root / "tests" / "fixtures"
     old_dirs = sorted(d.name for d in old_fx.iterdir() if d.is_dir())
     new_dirs = sorted(d.name for d in new_fx.iterdir() if d.is_dir())
-    check("the same fixture directory set", old_dirs == new_dirs, True)
+    check("the copy's fixture directories are all still here",
+          set(old_dirs) <= set(new_dirs), True)
+    check("this repo's fixture directories", len(new_dirs), 86)
     check("every fixture carries a positive.*",
           all(any(d.glob("positive.*")) for d in old_fx.iterdir() if d.is_dir()), True)
 
@@ -236,6 +250,43 @@ def main() -> int:
     check("the one that differs", mb_differ, ["MB002"])
     check("the sweep's findings on a .mb path",
           len([s for s in sweep if s[2].endswith(".mb")]), 0)
+
+    # The 78's breakdown: 74 the pack's own fixtures, and 4 cross-firings --
+    # one inside the pack's fixture tree and three outside it. The 78 are the
+    # sweep's sites the round did NOT judge, so the round's own table is
+    # subtracted first.
+    judged = set()
+    for line in (root / "docs" / "qa" / "flywheel-2026-12-12"
+                 / "verdicts.tsv").read_text(encoding="utf-8").splitlines():
+        if line.strip() and not line.startswith("tree\t"):
+            f = line.split("\t")
+            if len(f) >= 4:
+                judged.add((f[0], f[1], f[2], f[3]))
+    unjudged = [s for s in sweep if s not in judged]
+    check("the sites the round left unjudged", len(unjudged), 78)
+
+    cross = []
+    for tree, rule, path, line in unjudged:
+        m = FIX.match(path.replace("\\", "/"))
+        if m and m.group(2) == rule:
+            continue
+        if path.replace("\\", "/").startswith("sast-mbt/tests/fixtures/"):
+            cross.append(("inside the pack's fixture tree", path))
+        else:
+            cross.append(("outside it", path))
+    check("the 78's cross-firings", len(cross), 4)
+    check("the cross-firings inside the pack's tree",
+          len([c for c in cross if c[0] == "inside the pack's fixture tree"]), 1)
+    check("the cross-firings outside it",
+          len([c for c in cross if c[0] == "outside it"]), 3)
+
+    # The documents the machine read: 78 of the 165 carry "not judged".
+    exp = root / "docs" / "qa" / "flywheel-2026-12-12" / "experience"
+    docs = sorted(exp.glob("*.md")) if exp.is_dir() else []
+    not_judged = [d for d in docs
+                  if "VERDICT: not judged" in d.read_text(encoding="utf-8")]
+    check("the experience documents", len(docs), 165)
+    check("the documents that carry 'not judged'", len(not_judged), 78)
 
     # The tally, from the committed tables.
     tally = {}

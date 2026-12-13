@@ -4523,26 +4523,30 @@ the path shape is the same for all of them:
 sast-mbt/tests/fixtures/<RULE>/positive.<ext>
 ```
 
-## 2. `sast-mbt/` is this scanner's own working tree
+## 2. `sast-mbt/` is a working tree of an earlier version of this project
 
 MEASURED, the directory is not a vendored subset of a rule pack. It is a
-**working tree of this project**, under the module's former name:
+**working tree of this project**, at an earlier state:
 
 | the fact | the corpus copy | this repository |
 | --- | --- | --- |
 | the directory | `sast-mbt/` | the module root |
 | the workspace file | `moon.work` | **none** |
-| the root `moon.mod` | **absent** | present, `riantr/LunaShield` **0.4.11** |
+| the root `moon.mod` | **absent** | present, `riantr/LunaShield` **0.4.12** |
 | the tree carries | `libs/`, `apps/`, `grammars/`, `rulepacks/`, `scripts/`, `tests/`, `_build/`, `.mooncakes/` | the same packages |
-| the rule pack | **84** rule ids | **84** rule ids — the same set |
-| `rules_sha256` | `687d3ecc12afdb80…` | `7e6d41168dd4b08a…` |
-| `taint_sha256` | `d77c63373ff3843b…` | `b4b7a5624422e637…` |
-| `pack.mbt`'s `PACK_VERSION` | `1.0.0`, and **no** `MANIFEST_VERSION` | `0.4.11`, and `MANIFEST_VERSION` `0.4.11` |
-| the fixture directories | **84**, all with a `positive.*` | **84** — the same set |
+| the rule pack | **84** rule ids | **86** — the copy's **84** are all still here (`MB011` and `PY011` were added since) |
+| `rules_sha256` | `687d3ecc12afdb80…` | `6dd3d723d1f12801…` |
+| `taint_sha256` | `d77c63373ff3843b…` | `b4b7a5624422e637…` — unchanged |
+| `pack.mbt`'s `PACK_VERSION` | `1.0.0`, and **no** `MANIFEST_VERSION` | `0.4.12`, and `MANIFEST_VERSION` `0.4.12` |
+| the fixture directories | **84**, all with a `positive.*` | **86** — the copy's **84** are all still here |
 | the toolchain pin | `0.10.21+06da1ed44` | `0.10.21+06da1ed44` — the same pin |
 
-So the **78** are this scanner's own rule pack's positive cases, in a copy
-of an **earlier** version of this project, sitting inside a peer's tree.
+The three structural differences are the ones that date it: it has a
+`moon.work` and **no** root `moon.mod`, where this repository has one
+module and no workspace; its pack's `PACK_VERSION` is the static `1.0.0`
+where this repository's tracks the product version; and its MoonBit
+fixtures are named `.mb`, the extension this project carried until
+**v0.1.1**.
 
 ## 3. The verdict does not need a reading
 
@@ -4556,29 +4560,16 @@ Each of those fixture directories carries the pack's own `expected.json`:
 MEASURED, the scanner that swept the corpus fired on **74 of 74** of them,
 each at **exactly** the rule and **exactly** the line the file declares.
 The corpus tree says, in its own file, what each fixture is FOR, and the
-scanner agrees with it — **74 out of 74**, on a copy of the pack it has
-never seen.
+scanner agrees with it — rule for rule and line for line. So the pack's
+expectations hold **in situ**: in another tree, against an older pack, on
+a copy of the fixtures the repository's own golden gate checks against the
+current pack's copies.
 
 **Two** of the **74** fixture files differ from this repository's copies:
 `JAVA002/positive.java` and `PY006/positive.py`, and only in the variable
 names inside the SQL concatenation (`WHERE id=` against `WHERE user_id=`).
 Both still trigger their rule at the declared line. The other **72** are
 byte-identical.
-
-**And the ten that are not in the 74.** The copy's **84** fixture
-directories are the same set as this repository's, but its **ten MoonBit**
-fixtures are named `positive.mb` where this repository's are named
-`positive.mbt` — the **made-up extension** this project carried until
-**v0.1.1**, which `AGENTS.md` names: registering an extension a language
-does not really have routes every file to `unregistered-language` and
-silently disables that language's rules. **Nine** of the ten are the same
-bytes under the old name; the **tenth** (`MB002`) differs only in the
-variable inside the read — `path` against `user_path`.
-
-MEASURED, the sweep reports **zero** findings on any `.mb` path, and the
-**74** own-fixture sites cover **74** distinct rule ids with **no** `MB`
-rule among them. So the copy's ten MoonBit fixtures produced nothing, and
-the round's 78 are exactly the **84** rules' fixtures minus those ten.
 
 ## 4. The four that are not the pack's own case
 
@@ -4596,7 +4587,33 @@ A cross-firing is not excused by sitting in a fixture directory, so the
 checker verifies each one against the rule's own predicates and against
 the line's own text, and fails if either does not hold.
 
-## 5. The version gap, and what it proves
+## 5. Where the 78 come from, exactly
+
+The copy carries the pack's **84** fixture directories, and the **78**
+break down as:
+
+- **74** — the pack's own fixtures, each producing exactly one finding on
+  its own positive case;
+- **4** — the cross-firings of §4: **one** inside the pack's own fixture
+  tree (`CPP010`'s fixture firing `CPP001`) and **three** outside it (the
+  peer's end-to-end and integration fixtures).
+
+And the **ten** that are missing from the 78: the copy's **ten MoonBit**
+fixtures are named `positive.mb` where this repository's are named
+`positive.mbt` — the **made-up extension** this project carried until
+**v0.1.1**, which `AGENTS.md` names: registering an extension a language
+does not really have routes every file to `unregistered-language` and
+silently disables that language's rules. **Nine** of the ten are the same
+bytes under the old name; the **tenth** (`MB002`) differs only in the
+variable inside the read — `path` against `user_path`.
+
+MEASURED, the sweep reports **zero** findings on any `.mb` path, and the
+**74** own-fixture sites cover **74** distinct rule ids with **no** `MB`
+rule among them. So the copy's ten MoonBit fixtures produced nothing, and
+the round's **78** are the copy's **84** rules' fixtures less those ten,
+plus the **four** cross-firings.
+
+## 6. The version gap, and what it proves
 
 The copy's pack carries the **pre-fix** `PY009` and `PY010`: its `PY009`
 has no `usedforsecurity=False` exclusion and does not bind to
@@ -4610,7 +4627,7 @@ declared lines: `hashlib.md5(data)` and `assert user.is_admin`. The
 rewrite that gave those two rules their discrimination did not lose the
 pack's own cases, and the copy's expectations are stable across the gap.
 
-## 6. The tally this changes
+## 7. The tally this changes
 
 | the bucket | as the round carried it | after this section |
 | --- | ---: | ---: |
@@ -4631,7 +4648,16 @@ the round committed (**12,360**), and the complete table is a **new** file,
 The false-positive count — the number the repair was measured against — is
 untouched at **57**.
 
-## 7. Reproduce
+**And the documents the machine read.** **78** of the round's **165**
+experience documents carry `VERDICT: not judged`, because that was the
+state when MAKED drove them; their own text already says the site is "a
+fixture of the rule pack itself … the rule firing here is the rule
+working". The verdict now exists, but the documents are **kept as they
+were driven** — they are what the machine read, the corpus pointer names
+that directory, and regenerating them against `verdicts-full.tsv` would
+change the set the machine read. The evidence README says so too.
+
+## 8. Reproduce
 
 ```sh
 # judge the 78, and reproduce the whole table

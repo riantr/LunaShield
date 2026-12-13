@@ -25,7 +25,8 @@ The round's five roles, and where each one's output landed:
 | `sweep-0.4.11-report.tsv` | this tree's build, `--taint report` — **159** findings |
 | `sweep-0.4.11-strict.tsv` | this tree's build, `--taint strict` — **105** findings |
 | `sweep-0.4.11-off.tsv` | this tree's build, `--taint off` — **159** findings |
-| `verdicts.tsv` | the judge's reading of every one of the **159** sites |
+| `verdicts.tsv` | the judge's reading of the **81** sites the round read by hand |
+| `verdicts-full.tsv` | the same table with the remaining **78** judged — all **159** sites |
 | `corpus-snapshot.txt` | every tree's newest mtime and file count, after the last scan |
 | `experience/` | the **165** documents MAKED drove |
 
@@ -34,6 +35,16 @@ separated. A verdict row is `tree`, `rule`, `path`, `line`, `verdict`,
 `reason`, tab separated, and the verdict is **1** (a true positive),
 **2** (a false positive) or **3** (intentional — a deliberately vulnerable
 sample).
+
+**The 78 the round left unjudged.** `verdicts.tsv` covers the **81** sites
+the round read; the other **78** were classified by a path rule and not
+judged. `verdicts-full.tsv` is the complete table: the same **81** rows
+kept exactly as they were written, plus the **78** judged by the corpus
+tree's own `expected.json` (a fixture of the rule pack is judged by the
+pack's own declaration of what it is for) and by reading the four
+cross-firings. MEASURED, the tally over all **159** findings is **4** true
+positives, **57** false positives and **98** intentional. The ledger's
+12-12 section says so.
 
 ## The three comparisons that matter
 
@@ -140,3 +151,25 @@ python scripts/qa/flywheel/write_experience.py --out .tmp-fp/exp-docs \
 ```
 
 MEASURED: **165** documents regenerated, **0** differing.
+
+**The generator uses `verdicts.tsv`, not `verdicts-full.tsv`, on purpose.**
+**78** of the **165** documents carry `VERDICT: not judged`, because that
+was the state when MAKED drove them; their own text already says the site
+is "a fixture of the rule pack itself … the rule firing here is the rule
+working". The verdict now exists in `verdicts-full.tsv`, but the documents
+are **kept as they were driven** — they are what the machine read, the
+corpus pointer names that directory, and regenerating them against the
+complete table would change the set the machine read.
+
+**Judging the 78, and the ledger's claims about them:**
+
+```sh
+python scripts/qa/flywheel/judge_fixtures.py \
+  --corpus 'D:/src/WorkBuddy' \
+  --sweep docs/qa/flywheel-2026-12-12/sweep-0.4.10-report.tsv \
+  --verdicts docs/qa/flywheel-2026-12-12/verdicts.tsv \
+  --check docs/qa/flywheel-2026-12-12/verdicts-full.tsv
+python scripts/qa/flywheel/check_unjudged_ledger.py \
+  --corpus 'D:/src/WorkBuddy' \
+  --ledger docs/qa/LUNASHIELD_REPORT.md
+```
