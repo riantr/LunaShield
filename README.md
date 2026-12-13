@@ -138,14 +138,26 @@ that says whether the build should be blocked.
   `1468056359BA876E5231A90E04BA9E7A861C7696CC90EA964DC76A4B0D319E33` in both —
   the version string is the only difference between the two reports.
 
+  **The fixture SET moved again in 0.4.12, so every digest above is the fixture
+  set of its own release.** Two rules were added, and the same tree is now
+  **259** files and **88** findings where it was 253 and 86 — a digest is a
+  fact about a tree, and this one changed. Measured with **this** build over
+  the same tree: `findings.json` is **29,329 B** and hashes to
+  `9ADB6C2685BA8D4B2F0D17326F2E9F60F3BAF707B5B2C02926CA747D1C645546`, over the
+  same 88 findings whose row digest — `rule_id|path|line|column|fingerprint`,
+  joined with `\n` — is
+  `5E8A38B241E558EA21B740A1CADF0D4682FEDDCA10E9A31A211491F34D01A4EC`. The row
+  digest is the one that **does not** carry the version: the 0.4.12 build and
+  this one write it identically, and their `findings.json` files differ in
+  **exactly one byte**, the version string.
+
   **And the rule pack's CONTENT did not move with this release**:
-  `rules_sha256` stays
-  `7e6d41168dd4b08a1db6c5771ff4add072f15060aa250af73892d9a7b103f4d5` and
-  `taint_sha256` stays
-  `60f8dc57684df6b8b35a47dc4a53490a421231a2170fa5f20feb402e46eabb1d`, so the
-  pack this artifact carries is the one the 12-08 round measured. Only the
-  version in `manifest.json` moved, beside the digests that prove the content
-  did not.
+  `rules_sha256` is
+  `6dd3d723d1f12801e985fbbf3b35cb5daa93d4de5f50e8ed858aa38ba514ae3e` and
+  `taint_sha256` is
+  `b4b7a5624422e63734718144c9c3cbcc2ba824e754f701205141226cfb64df6f`, the same
+  two digests 0.4.12 published. Only the version in `manifest.json` moved,
+  beside the digests that prove the content did not.
 
   The published 0.4.8 artifact agrees with neither, because the pack changed
   between them: MEASURED over this same tree, `riantr/LunaShield@0.4.8`, run
@@ -210,39 +222,50 @@ that says whether the build should be blocked.
 
   `--incremental` keeps the per-file results in a cache directory
   (`.lunashield-cache` by default, `--cache-dir <dir>` to move it) and reuses
-  them while the file's `(size, mtime)` is unchanged. Measured here with the
-  native binary over the 253-file fixture tree, on this machine — the **median
-  of three runs** per state, because the wall time of a scan moves by tens of
-  percent between runs, while the cache counters are exact:
+  them while the file's **bytes** are unchanged: the cache key is
+  `sha256(path | content_hash | rules_digest | analyzer_version)`, so a rule
+  pack or an analyzer version that moves invalidates every entry, and a file
+  whose content is the same is served from the cache whatever its mtime says.
+  Measured here with the native binary over the 259-file fixture tree, on this
+  machine — the **median of three runs** per state, because the wall time of a
+  scan moves by tens of percent between runs, while the cache counters are
+  exact:
 
   | Run | Time | Cache |
   |---|---:|---|
-  | cold (empty cache) | 3,792 ms | 0 hit / 253 miss |
-  | nothing changed | 230 ms | 253 hit / 0 miss |
-  | one file changed | 698 ms | 252 hit / 1 miss |
-  | restored | 224 ms | 253 hit / 0 miss |
+  | cold (empty cache) | 5,016 ms | 0 hit / 259 miss |
+  | nothing changed | 364 ms | 259 hit / 0 miss |
+  | one file changed | 605 ms | 258 hit / 1 miss |
+  | restored | 253 ms | 259 hit / 0 miss |
+
+  "One file changed" is a change of the file's **content**: a fixture gained a
+  trailing comment line, and the run after it put back the exact original
+  bytes (checked byte for byte). Touching the mtime alone moves nothing — the
+  last paragraph of this bullet is about why.
 
   So the cost of a scan follows the **churn** and not the size of the tree.
   Over a published module (`riantr/moonbit_markdown@0.1.4`, 56 files scanned
-  and 17 skipped) the same run reads 10,606 ms cold and 147 ms warm, with
-  `cache: 56 hit, 0 miss`. That module is **slower** than the 253-file fixture
+  and 17 skipped) the same run reads 11,295 ms cold and 251 ms warm, with
+  `cache: 56 hit, 0 miss`. That module is **slower** than the 259-file fixture
   tree while holding a quarter of the files, and the reason is **bytes**: the
-  fixture tree is 16,940 B in total, the module is 1,980,049 B in 73 files, one
+  fixture tree is 17,841 B in total, the module is 1,980,049 B in 73 files, one
   of which is 1,305,197 B on its own.
 
   **The cache is a shortcut, never a second opinion.** Measured over the same
   four runs — cold, nothing changed, one file changed, restored — the
-  **findings** are identical every time (the same 86 findings, the same
+  **findings** are identical every time (the same 88 findings, the same
   fingerprints, and the same digest over them: SHA-256
-  `1468056359BA876E5231A90E04BA9E7A861C7696CC90EA964DC76A4B0D319E33` over
+  `5E8A38B241E558EA21B740A1CADF0D4682FEDDCA10E9A31A211491F34D01A4EC` over
   the findings of the `tests/fixtures` tree, each finding reduced to
-  `rule_id|path|line|column|fingerprint` and the 86 lines joined with `\n`,
+  `rule_id|path|line|column|fingerprint` and the 88 lines joined with `\n`,
   UTF-8). What moves is `bytes_scanned`, because a file whose size moved has
   a different size. The same tree twice is byte-identical; a changed tree is
   not, and it should not be.
 
-  The cache is **opt-in**, and it is keyed on `(size, mtime)`: `mtime` is not
-  a content proof, which is what `--fast-cache` says out loud.
+  The cache is **opt-in**. `--fast-cache` is the shortcut inside the shortcut:
+  it trusts `(size, mtime)` and does not read the file at all, which is a probe
+  and not a content proof — a file rewritten to the same size inside one mtime
+  tick would be served from the cache.
 
 * A host-side predicate whitelist
 
@@ -274,17 +297,17 @@ that says whether the build should be blocked.
   | `html` | `findings.html` | a single-file page |
   | `markdown` | `findings.md` | **one Markdown report with Mermaid diagrams**: numbered sections, tables, diagrams |
 
-  Measured on the `tests/fixtures` tree of the Example below (253 files, 86
+  Measured on the `tests/fixtures` tree of the Example below (259 files, 88
   findings), with all six formats produced in one run from the **module
   root** (`scan tests/fixtures --format
   console,json,junit,sarif,html,markdown --out out`): `findings.json`
-  28,442 B, `findings.sarif` 36,948 B, `findings.md` 22,291 B, `junit.xml`
-  15,196 B, `findings.html` 10,394 B.
+  29,329 B, `findings.sarif` 37,829 B, `findings.md` 22,953 B, `junit.xml`
+  15,825 B, `findings.html` 10,637 B.
 
   Four of those five sizes are a property of the **tree**. `findings.md` is
   not: it prints the target in its title, in §1 and in §10, so its byte count
   follows the length of the path it was given — the same tree scanned under
-  an **absolute** path yields a larger `findings.md` (**22,444 B**, measured)
+  an **absolute** path yields a larger `findings.md` (**23,106 B**, measured)
   and the **same** other four. The size above is the one for the **relative**
   target of the example.
 
@@ -294,12 +317,43 @@ that says whether the build should be blocked.
   same shape as `riantr/LunaFlow`'s: numbered sections state the facts, tables
   give the numbers, Mermaid diagrams give the structure. It is part of the
   **default format set** and it is **always a file** — a diagram is worth
-  nothing in a terminal, so with no `--out` it lands in the current directory
-  and stdout says where:
+  nothing in a terminal.
+
+  **It never lands in the tree that was scanned.** A scanner that writes into
+  the tree it just read has changed that tree: the report is a new, untracked
+  file in someone's repository, and the **next** scan reads a different tree,
+  so two runs of the same code stop producing the same bytes. So with no
+  `--out` the report lands in the current directory **when the current
+  directory is outside the tree**, and in the system's temporary directory
+  when it is inside — under a directory named after the tree — with stdout
+  saying where it went and why. MEASURED (2026-12-13) on a one-file tree, the
+  same command run twice:
+
+  ```text
+  # the current directory is OUTSIDE the tree that is scanned
+  $ scan tree
+  ...
+  report: ./findings.md
+
+  # the current directory IS the tree that is scanned
+  $ scan .
+  ...
+  report: C:\Users\<you>\AppData\Local\Temp/lunashield/tree/findings.md
+  note: the report was not written into the scanned tree; pass --out <dir> to choose the place
+  ```
+
+  After both runs the scanned directory held the source file and **nothing
+  else**. `--out <dir>` is how you name the place, and it is obeyed as given,
+  without the tree test. If the environment names no temporary directory at
+  all, the report goes to **stdout** with a note saying so rather than into the
+  tree — the tree is the one place it may not go.
+
+  A **coordinate** is fetched under the working directory, so the working
+  directory is outside it and the report lands beside you:
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.12
+  LunaShield 0.4.13
   files: 56 scanned, 17 skipped, 9 raw hits
   findings: 3 (critical 0, high 3, medium 0, low 0, info 0)
   ...
@@ -365,7 +419,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.12`) that declares the sources, sinks and propagation
+  package version `0.4.13`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -431,14 +485,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.12
+moon add riantr/LunaShield@0.4.13
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.12",
+  "riantr/LunaShield@0.4.13",
 }
 ```
 
@@ -544,8 +598,8 @@ moonx riantr/LunaFlow@latest <target> [flags]
 | `--lang <csv>` | the languages to scan (default: all thirteen). |
 | `--rules <path>` | a rule pack directory or a `rules.json` (default: the rule pack **embedded in the artifact**, so the published WASM module scans without a pack on disk). |
 | `--source <path>=<text>` | scan an inline source; repeatable. A source given this way needs no filesystem, so it works on every backend. |
-| `--format <csv>` | `console`, `json`, `junit`, `sarif`, `html`, `markdown` (default: `console,markdown`). The markdown report is always written as a **FILE**, never to stdout — a diagram is worth nothing in a terminal. |
-| `--out <dir>` | where the reports are written (default: stdout, except the markdown report, which lands in the current directory and says where). |
+| `--format <csv>` | `console`, `json`, `junit`, `sarif`, `html`, `markdown` (default: `console,markdown`). The markdown report is written as a **FILE**, never to stdout — a diagram is worth nothing in a terminal — except on the backends with no filesystem (`js`, `wasm-gc`) and when no temporary directory exists, where it goes to stdout because there is nowhere else for it to go. |
+| `--out <dir>` | where the reports are written (default: stdout, except the markdown report, which goes to the current directory when that directory is outside the scanned tree and to the system's temporary directory when it is inside it — never into the tree — and says where). |
 | `--fail-on <severity>` | `critical`\|`high`\|`medium`\|`low`\|`info`\|`never` (default: `high`). The scan exits **1** when a finding is at or above it — the one thing the peer tool cannot do, because MoonBit exposes no process-exit entry point there. |
 | `--shard <i>/<n>` | scan only shard `i` of `n`. The merged shard report is byte-identical to a single run. |
 | `--ignore <pattern>` | an extra ignore pattern (repeatable). It is a gitignore-style rule, so a directory name is a rule. |
@@ -570,7 +624,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.4.12
+LunaShield 0.4.13
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -628,7 +682,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.12
+LunaShield 0.4.13
 files: 56 scanned, 17 skipped, 9 raw hits
 findings: 3 (critical 0, high 3, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -644,12 +698,12 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.12
-files: 253 scanned, 0 skipped, 86 raw hits
-findings: 86 (critical 0, high 62, medium 21, low 3, info 0)
+LunaShield 0.4.13
+files: 259 scanned, 0 skipped, 88 raw hits
+findings: 88 (critical 0, high 64, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
 C002/positive.c:1:1 C002 [high] Format string from external input
-... (86 findings, covering 13 languages)
+... (88 findings, covering 13 languages)
 warnings: 9
 ```
 
@@ -679,7 +733,7 @@ The same target, the first lines of the Markdown report (measured output,
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.4.12 |
+| Analyzer | LunaShield 0.4.13 |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -709,7 +763,7 @@ A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.12",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.13",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}},
  {"id":"MB001","shortDescription":{"text":"Command injection: process.run with untrusted command"}},
@@ -850,21 +904,26 @@ fixed order, and CI runs the very same script.
 
 Measured on the current tree: `scripts/check_golden.py` reports a **detection
 rate of 100 % (86/86) and a false-positive rate of 0 %** on the negative
-cases. The coverage gate: `libs/**` aggregates **91.6 %** (floor 90 %) and
-every file is ≥ 75 % (floor 75 %). The unit suite is **329 / 329** on `native`
-and `wasm`, **255 / 255** on `js` and **254 / 254** on `wasm-gc`; `moon check`
-is **330 / 330 / 11 / 10 warnings and 0 errors** on the four backends.
+cases. The coverage gate: `libs/**` aggregates **92.4 %** (2782/3012, floor
+90 %) and every file is ≥ 75 % (floor 75 %). The unit suite is **393 / 393** on
+`native` and `wasm`, **317 / 317** on `js` and **316 / 316** on `wasm-gc`;
+`moon check` is **330 / 330 / 11 / 10 warnings and 0 errors** on the four
+backends.
 
-**That unit count was stale before this round, and the round re-measured it.**
-MEASURED by checking the **0.4.10** tree out and running the suite there — not
-by counting the declarations, which is a different number — the tree at the
+**These counts move with the tree, so a release re-measures them instead of
+carrying them forward.** MEASURED when this paragraph was last stale: the
 **0.4.10** tag reports **320 / 320** on `native` and `wasm`, **246 / 246** on
-`js` and **245 / 245** on `wasm-gc`, while this paragraph said **316 / 316**,
-**242 / 242** and **241 / 241**. The **4** it was short by were added before
-the 0.4.10 release and the number was never re-measured. This round adds
-**9** tests of its own — the trust anchor's four shapes and the two
-manifest-vocabulary errors — and **329 − 320 = 9** on every backend, which is
-the check that the two numbers are talking about the same thing.
+`js` and **245 / 245** on `wasm-gc`, while the paragraph then said 316 / 316,
+242 / 242 and 241 / 241 — the **4** it was short by were added before that
+release and the number was never re-measured. The 0.4.11 round added **9** (the
+trust anchor's four shapes and the two manifest-vocabulary errors), so
+**320 + 9 = 329**. The 0.4.12 round adds **64**, and the composition is
+checkable rather than asserted: **20** macro tests and **35** branch tests in
+`libs/c-preproc`, **7** report-destination tests in
+`src/command/destination_test.mbt`, and **2** in `libs/lang-c/analyze_test.mbt`
+— **64** exactly, which is `393 − 329`. The two `lang-c` tests are not part of
+the `js` and `wasm-gc` suites, so those two read `255 + 62 = 317` and
+`254 + 62 = 316`.
 
 Steps 4 and 5 run all four backends because the module declares four backends
 in `moon.mod` — **a backend that does not compile is a backend the
@@ -1114,30 +1173,37 @@ Measured on **this tree's build** scanning the **published 0.4.8 module** — th
 tree the registry served for 0.4.8, 582 files:
 
 ```text
-LunaShield 0.4.12
+LunaShield 0.4.13
 files: 467 scanned, 115 skipped, 143 raw hits
 findings: 138 (critical 0, high 113, medium 22, low 3, info 0)
 warnings: 11
 ```
 
-**The published 0.4.10 artifact over that same module reports the same 138, and
-its `findings.json` is byte-identical to this build's** — both hash to
+**At the 0.4.10 round the published 0.4.10 artifact and that round's build were
+byte-identical over this module** — both hashed to
 `70510F77AE36AC9EE07B2891B8024068A55E499C55FE851656FA78CA69A96A8A`
-(54,275 B).
+(54,275 B). That is a fact about measuring the **same version**, not about the
+version being irrelevant: this build writes **54,275 B** over the same module,
+and the two files differ in **exactly one byte**, at offset 17, inside
+`"version"`. MEASURED by diffing the 0.4.12 build's report against this one —
+`DE7304FC…` against
+`FD6013F7DBB31A98B390BC4619C93E9AA6F66DD1290A4EFE39D2DB976857F828`, **1**
+differing byte, the same **138** findings, and the same row digest
+`DC8779D4E4DE893483E38E3A82B0EEAFB93018A44AE3F06E928B201882A98702`. A digest
+quoted without the version that wrote it is a digest nobody can check.
 
 **The published 0.4.8 artifact over that same module reports 131, not 138.** The
 difference is exactly the **7** `MB002` read-family findings named above — the
 0.4.8 pack names one API of the family, this one names five. The two agree on
 every other finding.
 
-**And the published 0.4.10 artifact over the published 0.4.10 module** — the
-self-check the command above performs — reports **139** findings over **468**
-scanned files, one more file and one more finding than the 0.4.8 module, and the
-extra finding is the `MB002` on the **second** positive fixture the read-family
-repair added:
+**And over the published 0.4.10 module** — the self-check the command above
+performs — **this build** reports **139** findings over **468** scanned files,
+one more file and one more finding than the 0.4.8 module, and the extra finding
+is the `MB002` on the **second** positive fixture the read-family repair added:
 
 ```text
-LunaShield 0.4.12
+LunaShield 0.4.13
 files: 468 scanned, 115 skipped, 144 raw hits
 findings: 139 (critical 0, high 114, medium 22, low 3, info 0)
 ```

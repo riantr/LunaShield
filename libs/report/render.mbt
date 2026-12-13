@@ -8,7 +8,7 @@
 pub const PRODUCT_NAME : String = "LunaShield"
 
 ///|
-pub const ANALYZER_VERSION : String = "0.4.12"
+pub const ANALYZER_VERSION : String = "0.4.13"
 
 ///|
 #derive(@json.ToJson)

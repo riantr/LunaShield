@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.4.12`, and its license is **MIT** (the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.4.13`, and its license is **MIT** (the
   `LICENSE` file, and `license = "MIT"` in `moon.mod` — the registry shows that field next to the
   package, so the two have to agree). The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
@@ -178,8 +178,13 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   rules). It is a PARAMETER and not reporter state: the same reporter renders two runs
   without carrying anything between them. The renderers that do not need it name it `_ctx`.
 - The **Markdown report is always a FILE**. It carries the Mermaid diagrams, and a diagram
-  is worth nothing in a terminal, so with no `--out` it lands in the current directory and
-  stdout says `report: ./findings.md`. The other file formats go to stdout without `--out`.
+  is worth nothing in a terminal. With no `--out` it lands in the current directory **only
+  when the current directory is outside the tree being scanned**; when it is inside,
+  `src/command/destination.mbt` sends it to the system's TEMP directory
+  (`%TEMP%/lunashield/<tree>/`) instead, and stdout says where it went and why. It NEVER
+  lands in the tree that was scanned: a scanner that writes into the tree it just read has
+  changed it, and the next scan reads a different tree. The other file formats go to stdout
+  without `--out`.
   The backends with no filesystem (`js`, `wasm-gc`) are the exception: there the report
   goes to stdout, because there is nowhere else for it to go.
 - Finding text is **untrusted input**. A `|` in a snippet breaks a table row and a `<script>`
@@ -325,7 +330,7 @@ that breaks the other side is a change that needs saying out loud.
   `Server status: 202 Accepted`, and the registry index still held **16** versions afterwards with no
   0.4.9 among them, so the dry run does NOT create a release
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.12`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.13`
 
 ## PR & commit conventions
 
