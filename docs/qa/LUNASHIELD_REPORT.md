@@ -4784,3 +4784,20 @@ node scripts/qa/wasm_imports.mjs ~/.moon/registry/cache/assets/riantr/LunaShield
 # the registry's own answer
 curl -s https://mooncakes.io/api/v0/modules/riantr/LunaShield | head -c 400
 ```
+
+## Addendum: the page the registry serves IS this repository's page
+
+The release exists so that the documentation users read is corrected, so that is what was
+measured. The 0.4.13 package the registry serves, fetched into
+`.repos/riantr/LunaShield/0.4.13`, carries a `README.md` whose SHA-256 is
+`A8F26F31ECC684DDBCB1D07B373B5E9112C0491193D9F4606FADD7F7C3878DCD` — **the same digest as
+this repository's README.md**. Byte for byte, the correction reached the page.
+
+The same fetch is a self-check over the published module, with this build: **493** files
+scanned, **293** skipped, **3,909,538** bytes, **147** raw hits and **142** findings.
+
+```sh
+# the served package, and the digest of the page it carries
+scan riantr/LunaShield@0.4.13 --format json --out /tmp/pubmod-0413
+sha256sum .repos/riantr/LunaShield/0.4.13/README.md README.md
+```
