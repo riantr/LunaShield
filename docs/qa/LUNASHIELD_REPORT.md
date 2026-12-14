@@ -4855,3 +4855,85 @@ grep -E 'raw hits|"high"|discovered' /tmp/md-0413/findings.md
 # the diagrams still parse with the official parser
 node scripts/qa/check_mermaid.mjs README.md
 ```
+
+# 0.4.14: the release that carries the corrected page, and nothing else
+
+`v0.4.13`'s registry page was serving the PREVIOUS run's numbers in two of its diagrams
+(`raw hits 8 -> findings 2`, severity pie `high: 2`) while the report on the same page said
+`raw hits 9 -> findings 3` and `high : 3`. That was corrected on `master` in `fd9cfec`, but the
+served page is built from the PUBLISHED artifact, so no reader saw the fix until a release
+carried it. `0.4.14` is that release: the version moves and nothing else.
+
+MEASURED, on the tagged commit `e69c36b`: the bump touched **21** sites (`scripts/bump_version.py`,
+whose own pair is now `0.4.13 -> 0.4.14`), the generator rewrote **262** files across **86**
+rules, and `moon info` refreshed the two `.mbti` files, for **17** changed files and a symmetric
+**+66/−66**.
+
+The example report was re-measured on THIS build rather than assumed, because bumping the
+version moves every banner the page quotes. `scan riantr/moonbit_markdown@0.1.4` prints
+`LunaShield 0.4.14`, **56** scanned, **17** skipped, **9** raw hits and **3** findings
+(0 critical / 3 high / 0 medium / 0 low / 0 info); the Markdown funnel is
+`discovered 73 -> scanned 56 -> raw hits 9 -> findings 3`, the severity pie `"high" : 3`, the
+first row of the finding diagram `JS003` at `build_pdf.js:392:36`, and the SARIF excerpt is
+`JS003` / `392` / `36` / `byteOffset 18052` / `primaryLocationLineHash 1907bee0b0b5…` with
+driver version `0.4.14`. Every one of those is what the page as published now reads.
+
+**Gate on the final tree: `ALL CHECKS PASSED`, 14/14** — warnings **330/330/11/10**
+(native/wasm/js/wasm-gc, the baseline), tests **393/317/393/316** plus the 28 C IR tests,
+cram **37/37**, golden **86** rules at **100.0 %** detection and **0.0 %** false positives over
+259 files, coverage **2782/3012 = 92.4 %**, sharded and daemon checks green, README
+**7/7** mermaid blocks parsed. Both two-sided checkers still reported `ALL CLAIMS HOLD` before
+the release commit: the version is the one field a release is allowed to move, and the pack
+digests they assert stand still.
+
+**Published and verified from the registry**, not from the local build:
+
+- the module index serves **22** versions with `latest_version = 0.4.14` and
+  `build_status = success`
+- the published package's `README.md` hashes to
+  `e35f9942c3d50330ef99e55f79fd7e48c741e69349cd1da5002851cc2e5d71c8`, **byte-identical** to
+  this repository's README, and its `raw hits 9` / `"high" : 3` / `JS003` / `18052` lines are
+  the corrected ones — this is the page a reader gets
+- the published package's own `moon.mod` says `version = "0.4.14"`
+- running the SERVED artifact (`moonx riantr/LunaShield@0.4.14`) over `tests/fixtures` gives
+  **259** scanned / 0 skipped / 17,841 bytes / **88** raw hits and **88** findings, written to a
+  `findings.json` of **29,329 B**, sha256
+  `68f0418787b9864c2a5c24ff14ab8d67393b4c294e50197d47f786c075c8a3cb` — **byte-identical** to the
+  same scan run by the local build. The digest differs from 0.4.13's `9ADB6C26…` because the
+  report carries `"version":"0.4.14"`; the trees and the counts did not move.
+
+**Topology.** Annotated tag `v0.4.14` (tag object `91b14fef6fd339c089ac834ef15bdb6fe478ecbb`)
+on commit `e69c36bd40c98e22e30b0775e3366bb91de4271a`; both remotes serve `master` at `e69c36b`
+and the same tag object. CI: `check master` run `49306210843` (both `ubuntu-latest` and
+`windows-latest` success, `headSha e69c36b`) and `publish` run `49306229946` success. The local
+`moon publish --dry-run` printed `Check passed` / `Server status: 202 Accepted`, and as before
+it did **not** create a release — the published version came from CI.
+
+**The tag's own checker passes here, unlike 0.4.13's.** `v0.4.13` was cut before
+`check_unjudged_ledger.py` stopped asserting `MANIFEST_VERSION` as a literal, so its own blob
+exits **1** on its own tree. Measured on this tag: `git show
+v0.4.14:scripts/qa/flywheel/check_unjudged_ledger.py` run with `--root .` reports
+**ALL CLAIMS HOLD**, exit **0**. The correction that section recorded is therefore closed by a
+tag, not only by a commit on `master`.
+
+## Reproducing it
+
+```sh
+# the served page, byte for byte
+moon update            # the local index cache does not know a new version by itself
+scan riantr/LunaShield@0.4.14 --format json --out /tmp/pubmod-0414 --fail-on never
+sha256sum .repos/riantr/LunaShield/0.4.14/README.md README.md
+
+# the served artifact against the fixtures, and the same scan by the local build
+moonx riantr/LunaShield@0.4.14 tests/fixtures --format json --out /tmp/pub-fx --fail-on never
+_build/native/debug/build/apps/scan/scan.exe tests/fixtures --format json --out /tmp/local-fx \
+  --fail-on never
+sha256sum /tmp/pub-fx/findings.json /tmp/local-fx/findings.json
+
+# the example the page quotes, on this build
+scan riantr/moonbit_markdown@0.1.4 --fail-on never
+
+# this tag's own checker, against this tag's tree
+git show v0.4.14:scripts/qa/flywheel/check_unjudged_ledger.py > /tmp/checker.py
+python /tmp/checker.py --root . --corpus 'D:/src/WorkBuddy' --ledger docs/qa/LUNASHIELD_REPORT.md
+```
