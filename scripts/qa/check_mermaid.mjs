@@ -8,7 +8,7 @@
 // script is a CHECK, not a build step: when the parser is not there the
 // caller says so and skips the check loudly (see scripts/verify.sh).
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { join } from 'node:path'
 
@@ -35,11 +35,33 @@ if (files.length === 0) {
   process.exit(2)
 }
 
-const parserModule = await import(
-  pathToFileURL(
-    parserPath ?? join(process.cwd(), '_build/qa/mermaid/pkg/package/dist/mermaid-parser.core.mjs')
-  ).href
-)
+// The parser is fetched one of two ways, so its default location is a LIST:
+// the 2 MB tarball dropped at `_build/qa/mermaid/pkg/`, or the same module
+// installed by `npm install --prefix _build/qa/mermaid @mermaid-js/parser`.
+// `scripts/verify.sh` already knows both layouts and passes `--parser`; this
+// keeps the bare invocation from failing on an install the repository
+// documents as correct.
+function locateParser() {
+  const candidates = [
+    join(process.cwd(), '_build/qa/mermaid/pkg/package/dist/mermaid-parser.core.mjs'),
+    join(
+      process.cwd(),
+      '_build/qa/mermaid/node_modules/@mermaid-js/parser/dist/mermaid-parser.core.mjs'
+    ),
+  ]
+  return candidates.find((candidate) => existsSync(candidate)) ?? null
+}
+
+const resolvedParser = parserPath ?? locateParser()
+if (!resolvedParser) {
+  console.error(
+    'mermaid parser not found: drop the tarball at _build/qa/mermaid/pkg/, or run ' +
+      '`npm install --prefix _build/qa/mermaid @mermaid-js/parser`'
+  )
+  process.exit(3)
+}
+
+const parserModule = await import(pathToFileURL(resolvedParser).href)
 const { parse } = parserModule
 
 let failed = 0

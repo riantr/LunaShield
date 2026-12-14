@@ -4801,3 +4801,57 @@ scanned, **293** skipped, **3,909,538** bytes, **147** raw hits and **142** find
 scan riantr/LunaShield@0.4.13 --format json --out /tmp/pubmod-0413
 sha256sum .repos/riantr/LunaShield/0.4.13/README.md README.md
 ```
+
+# Corrections to the 0.4.13 section, and the tag's own checker
+
+Two things the release left wrong or open, both measured on 2026-12-14.
+
+**The MAKED database is not gone; the project moved.** The release commit said
+`D:/src/MiniMax/Projects/MAKED_moonbit/maked.db` was no longer on this machine. It is —
+at `D:/src/MiniMax/Projects/MoonBit/MAKED/maked.db`: `MAKED` now sits under `MoonBit/`,
+and there is no `MAKED_moonbit` directory left under `Projects/`. MEASURED with that path,
+`check_maked_ledger.py` reports **ALL CLAIMS HOLD**. The checker's `DEFAULT_DB` still
+pointed at the old path, so the default now points at the new one; a database that really
+is missing is still reported as a missing **input**, never as a pass.
+
+**The tag carries the pre-fix checker, and it is red there.** `v0.4.13` was cut before
+`check_unjudged_ledger.py` stopped asserting `MANIFEST_VERSION` with a literal, so on the
+tagged tree that script fails. MEASURED by running the tag's own blob against the tagged
+tree (`git show v0.4.13:scripts/qa/flywheel/check_unjudged_ledger.py`, then `--root` at this
+repository): exit **1**, exactly **one** failing claim, `this repo's MANIFEST_VERSION`. The
+script is a QA helper and not a gate step, which is why the release's gate was green; the
+fix is one commit after the tag and the tag cannot carry it.
+
+**And the README's example report carried the PREVIOUS run's numbers in two diagrams.**
+The page drew `raw hits 8 -> findings 2` and a severity pie of `high: 2`, where the report
+the same page quotes writes `raw hits 9 -> findings 3` and `high : 3`. Fixed, and the third
+diagram is now marked as the first of the three rows the run draws (`JS003` at
+`build_pdf.js:392:36`; the other two are `MB002` at `src/mdcli/io_native.mbt:65:13` and
+`MB001` at `:134:13`). The rest of that example was already right and was re-measured:
+**56** scanned, **17** skipped, **9** raw hits, **3** findings, and the SARIF excerpt's
+`JS003`/`392`/`36`/`18052` and `primaryLocationLineHash 1907bee0b…`.
+
+The Mermaid check itself was also repaired in passing: `scripts/qa/check_mermaid.mjs`
+defaulted to the tarball layout only, so the install `AGENTS.md` documents —
+`npm install --prefix _build/qa/mermaid @mermaid-js/parser` — left the bare invocation
+failing with `ERR_MODULE_NOT_FOUND` while `verify.sh` (which knows both layouts and passes
+`--parser`) worked. The script now looks in both places, in that order.
+
+## Reproducing it
+
+```sh
+# the MAKED records, at the path the project moved to
+python scripts/qa/flywheel/check_maked_ledger.py --ledger docs/qa/LUNASHIELD_REPORT.md
+
+# the tag's checker, against the tagged tree: exit 1, one claim
+git show v0.4.13:scripts/qa/flywheel/check_unjudged_ledger.py > /tmp/old_checker.py
+python /tmp/old_checker.py --root . --corpus 'D:/src/WorkBuddy' \
+  --ledger docs/qa/LUNASHIELD_REPORT.md
+
+# the two diagrams, against the report the page quotes
+scan riantr/moonbit_markdown@0.1.4 --format markdown --out /tmp/md-0413 --fail-on never
+grep -E 'raw hits|"high"|discovered' /tmp/md-0413/findings.md
+
+# the diagrams still parse with the official parser
+node scripts/qa/check_mermaid.mjs README.md
+```

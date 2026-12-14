@@ -373,20 +373,25 @@ that says whether the build should be blocked.
   flowchart LR
     classDef stage fill:#fff9c4,stroke:#f9a825
     classDef result fill:#c8e6c9,stroke:#1b5e20,stroke-width:2px
-    f0["discovered 73"]:::stage --> f1["scanned 56"]:::stage --> f2["raw hits 8"]:::stage --> f3["findings 2"]:::result
+    f0["discovered 73"]:::stage --> f1["scanned 56"]:::stage --> f2["raw hits 9"]:::stage --> f3["findings 3"]:::result
   ```
 
   ```mermaid
   pie title Findings by severity
-    "high" : 2
+    "high" : 3
   ```
 
   ```mermaid
   flowchart LR
     classDef rule fill:#e1bee7,stroke:#4a148c
-    classDef high fill:#ffcdd2,stroke:#b71c1c
-    r0["MB001"]:::rule --> n0["src/mdcli/io_native.mbt:134:13"]:::high
+    classDef high fill:#ffcdd2,stroke:#b71c1c,stroke-width:2px
+    r0["JS003"]:::rule --> n0["build_pdf.js:392:36"]:::high
   ```
+
+  The third diagram is shown as its **first row**; the run draws one row per
+  finding, so in full it carries all three (`JS003` at `build_pdf.js:392:36`,
+  `MB002` at `src/mdcli/io_native.mbt:65:13` and `MB001` at
+  `src/mdcli/io_native.mbt:134:13`).
 
   **Finding text is untrusted input.** A `|` in a snippet breaks a table row
   and a `<script>` in a snippet becomes live HTML in a Markdown viewer, so the

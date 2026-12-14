@@ -15,8 +15,14 @@ number the record contradicts fails, and the exit code is **1** either way.
 
 Usage:
   python scripts/qa/flywheel/check_maked_ledger.py \\
-      --db 'D:/src/MiniMax/Projects/MAKED_moonbit/maked.db' \\
+      --db 'D:/src/MiniMax/Projects/MoonBit/MAKED/maked.db' \\
       --ledger docs/qa/LUNASHIELD_REPORT.md
+
+The MAKED project moved on 2026-12-14: it now sits at
+`D:/src/MiniMax/Projects/MoonBit/MAKED/`, where the ledger's numbers were
+re-verified (ALL CLAIMS HOLD). A path that still says `MAKED_moonbit` is
+stale, and a missing database is reported as a missing INPUT -- never as a
+passing check.
 """
 
 import argparse
@@ -25,7 +31,7 @@ import sqlite3
 import sys
 from pathlib import Path
 
-DEFAULT_DB = r"D:\src\MiniMax\Projects\MAKED_moonbit\maked.db"
+DEFAULT_DB = r"D:\src\MiniMax\Projects\MoonBit\MAKED\maked.db"
 DEFAULT_LEDGER = "docs/qa/LUNASHIELD_REPORT.md"
 
 # The ledger writes these; the source stays ASCII.
