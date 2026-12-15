@@ -12,6 +12,7 @@ Usage:
 
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -972,9 +973,21 @@ def wrap(language: str, body: str) -> str:
     return body if body.endswith("\n") else body + "\n"
 
 
+# Rules whose finding snippet (and therefore fingerprint) is a NAMED capture
+# rather than the primary one. MB002's primary is the package identifier
+# `@fs` -- a constant -- so every `@fs.read_*` call in one file shared one
+# fingerprint and the per-(path, fingerprint) dedupe kept a single finding.
+# Naming `call` keeps the primary WHERE IT WAS (the taint analysis finds the
+# enclosing flow by the primary's byte offset) and makes the snippet the call
+# text, so two different reads are two findings.
+SNIPPET_CAPTURES = {
+    "MB002": "call",
+}
+
+
 def rule_json(entry) -> dict:
     rid, lang, sev, cwe, owasp, query, preds, msg, _pos, _neg = entry
-    return {
+    out = {
         "id": rid,
         "language": lang,
         "severity": sev,
@@ -985,6 +998,9 @@ def rule_json(entry) -> dict:
         "message": msg,
         "enabled": True,
     }
+    if rid in SNIPPET_CAPTURES:
+        out["snippet_capture"] = SNIPPET_CAPTURES[rid]
+    return out
 
 
 def moonbit_escape(text: str) -> str:
@@ -1211,6 +1227,40 @@ def fixture_orphans(files):
     return sorted(orphans)
 
 
+def readme_severity_mix_stale():
+    """README's `high N / medium M / low L` claims that the rule table contradicts.
+
+    The README quotes the pack's severity mix twice in different wording
+    ("The severity mix of the pack, measured: **high 62 / medium 21 / low 3**"
+    and "Severity mix: **high 62 / medium 21 / low 3**"). Both are hand-written
+    prose, so a rule added or re-graded leaves one of them stale silently --
+    MEASURED 2026-12-15: the first claimed `high 60` (summing to 84) against a
+    pack of 86 with 62 high. This check reads the TABLE and fails the gate
+    (step 9 runs `--check`) on any claim that disagrees with it.
+    """
+    readme = ROOT / "README.md"
+    if not readme.exists():
+        return []
+    counts = {"high": 0, "medium": 0, "low": 0}
+    for entry in RULES:
+        sev = entry[2]
+        if sev in counts:
+            counts[sev] += 1
+    stale = []
+    pattern = re.compile(r"high\s+(\d+)\s*/\s*medium\s+(\d+)\s*/\s*low\s+(\d+)")
+    for lineno, line in enumerate(readme.read_text(encoding="utf-8").splitlines(), 1):
+        for match in pattern.finditer(line):
+            claimed = (int(match.group(1)), int(match.group(2)), int(match.group(3)))
+            actual = (counts["high"], counts["medium"], counts["low"])
+            if claimed != actual:
+                stale.append(
+                    "README.md:%d: claims high %d / medium %d / low %d, the pack has "
+                    "high %d / medium %d / low %d"
+                    % ((lineno,) + claimed + actual)
+                )
+    return stale
+
+
 def main() -> int:
     files = build()
     orphans = fixture_orphans(files)
@@ -1223,6 +1273,11 @@ def main() -> int:
         if stale:
             for path in stale:
                 print("stale:", path.relative_to(ROOT))
+            return 1
+        claims = readme_severity_mix_stale()
+        if claims:
+            for claim in claims:
+                print("stale:", claim)
             return 1
         print("rulepack is up to date")
         return 0

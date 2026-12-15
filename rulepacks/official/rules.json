@@ -1277,7 +1277,8 @@
       }
     ],
     "message": "Path traversal: an fs read with an untrusted path",
-    "enabled": true
+    "enabled": true,
+    "snippet_capture": "call"
   },
   {
     "id": "MB003",

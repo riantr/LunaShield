@@ -136,7 +136,14 @@ async fn emit(
       None => println(entry.text)
       Some(name) =>
         if opts.out_dir.length() > 0 {
-          let _ = write_report_file(opts.out_dir, name, entry.text + "\n")
+          // The path is PRINTED, as it is when markdown lands in the current
+          // directory without `--out`: a run that only wrote files would
+          // otherwise end at `warnings: 0` and leave the caller to go
+          // looking for the directory it named.
+          let path = write_report_file(opts.out_dir, name, entry.text + "\n")
+          if path.length() > 0 {
+            println("report: " + path)
+          }
         } else if entry.format == "markdown" {
           let (dir, moved) = markdown_report_dir(tree_root, cwd)
           if dir.length() == 0 {
@@ -185,11 +192,11 @@ pub async fn run(args : Array[String]) -> Unit {
   }
   let (outcome, source_root, resolution) = run_scan(opts, cwd) catch {
     @orchestrator.ScanError(message~) => {
-      println("error: \{message}")
+      println("error: \{message} -> exit 2")
       @env.exit(2)
     }
     e => {
-      println("error: scan failed: \{e}")
+      println("error: scan failed: \{e} -> exit 3")
       @env.exit(3)
     }
   }
@@ -218,6 +225,15 @@ pub async fn run(args : Array[String]) -> Unit {
   )
   emit(opts, { ..outcome, result, }, ctx, resolution.root, cwd)
   if gated(opts, result) {
+    // The exit code alone says "something failed", not "the gate failed":
+    // in a CI log `exit 1` from the gate and from a crash look the same.
+    // The line names the gate, its threshold and how many findings tripped
+    // it. It is printed only when stdout is not carrying a machine format
+    // (console is one of the formats, or every file already went to --out),
+    // so `--format json` on stdout stays parseable JSON.
+    if opts.out_dir.length() > 0 || opts.config.formats.contains("console") {
+      println(gate_message(opts, result))
+    }
     @env.exit(1)
   }
   @env.exit(0)

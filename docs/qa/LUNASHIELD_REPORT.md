@@ -4937,3 +4937,43 @@ scan riantr/moonbit_markdown@0.1.4 --fail-on never
 git show v0.4.14:scripts/qa/flywheel/check_unjudged_ledger.py > /tmp/checker.py
 python /tmp/checker.py --root . --corpus 'D:/src/WorkBuddy' --ledger docs/qa/LUNASHIELD_REPORT.md
 ```
+
+# The moonbit_causalnex round, LunaShield side — seven QA items, what was measured, what changed
+
+**Date:** 2026-12-15.
+**Corpus:** `riantr/moonbit_causalnex` — a local checkout at
+`D:\src\MiniMax\Projects\MoonBit\moonbit_causalnex`.
+**Tool:** this tree, version string still **0.4.14** (the fixes are on `master`,
+after the 0.4.14 tag; no bump, tag or publish was made in this round).
+**Scanner:** `_build/native/debug/build/apps/scan/scan.exe` (native).
+
+The report named **seven** things. All seven were reproduced on this build, and
+all seven are changed here. The table is the summary; the sections below say
+what the change is and how it was measured.
+
+| # | the report | the change | the measurement |
+| ---: | --- | --- | --- |
+| 1 | `--taint off` shows `Confidence: high` on the same rows `--taint strict` prunes as `low` | the Markdown report states under the findings table whether the column is a taint verdict or the rule pack's static baseline; the method table says the same | `markdown_test.mbt` covers both branches; a cram case pins the `off` and `report` wording |
+| 2 | `--taint strict` still keeps `cmd_infer`'s `option_or(...)` path (a CLI argument the operator chose) | a source rule no longer matches a **declaration's own name** (`function_identifier`, `function_declarator`, the `name` field of a declaration kind); the check is NOT applied to every node with a `name` field | causalnex: default **3**, `--taint report` **3 (all `confidence: low`)**, `--taint strict` **0** |
+| 3 | `--out <dir>` prints nothing about where the reports went | every written report file prints `report: <path>` on the console | cram case: two `report: ...` lines for two formats |
+| 4 | `.mbt.md` (MoonBit literate) is skipped as `unregistered-language` | `.mbt.md` is a MoonBit extension; only code inside a compiled fence (`mbt check` / `moonbit check`) is analysed, the rest of the text is blanked to equal-length spaces so line, column and byte offsets are the file's own | causalnex: **121** scanned (was **120**; `README.mbt.md` is now read), **0** parse warnings; 5 extractor tests, 1 registry test, 1 orchestrator test |
+| 5 | `MB002` snippet is the constant `@fs`, so two reads in one file collapse to one finding | a rule may name a `snippet_capture`: the snippet (and fingerprint) is that capture's text while the primary location stays the lowest-index capture; `MB002` names `"call"` | two `@fs.read_*` calls in one file now yield two findings with distinct snippets/fingerprints; `rules_sha256` `126fbe0a…`; fixtures row digest `879C7FB3…` |
+| 6 | README:73 says `high 60 / medium 21 / low 3` (= 84) while README:868 says `high 62 / medium 21 / low 3` | README:73 corrected to **62/21/3**; `scripts/gen_rulepack.py --check` now compares every README severity-mix claim against the generated `RULES` table | checker tested in both directions (a wrong line fails with `stale: README.md:<line>: claims ...`, exit 1) |
+| 7 | exit 1 and exit 2 are indistinguishable in a CI log | the console says why it is exiting: `gate: N finding(s) >= <threshold> (--fail-on <threshold>) -> exit 1` when the gate fires; `error: ... -> exit 2` on a usage or load error (suppressed on a pure-JSON stdout) | cram cases pin both lines |
+
+**MEASURED on the final tree: `ALL CHECKS PASSED`, 14/14** — warnings
+**330/330/11/10** (native/wasm/js/wasm-gc), unit tests **407/407** on native and
+wasm, **330/330** on js, **329/329** on wasm-gc, cram **41** docs / **41** cases,
+golden **86** rules at **100.0 %** detection and **0.0 %** false positives over
+**259** files / **88** raw hits, coverage **2917/3162 = 92.3 %**, sharded check
+byte-identical on all four cases and keeps all **86** declared positives under
+`--taint strict`, daemon check green, README **7/7** mermaid blocks parsed.
+
+**The gate caught the first version of item 2.** With the `name` field read on
+every parent node, `tests/fixtures/PY005/positive.py`
+(`subprocess.run(cmd, shell=True)`) lost its `shell_flag` source — Python's
+`keyword_argument` carries a `name` field — and step 11 failed with
+`strict pruned declared positives: ['PY005/positive.py']`. The fix narrows the
+`name`-field branch to declaration node kinds (and excludes `method_invocation`,
+whose `name` is the callee), which also keeps `MB002/positive_read_text.mbt`
+and the MoonBit declaration tests green.

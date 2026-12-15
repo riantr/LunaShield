@@ -53,15 +53,37 @@ fn spec(
 ///|
 /// Parse the lowercase extension of a POSIX-style path, without the dot.
 /// Returns `None` for dotfiles and paths without an extension.
+///
+/// A REGISTERED extension may contain a dot (`mbt.md` is MoonBit literate
+/// Markdown): the longest such suffix wins over the last-dot extension, or
+/// `README.mbt.md` would resolve to `md` and be skipped as unregistered.
 pub fn extension_of(path : String) -> String? {
   let base : String = match path.rev_find("/") {
     Some(i) => path[i + 1:].to_owned()
     None => path
   }
-  match base.rev_find(".") {
-    Some(0) => None
-    Some(i) => Some(base[i + 1:].to_owned().to_lower())
-    None => None
+  let lower = base.to_lower()
+  let mut best : String? = None
+  let mut best_len = 0
+  for s in all_language_specs() {
+    for e in s.extensions {
+      if e.contains(".") &&
+        lower.length() > e.length() + 1 &&
+        lower.has_suffix("." + e) &&
+        e.length() > best_len {
+        best = Some(e)
+        best_len = e.length()
+      }
+    }
+  }
+  match best {
+    Some(e) => Some(e)
+    None =>
+      match base.rev_find(".") {
+        Some(0) => None
+        Some(i) => Some(base[i + 1:].to_owned().to_lower())
+        None => None
+      }
   }
 }
 
@@ -87,10 +109,12 @@ pub fn all_language_specs() -> Array[LanguageSpec] {
     spec("python", ["py"], () => @tspy.language()),
     spec("java", ["java"], () => @tsjava.language()),
     spec("json", ["json"], () => @tsjson.language()),
-    // MoonBit source files are `.mbt`. An extension that no real file uses
-    // routes every MoonBit file to `unregistered-language`, which silently
-    // disables all ten MB rules instead of failing loudly.
-    spec("moonbit", ["mbt"], () => @tsmb.language()),
+    // MoonBit source files are `.mbt`, and a MoonBit LITERATE file is
+    // `.mbt.md` (the toolchain treats it as MoonBit source whose code lives
+    // in fenced blocks). An extension that no real file uses routes every
+    // MoonBit file to `unregistered-language`, which silently disables all
+    // ten MB rules instead of failing loudly.
+    spec("moonbit", ["mbt", "mbt.md"], () => @tsmb.language()),
     spec("csharp", ["cs"], () => @tscs.language()),
     spec("go", ["go"], () => @tsgo.language()),
     spec("rust", ["rs"], () => @tsrust.language()),

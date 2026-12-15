@@ -43,6 +43,12 @@ async fn validate_queries(
             )
           }
         }
+        if r.snippet_capture.length() > 0 &&
+          query.capture_index_for_name(r.snippet_capture) is None {
+          errors.push(
+            "\{path}: snippet_capture '@\{r.snippet_capture}' not found in query (captures: \{query.capture_names().join(", ")})",
+          )
+        }
         let ext = fixture_extension(r.language)
         for name in ["positive.\{ext}", "negative.\{ext}", "expected.json"] {
           let fp = "\{fixtures_dir}/\{r.id}/\{name}"

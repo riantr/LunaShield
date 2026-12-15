@@ -409,12 +409,33 @@ fn method_rows() -> Array[Array[String]] {
     ],
     [
       "Scoring and suppression", "severity, confidence and the CWE/OWASP mapping from the pack",
-      "a severity and its CWE/OWASP mapping are the PACK's claims, not a measured risk; an inline sast-ignore directive in the source suppresses the hit",
+      "a severity and its CWE/OWASP mapping are the PACK's claims, not a measured risk; the Confidence column is the analyzer's baseline in a default run and is NOT a taint confirmation -- with --taint report a refuted flow is downgraded to low and high then means 'not refuted', not 'confirmed'; an inline sast-ignore directive in the source suppresses the hit",
     ],
     [
       "Fingerprints", "SHA-256 over the rule id and the normalized snippet", "the same rule on the same normalized snippet has the same fingerprint in every run and on every machine; a formatting-only edit does not change it, and a baseline report matches on it",
     ],
   ]
+}
+
+///|
+/// What the Confidence column MEANS in this run.
+///
+/// The column is always printed, and in a default run (`--taint off`) its
+/// value is the analyzer's structural baseline -- no taint analysis ran, so
+/// `high` is NOT a taint confirmation. MEASURED (riantr/moonbit_causalnex,
+/// 2026-12-15): the same three MB002 findings were `high` in the default
+/// report and two of them were `(confidence: low)` under `--taint report`,
+/// with nothing in the default report saying the column was not the taint
+/// verdict. With `--taint report` / `strict` the verdict annotates it: a
+/// refuted flow (`sanitized` / `no source`) is `low`, and `high` means the
+/// analysis did not refute it -- `confirmed`, or a rule it has no opinion
+/// about (`not applicable`).
+fn confidence_note(ctx : ReportContext) -> String {
+  if ctx.taint_mode == "off" {
+    "_Confidence is the analyzer's structural baseline. Taint analysis did not run (`Taint mode: off`), so no value in this column was taint-confirmed: `high` means the rule matched and nothing refuted it -- not that a taint flow was traced. Pass `--taint report` to have the taint verdict annotate this column, or `--taint strict` to drop the flows it refutes._"
+  } else {
+    "_Confidence is the taint verdict: `low` means the analysis refuted the flow (`sanitized` or `no source`), and `high` means it did not refute it -- `confirmed`, or a rule the analysis has no opinion about._"
+  }
 }
 
 ///|
@@ -590,6 +611,8 @@ pub fn render_markdown(
         ]),
       )
     }
+    out.push("")
+    out.push(confidence_note(ctx))
     out.push("")
   }
 

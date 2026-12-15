@@ -291,3 +291,48 @@ async test "scan: strict cache keeps content hashing when fast cache is off" {
   assert_true(!@fs.exists(dir + "/cache/probe"))
   cleanup(dir)
 }
+
+///|
+/// Minimal MoonBit pack: MB001 (`@process.run` with a non-literal argument).
+fn mb_pack_json() -> String {
+  "[" +
+  "{\"id\":\"MB001\",\"language\":\"moonbit\",\"severity\":\"high\"," +
+  "\"cwe\":[78],\"owasp\":[\"A03:2021\"]," +
+  "\"query\":\"(apply_expression (qualified_identifier (package_identifier) @pkg (dot_lowercase_identifier) @fn) (arguments . (argument) @arg)) @call\"," +
+  "\"predicates\":[{\"kind\":\"text_equals\",\"capture\":\"pkg\",\"value\":\"@process\"},{\"kind\":\"text_equals\",\"capture\":\"fn\",\"value\":\".run\"},{\"kind\":\"not_has_prefix\",\"capture\":\"arg\",\"value\":\"\\\"\"}]," +
+  "\"message\":\"Command injection\",\"enabled\":true}" +
+  "]"
+}
+
+///|
+async test "scan: a literate .mbt.md file is discovered and only live fences are analysed" {
+  let dir = ".tmp-orch-literate"
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(dir + "/src", recursive=true, allow_existing=true)
+  @fs.write_text(dir + "/rules.json", mb_pack_json())
+  let doc = "# Doc\n\n```mbt check\nfn main {\n  @process.run(cmd, args)\n}\n```\n\n```mbt\nfn hidden {\n  @process.run(other, args)\n}\n```\n"
+  @fs.write_text(dir + "/src/doc.mbt.md", doc)
+  @fs.write_text(dir + "/src/README.md", "# not code\n")
+  let cfg = {
+    ..@config.default_config(dir),
+    rules_path: dir + "/rules.json",
+    langs: ["moonbit"],
+  }
+  let outcome = @orchestrator.scan(cfg) catch {
+    _ => abort("literate scan failed")
+  }
+  assert_eq(outcome.result.stats.files_scanned, 1)
+  assert_eq(outcome.result.findings.length(), 1)
+  let f = outcome.result.findings[0]
+  assert_eq(f.primary.path, "src/doc.mbt.md")
+  assert_eq(f.primary.line, 5)
+  assert_eq(f.primary.column, 3)
+  let mut readme_skipped = false
+  for s in outcome.result.skipped_files {
+    if s.contains("src/README.md (unregistered-language)") {
+      readme_skipped = true
+    }
+  }
+  assert_true(readme_skipped)
+  cleanup(dir)
+}

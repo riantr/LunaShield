@@ -154,3 +154,19 @@ test "unknown language is rejected" {
   }
   assert_true(caught)
 }
+
+///|
+test "snippet_capture is optional and names the snippet without moving the primary" {
+  let without = @rule.parse_rule(@json.parse(GOOD_RULE_JSON))
+  assert_eq(without.snippet_capture, "")
+  let with_cap = @json.parse(
+    GOOD_RULE_JSON.replace(
+      old="\"enabled\":true",
+      new="\"enabled\":true,\"snippet_capture\":\"call\"",
+    ),
+  )
+  let rule = @rule.parse_rule(with_cap)
+  assert_eq(rule.snippet_capture, "call")
+  let round = @rule.parse_rule(@json.parse(@json.to_json(rule).stringify()))
+  assert_eq(round, rule)
+}

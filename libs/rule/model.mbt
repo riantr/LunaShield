@@ -46,6 +46,14 @@ pub(all) struct Rule {
   predicates : Array[PredicateSpec]
   message : String
   enabled : Bool
+  /// The capture whose text becomes the finding's `snippet` (and therefore
+  /// its fingerprint). Empty means the primary capture, which is the one with
+  /// the lowest capture index -- for a rule like MB002 that is the constant
+  /// package name `@fs`, so every read in one file shared a fingerprint and
+  /// the dedupe kept only one. Naming a capture here separates the snippet
+  /// from the primary WITHOUT moving the primary location, which the taint
+  /// analysis reads by byte offset.
+  snippet_capture : String
 }
 
 ///| Error with a JSON Pointer path and message, used by rules-validate.

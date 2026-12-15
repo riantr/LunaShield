@@ -516,3 +516,17 @@ test "context: an empty context knows nothing and says so" {
   assert_eq(empty.taint_mode, "off")
   assert_eq(@report.language_of(empty, "JS001"), "(unknown)")
 }
+
+///|
+test "markdown: the confidence note states whether taint analysis ran" {
+  let result = result_with([finding("JS001", @core.High, "a.js", 2)], [], 1)
+  let off = @report.render_markdown(result, ctx())
+  assert_true(off.contains("Taint analysis did not run"))
+  assert_true(off.contains("`Taint mode: off`"))
+  let report = @report.render_markdown(result, {
+    ..ctx(),
+    taint_mode: "report",
+  })
+  assert_true(report.contains("Confidence is the taint verdict"))
+  assert_true(!report.contains("Taint analysis did not run"))
+}

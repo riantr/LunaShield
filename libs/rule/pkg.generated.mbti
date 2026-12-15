@@ -69,6 +69,7 @@ pub(all) struct Rule {
   predicates : Array[PredicateSpec]
   message : String
   enabled : Bool
+  snippet_capture : String
 }
 
 // Type aliases

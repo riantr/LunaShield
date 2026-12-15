@@ -292,9 +292,24 @@ fn analyze(
   // C-family files failed to parse at all and the other 63 carried syntax
   // errors -- a macro invocation without a trailing `;` is an incomplete
   // statement, and a macro body was never read at all.
-  let source = if spec.id == "c" { @cpreproc.preprocess(text) } else { text }
+  let literate = spec.id == "moonbit" && path.to_lower().has_suffix(".mbt.md")
+  let source = if spec.id == "c" {
+    @cpreproc.preprocess(text)
+  } else if literate {
+    @source-file.literate_moonbit(text)
+  } else {
+    text
+  }
   let parsed = @parser.parse(spec, source, path)
-  let suppressions = @scoring.parse_suppressions(text)
+  // A suppression directive OUTSIDE a live fence is documentation prose,
+  // not a comment in the program, so the literate source is what is read.
+  let suppressions = @scoring.parse_suppressions(
+    if literate {
+      source
+    } else {
+      text
+    },
+  )
   let run = @query-engine.run_rules(parsed, rules)
   let ir_warnings : Array[@core.ParseWarning] = []
   if spec.id == "c" {

@@ -134,9 +134,29 @@ priv struct Collector {
 }
 
 ///|
+/// Whether a path ends with a REGISTERED extension that contains a dot
+/// (`mbt.md`): the last-dot extension of `README.mbt.md` is `md`, which is
+/// not registered, while the file itself is MoonBit literate source.
+fn has_compound_extension(path : String, extensions : Array[String]) -> Bool {
+  let base = basename_of(path).to_lower()
+  for e in extensions {
+    if e.contains(".") &&
+      base.length() > e.length() + 1 &&
+      base.has_suffix("." + e) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn Collector::consider_file(self : Collector, rel : String) -> Unit {
   if self.matcher.is_ignored(rel, false) {
     self.skipped.push({ path: rel, reason: Ignored, })
+    return
+  }
+  if has_compound_extension(rel, self.extensions) {
+    self.files.push(rel)
     return
   }
   match extension_of(rel) {

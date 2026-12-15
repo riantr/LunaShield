@@ -306,6 +306,19 @@ that breaks the other side is a change that needs saying out loud.
   order the captures are written in the query text — so the snippet follows the query's
   writing order, not the tree's. `PY009` binds the receiver through the CALL's text on
   purpose, to keep the snippet `md5` instead of drifting to the receiver name
+- A rule may declare an optional **`snippet_capture`** (a capture name): the finding's `snippet`
+  — and therefore its fingerprint — is that capture's text, while the primary location stays the
+  lowest-index capture. `MB002` sets `"snippet_capture": "call"` because its primary is the
+  constant package name `@fs`; without it every `@fs.read_*` in one file shared a fingerprint
+  and the per-`(path, fingerprint)` dedupe kept one. `rules-validate` checks the named capture
+  exists in the query. Moving a rule to a different snippet capture moves its fingerprints, so
+  baselines taken before the change will report its findings as new
+- **MoonBit literate `.mbt.md` files** are registered under the `moonbit` language as the
+  compound extension `mbt.md`; `libs/source-file/literate.mbt` keeps the lines of compiled
+  fences (`mbt check` / `moonbit check` — the two fences the pinned toolchain actually compiles)
+  and blanks every other byte to a space of the same UTF-8 length, so line numbers, columns and
+  byte offsets stay those of the file on disk. Display-only fences (`mbt`, `moonbit`, `* nocheck`)
+  are not scanned
 
 ## CI and publishing
 

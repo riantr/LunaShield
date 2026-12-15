@@ -16,6 +16,7 @@ fn ir_rule(id : String, message : String) -> @rule.Rule {
     predicates: [],
     message,
     enabled: true,
+    snippet_capture: "",
   }
 }
 

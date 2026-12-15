@@ -13,6 +13,7 @@ files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.js:1:1 JS001 [high] Dynamic code execution via eval()
 warnings: 0
+gate: 1 finding >= high (--fail-on high) -> exit 1
 [1]
 ```
 
@@ -60,6 +61,7 @@ files: 1 scanned, 0 skipped, 2 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.json:1:19 CFG001 [high] Plaintext password in configuration
 warnings: 0
+report: out/findings.sarif
 "baselineState":"new"
 ```
 
@@ -123,6 +125,7 @@ files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.mbt:2:3 MB001 [high] Command injection: process.run with untrusted command
 warnings: 0
+gate: 1 finding >= high (--fail-on high) -> exit 1
 [1]
 ```
 
@@ -130,7 +133,7 @@ warnings: 0
 
 ```mooncram
 $ scan.exe . --taint bogus
-error: unknown taint mode 'bogus', expected off|report|strict
+error: unknown taint mode 'bogus', expected off|report|strict -> exit 2
 [2]
 ```
 
@@ -184,6 +187,7 @@ files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.js:1:1 JS001 [high] Dynamic code execution via eval()
 warnings: 0
+gate: 1 finding >= high (--fail-on high) -> exit 1
 [1]
 ```
 
@@ -196,6 +200,7 @@ files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.js:1:1 JS001 [high] Dynamic code execution via eval()
 warnings: 0
+gate: 1 finding >= high (--fail-on high) -> exit 1
 [1]
 ```
 
@@ -203,7 +208,7 @@ warnings: 0
 
 ```mooncram
 $ rm -rf src out && mkdir -p src && printf 'eval(userInput);\n' > src/a.js && scan.exe src --dir src --format console
-error: a target and --dir cannot be combined
+error: a target and --dir cannot be combined -> exit 2
 [2]
 ```
 
@@ -216,6 +221,7 @@ files: 1 scanned, 1 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 a.js:1:1 JS001 [high] Dynamic code execution via eval()
 warnings: 0
+gate: 1 finding >= high (--fail-on high) -> exit 1
 [1]
 ```
 
@@ -235,7 +241,7 @@ $ (scan.exe src --rules rules.json --format json --out out --fail-on never > /de
 
 ```mooncram
 $ scan.exe . --max-bytes 0
-error: --max-bytes needs a positive integer
+error: --max-bytes needs a positive integer -> exit 2
 [2]
 ```
 
@@ -243,7 +249,7 @@ error: --max-bytes needs a positive integer
 
 ```mooncram
 $ scan.exe . --max-bytes 99999999999
-error: --max-bytes needs a positive integer
+error: --max-bytes needs a positive integer -> exit 2
 [2]
 ```
 
@@ -252,4 +258,39 @@ error: --max-bytes needs a positive integer
 ```mooncram
 $ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && printf 'name = "x"\n' > src/moon.mod && (scan.exe src --rules rules.json --format markdown --out out --fail-on never > /dev/null; grep -o '| mod | 1 | `moon.mod` |' out/findings.md)
 | mod | 1 | `moon.mod` |
+```
+
+## `--out` prints the path of every report file it wrote
+
+```mooncram
+$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && scan.exe src --rules rules.json --format json,markdown --out out --fail-on never
+report: out/findings.json
+report: out/findings.md
+```
+
+## A file with two MB002 reads reports both, with the call as the snippet
+
+```mooncram
+$ rm -rf mbt out && mkdir -p mbt && printf 'fn f(a : String, b : String) {\n  let x = @fs.read_file(a)\n  let y = @fs.read_text(b)\n}\n' > mbt/two.mbt && (scan.exe mbt --format json --out out --fail-on never > /dev/null; grep -o '"snippet":"[^"]*"' out/findings.json)
+"snippet":"@fs.read_file(a)"
+"snippet":"@fs.read_text(b)"
+```
+
+## MoonBit literate `.mbt.md` files are scanned, live fences only
+
+```mooncram
+$ rm -rf lit && mkdir -p lit && printf '%s' '[{"id":"MB001","language":"moonbit","severity":"high","cwe":[78],"owasp":["A03:2021"],"query":"(apply_expression (qualified_identifier (package_identifier) @pkg (dot_lowercase_identifier) @fn) (arguments . (argument) @arg)) @call","predicates":[{"kind":"text_equals","capture":"pkg","value":"@process"},{"kind":"text_equals","capture":"fn","value":".run"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Command injection: process.run with untrusted command","enabled":true}]' > rules.json && printf '# Doc\n\n```mbt check\nfn main {\n  @process.run(cmd, args)\n}\n```\n\n```mbt\nfn hidden {\n  @process.run(other, args)\n}\n```\n' > lit/doc.mbt.md && printf '# notes\n' > lit/notes.md && scan.exe lit --rules rules.json --format console --fail-on never
+LunaShield 0.4.14
+files: 1 scanned, 1 skipped, 1 raw hits
+findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
+doc.mbt.md:5:3 MB001 [high] Command injection: process.run with untrusted command
+warnings: 0
+```
+
+## The Markdown report says whether the Confidence column is a taint verdict
+
+```mooncram
+$ rm -rf src out && mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":[],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"}],"message":"eval","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && (scan.exe src --rules rules.json --format markdown --out out --fail-on never > /dev/null; grep -o 'Taint analysis did not run' out/findings.md; scan.exe src --rules rules.json --taint report --format markdown --out out --fail-on never > /dev/null; grep -o 'Confidence is the taint verdict' out/findings.md)
+Taint analysis did not run
+Confidence is the taint verdict
 ```

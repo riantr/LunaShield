@@ -70,7 +70,7 @@ that says whether the build should be blocked.
   | Go | 1 | Rust | 1 |
   | PHP | 1 | — | — |
 
-  The severity mix of the pack, measured: **high 60 / medium 21 / low 3**.
+  The severity mix of the pack, measured: **high 62 / medium 21 / low 3**.
   Every rule carries a CWE number and an OWASP mapping, and both are printed
   in the report.
 
@@ -82,10 +82,10 @@ that says whether the build should be blocked.
 
   | Backend | `moon check` | `moon test` | What it can do |
   |---|---|---|---|
-  | `native` | 330 warnings / **0 errors** | **316 / 316** | everything: directory scans, `moon fetch`, report files |
-  | `wasm` | 330 warnings / **0 errors** | **316 / 316** | everything, and this is the artifact the registry serves |
-  | `js` | 11 warnings / **0 errors** | **242 / 242** | inline sources only (`--source`) |
-  | `wasm-gc` | 10 warnings / **0 errors** | **241 / 241** | inline sources only (`--source`) |
+  | `native` | 330 warnings / **0 errors** | **407 / 407** | everything: directory scans, `moon fetch`, report files |
+  | `wasm` | 330 warnings / **0 errors** | **407 / 407** | everything, and this is the artifact the registry serves |
+  | `js` | 11 warnings / **0 errors** | **330 / 330** | inline sources only (`--source`) |
+  | `wasm-gc` | 10 warnings / **0 errors** | **329 / 329** | inline sources only (`--source`) |
 
   The difference comes from **upstream**: `moonbitlang/core/async/fs` and
   `.../process` exist on `native` and `wasm` only (the toolchain declares
@@ -159,6 +159,18 @@ that says whether the build should be blocked.
   two digests 0.4.12 published. Only the version in `manifest.json` moved,
   beside the digests that prove the content did not.
 
+  **A QA round against `riantr/moonbit_causalnex` changed the pack's content
+  after 0.4.14**: `MB002` now carries `"snippet_capture": "call"`, so its
+  snippet — and therefore its fingerprint — is the call text, not the constant
+  `@fs`. `rules_sha256` is now
+  `126fbe0a5693ecf960cd0773d63cc69e701267a368e25a6a131be1a0cb64290d` (`taint_sha256`
+  is unchanged). Over the same `tests/fixtures` tree the same **88** findings
+  now have the row digest
+  `879C7FB3EF52EEE0A62677640DE7AEA4745237BDE0916F0BDB1867372B5EF3DE` and a
+  `findings.json` of **29,371 B** (with the version string still `0.4.14`,
+  SHA-256 `E883782936C7264368C7B277D473C56B412627CC31F9028653AC063213E2FF5C`).
+  The count did not move; the `MB002` fingerprints did.
+
   The published 0.4.8 artifact agrees with neither, because the pack changed
   between them: MEASURED over this same tree, `riantr/LunaShield@0.4.8`, run
   through `moonx`, hashes to
@@ -184,11 +196,14 @@ that says whether the build should be blocked.
   `libs/source-file/read.mbt:42`, `src/command/backend.mbt:17` and
   `tests/integration/pipeline.mbt:29`. **They are the blind spot the 12-08
   corpus round measured on this tree** — the `@fs` read family was invisible to
-  `MB002` in the scanner's own source — and 0.4.9 is not blind to it. There is
-  **one** finding per file because the rule's snippet is the constant `@fs`,
-  so two reads in one file share a fingerprint and the dedupe keeps one; that
-  limitation is measured, not repaired, and it is written down in
-  [the QA ledger](docs/qa/LUNASHIELD_REPORT.md).
+  `MB002` in the scanner's own source — and 0.4.9 is not blind to it. Back
+  then there was **one** finding per file because the rule's snippet was the
+  constant `@fs`, so two reads in one file shared a fingerprint and the dedupe
+  kept one. That was written down in [the QA ledger](docs/qa/LUNASHIELD_REPORT.md)
+  and has since been repaired: `MB002` now names `"snippet_capture": "call"`,
+  so its snippet (and fingerprint) is the call text — `@fs.read_file(args[1])`
+  and `@fs.read_file(args[2])` are two findings — while the primary location
+  stays where it was for the taint analysis.
 
   Measured on the trees of their time, the older releases read. The
   **published 0.4.8** artifact over the tree it was published with hashes to
@@ -255,7 +270,7 @@ that says whether the build should be blocked.
   four runs — cold, nothing changed, one file changed, restored — the
   **findings** are identical every time (the same 88 findings, the same
   fingerprints, and the same digest over them: SHA-256
-  `5E8A38B241E558EA21B740A1CADF0D4682FEDDCA10E9A31A211491F34D01A4EC` over
+  `879C7FB3EF52EEE0A62677640DE7AEA4745237BDE0916F0BDB1867372B5EF3DE` over
   the findings of the `tests/fixtures` tree, each finding reduced to
   `rule_id|path|line|column|fingerprint` and the 88 lines joined with `\n`,
   UTF-8). What moves is `bytes_scanned`, because a file whose size moved has
@@ -408,7 +423,11 @@ that says whether the build should be blocked.
 * Gate-friendly
 
   - **Exit codes**: 0 clean / 1 the `--fail-on` gate fired / 2 configuration
-    or rule error / 3 unrecoverable error
+    or rule error / 3 unrecoverable error. The console says which one before
+    exiting: `gate: N finding(s) >= <threshold> (--fail-on <threshold>) -> exit 1`
+    when the gate fires, and `error: ... -> exit 2` for a usage or load error.
+    With `--format json` on stdout (and no console format or `--out`) the gate
+    line is suppressed so the JSON stays parseable.
   - **Suppression**: `// sast-ignore`, `// sast-ignore-next-line`,
     `// sast-ignore: JS001,JS003`
   - **Sharding**: `--shard i/n` (0-based, `0 <= i < n`)
@@ -829,7 +848,7 @@ grammars/ts/             11 vendored community tree-sitter grammars (trimmed, pa
 rulepacks/official/      the 86 rules (generated) + the embedded constants + the self-check
 tests/fixtures/          86 rule fixture directories (positive / negative / expected.json)
 tests/integration/       integration tests
-tests/cram/              CLI end-to-end tests (37 cases)
+tests/cram/              CLI end-to-end tests (41 cases)
 scripts/                 the acceptance gates and the tooling
 ```
 
@@ -864,14 +883,14 @@ code enforces, not aspirations.
 
 | Capability | Current scope |
 |---|---|
-| Languages | 13 — C, C++, C#, Go, Java, JavaScript, JSON, MoonBit, PHP, Python, Rust, TypeScript, TSX. A file whose extension no grammar claims is **skipped and reported**, never counted as clean. |
+| Languages | 13 — C, C++, C#, Go, Java, JavaScript, JSON, MoonBit, PHP, Python, Rust, TypeScript, TSX. MoonBit literate files (`.mbt.md`) are scanned as MoonBit: only code inside a compiled fence (`mbt check` / `moonbit check`, the two fences the MoonBit toolchain itself compiles — measured against the pinned toolchain) is analysed, with the original file's line, column and byte offsets preserved; prose and display-only fences (`mbt`, `moonbit`, `* nocheck`) are not. A file whose extension no grammar claims is **skipped and reported**, never counted as clean. |
 | Rules | 86, all enabled, each with a CWE number and an OWASP mapping, all carried as **data** inside the artifact. Severity mix: **high 62 / medium 21 / low 3**. |
 | Rule conditions | a fixed whitelist of **16** host-side predicates (8 base plus 8 `*_ignore_case` variants), **ANDed** — no OR and no regex among them. Six rules (`MB010`, `PY009`, `PY010`, `CFG010`, `PY011`, `MB011`) add tree-sitter's own `#match?` / `#not-match?` inside the query, and that is where an OR comes from. A rule author chooses a predicate; they cannot write code. |
 | Untrusted arguments | four rules read an argument that is **not a string literal** as **untrusted** — `C006` (`fopen`), `MB001` (`@process.run`), `JS010` (`fs.readFile`) and `MB002` (the `@fs` **read** family) — so a **literal** argument is never reported: a path the program wrote itself cannot be traversed. `MB002` is the one that had no such predicate, and it has it now. MEASURED on the 67-tree Workbuddy sweep: **five** of its findings sat on literal paths — `@fs.read_file("grammar/grammar.json")` and four like it — and all five were visible in the report. The convention cannot tell a value computed **from a request** from a value computed **from a constant**. MEASURED on a sweep of 42 projects (1173 files): it produced **19** findings, and **19** of them were false — every one a value the program built itself, or an argument of its own command line. The taint analysis is the designed answer, and it separates the two: the value a function **built** is not a source, the value the **caller** supplied is. It now also says **whose** value that is. MEASURED on the **70**-tree Workbuddy corpus: the MoonBit path-traversal rule (`MB002`) fired **41** times there and **all 41** were false positives — every one a path the person who ran the program had named themselves, on their own command line — and the whole path family (`MB002`, `JS010`, `C006`, `CPP005`) fired **45**: **42** false positives and **3** sites in the peer's own fixture directories. and the analysis had no way to say so, because it read "a value that entered a function" as an attacker's value **by definition**. The **trust anchor** is the repair, and it is measured rather than asserted: with it, `--taint strict` prunes **26** findings on that corpus, and **every one of the 26** was a false positive — **0** true positives lost, **0** findings added, and the default mode's finding count is unchanged (**159 → 159**). MEASURED on the same sweep, `--taint strict` removes **one** finding, and that one **is** a false positive; on the 43-tree sweep the analysis's refusals went from **9** to **1** and then to **2**, and **both** of the two are false positives. The reason is its reach: the analysis sees that the value **crossed a function boundary**, and the false positives that are left are built by the **caller** — one hop further out than an intra-function analysis can take — or by a **rule** whose premise the value does not meet. MEASURED on the 43-tree sweep: of the **26** findings whose rule is a taint sink, **24** are kept alive by the caller, the rule, the manifest, or the analysis's flow-insensitivity, **one** was already refused, and **one** was kept alive by a **name** — MoonBit's `var_path` matched the local of a match arm — and that one is now refused. The numbers are in [the QA ledger](docs/qa/LUNASHIELD_REPORT.md). `MB002` names the whole `@fs` **read** family with one predicate — `read_file`, `read_text`, `read_binary`, `read_file_to_bytes`, `read_lines` — because the pack's path-traversal boundary is the **read** side in every language and there is **no** write-side path rule in any of them; MEASURED on the 69-tree Workbuddy sweep, `@fs.read_text` alone is called **38** times in **22** files across **11** trees, and **32** of those calls take a path that is not a literal — the shape the rule now reports and did not report before. A **directory listing** is not a file read and is not in the rule: its two spellings are `read_dir` and `readdir`, and the first matches the prefix, so a second predicate keeps the rule meaning the same thing under both. |
 | Secret material | `CFG010` fires on a JSON key whose NAME is a secret **word** — `secret`, `private key`, `passphrase`, `api key`, `access key`, `client key`, `server key`, `master key`, `premaster` — and `PY011` / `MB011` fire on a **PEM private key** written into a Python or MoonBit **source file**. MEASURED on `riantr/moonbit_openssl@0.1.0`: `vectors/tls12.json` holds **ten** secret-named fields and the published pack reported **one** of them (`master_secret_hex`), because the rule's word list was `secret` alone; and three PEM private keys sat in `tools/gen_rsa_vectors.py` with **no** rule at all. The word list is a **word list**, not a judgement: a key named `vaultRef` holds a reference, not a secret, and stays unreported. The word must be a **word**: the characters around it may not be letters, so the NuGet package identifier `Microsoft.Extensions.Configuration.UserSecrets` is **not** secret material — MEASURED on the 70-tree WorkBuddy corpus, the version without the boundary reported exactly that, in **two** files, and the boundary drops both while keeping `secret`, `SECRET`, `apiKey`, `api_key`, `API_KEY` and `PRIVATE_KEY`. The spelling is folded, because the corpus spells the same word three ways. The PEM rules match the **header AND the base64 that follows it**: the body is not matched exactly — it changes with every key — but base64 after the header is what separates a key from a **marker**, and the marker is the constant every PEM reader holds. MEASURED on `riantr/moonbit_openssh@0.2.4`: `src/keyfile/encode.mbt` has `pub const MARK_BEGIN : String = "-----BEGIN OPENSSH PRIVATE KEY-----\n"` and five more files hold the same string; the header-only rule reported **all six**, and not one of them was key material — a rule that cannot tell a marker from a key is a rule that gets switched off. The limit now runs the other way: a key assembled by **concatenation**, with the header in one literal and the body in another, is not reported, because the rule reads one literal at a time. |
 | Python `assert` and MD5 | `PY010` fires only when the `assert` names a security word (`admin`, `auth`, `permission`, `role`, `token`, `credential`, `acl`, `csrf`). It is a **word list**, not a judgement: an authorization assert that names none of them is **not reported**, and a numeric assert that happens to say `role_count` is. `PY009` fires only on `hashlib.md5(...)` and honours `usedforsecurity=False`; an **aliased** import (`import hashlib as h`) is **not** reported, and neither is a `md5` of the user's own class — that is the trade the binding buys. |
 | Taint | intra-function confirmation only: a source-to-sink path is looked for **inside one function**, by variable name, in source order. No CFG, no path sensitivity, no inter-procedural reasoning. Off by default; `report` annotates the confidence, `strict` prunes what the analysis refutes. **A function's parameters are sources, and the file says whose**: a value that enters a function from outside was chosen by the caller, so the analysis follows it through the **copies** the function makes of it — `command = user` (Python), `const c = user` (JavaScript), `char *copy = path` (C), `let c = u` (MoonBit) — as **many hops** as there are (`a = user; b = a`), into a **call** that receives it (`memcpy(name, path, len)` may write into `name`), and into an **indexed** copy (`name[n] = path[n]`, which names the array). A **sanitizer** neutralizes a source only when it is applied to the value that **reaches the sink**, so escaping a copy does not clear the raw value that is passed on. A **call** carries a tainted value into one of its **positional** arguments — `memcpy(name, path, len)` may write into `name` — but a **labelled** argument (`args=[..]`, `key=value`) names its parameter, so a value inside it does not land in a sibling: MEASURED, `@process.run(git, args=[.. url ..])` marked the command the program had built itself as carrying the caller's value. That is a false negative the rule buys on purpose, and it is the only shape this round loses: `f(dst, src=tainted)` no longer marks `dst`. MoonBit's calls are calls too — the grammar spells them `apply_expression`, and until they were recognised the **sanitizer** was never seen: MEASURED, `let c = escape_shell(user); @process.run(c, args=[])` was confirmed on a value the program had escaped. And the **manifest** names the sources per language, by the convention that language spells them — `user_path` in the snake_case languages, `userPath` in the camelCase ones — so a user-controlled path is a source in every language that has the convention. The manifest also says **who** controls each source and **what** a sink needs: a source carries a trust class (`untrusted` or `operator`), a sink carries one too (`any` or `untrusted`), and both are **data** — a word the analysis does not know is a hard error, not a silent default. The four **path** sinks (`JS010`, `MB002`, `C006`, `CPP005`) demand an attacker's value; the code-execution sinks take any source's word for it, because a value that is **executed** is executed whoever wrote it — MEASURED on the peer scanner's own labelled corpus, where `eval(process.argv[1])` is one of its four VULNERABLE files and the operator's command line has to keep confirming it. And a parameter's trust is the **trust anchor**: a file that shows an attacker input of its own (`req.query`, `request.args`, a socket) has a way for an attacker's value to arrive, so what enters its functions is the attacker's; a file that shows none has only the operator's own command line to pass on, so what enters its functions is the operator's. **The anchor costs recall, and the cost is named here rather than left to be discovered**: a helper that receives an attacker's value **from another file** and shows no attacker input of its own is read as the operator's, so a path sink refuses it. MEASURED on a two-file probe — `a-caller.js` reads `req.query` and hands it to `b-helper.js`, which calls `fs.readFile` — the published **0.4.10** reports that finding and this build does not. The two shapes look the same from inside the helper, and the analysis reads one file at a time. MEASURED: before the parameters were sources, `def handle(user): command = user; eval(command)` reported **nothing** under `--taint strict` while the same code with the parameter named `user_input` reported the finding — the spelling of a parameter decided whether a real vulnerability was seen; and on the 43-tree sweep the analysis's refusals fell from **9** to **1** and then to **2**, and **both** of the two are false positives. |
-| Finding confidence | the confidence is a **verdict of the taint analysis**: `high` when a source reaches the sink, `low` when the analysis could not confirm it or a sanitizer neutralized it, and `high` when the analysis has no opinion (a rule that is not a sink, or a language with no configuration). The JSON report carries it, the Markdown report has a column for it, and the **console** prints it only when it is not `high` — so a scan without `--taint` reads exactly as it always did. MEASURED on the 43-tree sweep: the `--taint off` console output is **byte-for-byte identical** to the previous release's, tree by tree — and identical again to the previous round's and to this round's (**43 / 43** trees, measured with the scanner built from `391124d` and the one this round produces), so a change to the taint engine or to the manifest does not move the default. **This tree** changed the rule pack again — `MB002` names the whole `@fs` **read** family — and this time the qoder corpus **does** move. MEASURED against the **0.4.8** rule pack over the same 43 trees in the default mode, tree by tree, by SHA-256: **20** trees are identical and **23** differ, and the difference is **61** new `MB002` findings and **0** removed. MEASURED on the **69**-tree Workbuddy corpus: strict **97 → 116** and report **116 → 140**, every new finding `MB002`, none removed. A rule that names more of a family moves the output — that is the point of measuring it rather than asserting it. The **67**-tree Workbuddy sweep of the 12-06 round moved **2** of **67**, and both differences are exactly the rows the two repairs name. **And the version bump itself moves nothing.** MEASURED on the 0.4.9 build over the same 43 qoder trees: **43 / 43** trees carry the **same findings**, and their console output is **byte-identical** once the version banner is normalised — the only byte that differs is the version banner itself, `0.4.8` against `0.4.9`. MEASURED on the Workbuddy corpus, which has grown to **70** trees since the 12-08 round: over the **69** trees that round measured, strict is **116** and report is **140** — **row for row identical**, nothing added, nothing removed — and the **70th** tree, `moonbit_Checkmarx`, brings **11** strict and **13** report findings of its own — a measurement of the tree at that sweep, and the tree is **live**: it changed at 00:08 on 2026-12-10 and again at 07:55, and the same build measures **15** and **19** over it now. **And a file that holds several matches of one rule reports its strongest claim**, so the report mode cannot show a weaker claim in place of a confirmed one: the representative used to be the **first** match in the file, and a file whose first match the analysis could not confirm reported that one and **dropped the confirmed one**. MEASURED on the 70-tree corpus, where the shape appears **three** times: the report tables move **3** rows in **3** files — each a **low** row replaced by the **high** one in the same file — the strict tables are identical row for row, and the default output is **byte-for-byte identical** over **70 / 70** Workbuddy trees and **43 / 43** qoder trees. The third instance is the sharpest: on `moonbit_Checkmarx/examples/flow/types.js` the build without the repair reported the `parseInt` case — the one the taint analysis had **sanitized** — and hid the raw case it had **confirmed**, and the **peer scanner's own report** on the same file names the raw one. **This landed after 0.4.9**: the published 0.4.9 artifact still reports the first match. **The trust anchor moves the report mode's representative on two files.** MEASURED on the 70-tree corpus: `--taint report` holds at **159** findings, **24** sites drop from `high` to `low`, and **2** files report a **different line** for the same rule — `moonbit_Checkmarx/store.mbt` from line 97 to line 57, and `moonbit_ProcMon/cmd/main/main.mbt` from line 559 to line 218 — because the line that used to represent the file was the **confirmed** one and no longer is, and a tie keeps the first in the canonical order. The default output does not move: `--taint off` is **159 → 159** with **0** rows added, **0** removed and **0** moved. |
+| Finding confidence | the confidence is a **verdict of the taint analysis**: `high` when a source reaches the sink, `low` when the analysis could not confirm it or a sanitizer neutralized it, and `high` when the analysis has no opinion (a rule that is not a sink, or a language with no configuration). The JSON report carries it, the Markdown report has a column for it, and the **console** prints it only when it is not `high` — so a scan without `--taint` reads exactly as it always did. Because a default run has no taint verdict, the Markdown report states under the findings table that in a `--taint off` run the column is the analyzer's structural baseline and **not** a taint confirmation; with `--taint report` / `strict` the note says the column is the taint verdict. MEASURED on the 43-tree sweep: the `--taint off` console output is **byte-for-byte identical** to the previous release's, tree by tree — and identical again to the previous round's and to this round's (**43 / 43** trees, measured with the scanner built from `391124d` and the one this round produces), so a change to the taint engine or to the manifest does not move the default. **This tree** changed the rule pack again — `MB002` names the whole `@fs` **read** family — and this time the qoder corpus **does** move. MEASURED against the **0.4.8** rule pack over the same 43 trees in the default mode, tree by tree, by SHA-256: **20** trees are identical and **23** differ, and the difference is **61** new `MB002` findings and **0** removed. MEASURED on the **69**-tree Workbuddy corpus: strict **97 → 116** and report **116 → 140**, every new finding `MB002`, none removed. A rule that names more of a family moves the output — that is the point of measuring it rather than asserting it. The **67**-tree Workbuddy sweep of the 12-06 round moved **2** of **67**, and both differences are exactly the rows the two repairs name. **And the version bump itself moves nothing.** MEASURED on the 0.4.9 build over the same 43 qoder trees: **43 / 43** trees carry the **same findings**, and their console output is **byte-identical** once the version banner is normalised — the only byte that differs is the version banner itself, `0.4.8` against `0.4.9`. MEASURED on the Workbuddy corpus, which has grown to **70** trees since the 12-08 round: over the **69** trees that round measured, strict is **116** and report is **140** — **row for row identical**, nothing added, nothing removed — and the **70th** tree, `moonbit_Checkmarx`, brings **11** strict and **13** report findings of its own — a measurement of the tree at that sweep, and the tree is **live**: it changed at 00:08 on 2026-12-10 and again at 07:55, and the same build measures **15** and **19** over it now. **And a file that holds several matches of one rule reports its strongest claim**, so the report mode cannot show a weaker claim in place of a confirmed one: the representative used to be the **first** match in the file, and a file whose first match the analysis could not confirm reported that one and **dropped the confirmed one**. MEASURED on the 70-tree corpus, where the shape appears **three** times: the report tables move **3** rows in **3** files — each a **low** row replaced by the **high** one in the same file — the strict tables are identical row for row, and the default output is **byte-for-byte identical** over **70 / 70** Workbuddy trees and **43 / 43** qoder trees. The third instance is the sharpest: on `moonbit_Checkmarx/examples/flow/types.js` the build without the repair reported the `parseInt` case — the one the taint analysis had **sanitized** — and hid the raw case it had **confirmed**, and the **peer scanner's own report** on the same file names the raw one. **This landed after 0.4.9**: the published 0.4.9 artifact still reports the first match. **The trust anchor moves the report mode's representative on two files.** MEASURED on the 70-tree corpus: `--taint report` holds at **159** findings, **24** sites drop from `high` to `low`, and **2** files report a **different line** for the same rule — `moonbit_Checkmarx/store.mbt` from line 97 to line 57, and `moonbit_ProcMon/cmd/main/main.mbt` from line 559 to line 218 — because the line that used to represent the file was the **confirmed** one and no longer is, and a tie keeps the first in the canonical order. The default output does not move: `--taint off` is **159 → 159** with **0** rows added, **0** removed and **0** moved. |
 | File reading | a file larger than **8 MiB** is skipped, and so is a binary (a NUL byte) or an invalid-UTF-8 file — each with its own reason in report §8, and the `unregistered-language` group is broken down **by extension** in §8.1. The size limit is a setting: `--max-bytes` raises it, so a file the default limit drops can be scanned anyway. A syntax error produces a parse warning and the scan continues; at most **20** parse warnings are kept per file. |
 | Ignore files | the **root-level** `.gitignore` and `.sastignore` are read; a **nested** `.gitignore` is not. A checkout therefore holds files the published package does not, and the counts differ — see [The self-check](#the-self-check). |
 | C rules (MCIL) | the IR-level rules read a **plain C source** through the vendored MCIL front end, and since 0.4.3 that means real C. **Eight** front-end changes make that possible: a typedef that lives in a header becomes an **opaque type** — the analysis needs the structure, not the types — a `#define` that continues onto the next line is skipped with its directive, a token's location is taken **after** the whitespace, so a finding points at the line of its **own** statement instead of the line above it, a **UTF-8 BOM** is skipped as the whitespace it is, the body of an **`#if 0`** is skipped as the **dead code** it is — the preprocessor never compiles it, so the scanner must not analyse it either — the C11 **`_Noreturn`** specifier is accepted, as the function attribute it means, and a **`__declspec`** in a **block-scope** declaration is accepted, as the attribute it means. MEASURED on `riantr/Workbuddy/moonbit_winappdbg`: `win32_shim.c` declares `__declspec(align(16)) CONTEXT ctx;`, the front end failed there with "Unexpected token KwDeclspec", and the whole file — **730** lines — got no IR analysis at all. And since **0.4.12** the **macros** are expanded before either front end reads the file: `libs/c-preproc` expands the object-like and function-like macros, the `#` and `##` operators and the variadic tail, removes the directives, and keeps the **line count** of the file, so both front ends read the same program and a finding still points at the line the developer has to look at. MEASURED on `riantr/moonbit_openssh@0.2.4` (68 C/H files): before it, **5** failed to parse at all — a macro that expands to a statement is an incomplete statement — and the other **63** carried syntax errors; after it, **68** of **68** parse and **none** carries a warning. The platform C preprocessor (`gcc -E`) is still NOT run, so a macro that lives in an **included header** is not expanded: a real limit, stated rather than implied. The two IR rules are about the **pointer value**, not about the name: `C009` (unchecked `malloc`) and `C010` (use after `free`) follow that value through the CFG — a `NULL` comparison on a path that reaches the use cancels the finding, **and so does its negation, `if (!p)`: for a pointer that is the same check written the other way round**, **and so does the plain truthiness test, `if (p)`: C compares a pointer with null implicitly when it is used as a condition, so the comparison is never written down**, `free(p); return NULL;` is not a use after free, and `*out = malloc(...)` is an unchecked result even though the pointer is in no local variable. Every statement's instructions carry **that statement's own location**, so a finding points at the line of the code it is about — an allocation inside a `return` included. Two limits stay: an IR finding carries no snippet, so the per-`(path, fingerprint)` dedupe leaves **one** finding per file and rule. The same collapse happens to a tree-sitter rule whose **primary capture is a constant** — `MB008`'s is the string `"C"`, `MB001`'s is `@process`, `MB002`'s is `@fs`, `JS001`'s is `eval` — so the second and later occurrences in one file are dropped. The tree-sitter C grammar is a **separate** vendored component, but it reads the **same** preprocessed text as the MCIL front end, so the two cannot disagree about what the program is. The IR pass exists on `native` and `wasm` only. |
@@ -899,7 +918,7 @@ fixed order, and CI runs the very same script.
 | 5 | `moon test` — **all four backends** |
 | 6 | `moon fmt --check` + the Mermaid syntax of this README's diagrams |
 | 7 | rules-validate acceptance (exit codes 0 / 2, with line and column diagnostics) |
-| 8 | cram end-to-end (**37 cases**) |
+| 8 | cram end-to-end (**41 cases**) |
 | 9 | the golden rule pack check (86 rules, detection ≥ 90 %, false positives ≤ 10 %) |
 | 10 | the line coverage gate (`libs/**` aggregate ≥ 90 %, every file ≥ 75 %) |
 | 11 | shard equivalence (the merged report is **byte-identical** to a single run) |
@@ -909,9 +928,9 @@ fixed order, and CI runs the very same script.
 
 Measured on the current tree: `scripts/check_golden.py` reports a **detection
 rate of 100 % (86/86) and a false-positive rate of 0 %** on the negative
-cases. The coverage gate: `libs/**` aggregates **92.4 %** (2782/3012, floor
-90 %) and every file is ≥ 75 % (floor 75 %). The unit suite is **393 / 393** on
-`native` and `wasm`, **317 / 317** on `js` and **316 / 316** on `wasm-gc`;
+cases. The coverage gate: `libs/**` aggregates **92.3 %** (2917/3162, floor
+90 %) and every file is ≥ 75 % (floor 75 %). The unit suite is **407 / 407** on
+`native` and `wasm`, **330 / 330** on `js` and **329 / 329** on `wasm-gc`;
 `moon check` is **330 / 330 / 11 / 10 warnings and 0 errors** on the four
 backends.
 
@@ -928,7 +947,14 @@ checkable rather than asserted: **20** macro tests and **35** branch tests in
 `src/command/destination_test.mbt`, and **2** in `libs/lang-c/analyze_test.mbt`
 — **64** exactly, which is `393 − 329`. The two `lang-c` tests are not part of
 the `js` and `wasm-gc` suites, so those two read `255 + 62 = 317` and
-`254 + 62 = 316`.
+`254 + 62 = 316`. The post-0.4.14 QA round adds **14**: **4** taint
+declaration-source tests (the MoonBit declaration/local cases, the Python
+`keyword_argument` case and the parameter case), **5** literate-extraction
+tests, **1** registry `.mbt.md` test, **1** orchestrator literate test, **1**
+rule `snippet_capture` parse test, **1** query-engine `snippet_capture` test
+and **1** Markdown confidence-note test — **14** exactly, which is `407 − 393`.
+The orchestrator test is filesystem-side and not part of the `js` and
+`wasm-gc` suites, so those two read `317 + 13 = 330` and `316 + 13 = 329`.
 
 Steps 4 and 5 run all four backends because the module declares four backends
 in `moon.mod` — **a backend that does not compile is a backend the
@@ -1012,12 +1038,13 @@ endings and the registry serves the blobs as they are.
   are not analyzed at all, and the 3 findings are 3 files — a second unchecked
   `malloc` in `triple_check/sha256/main.c` is **not** reported, because an IR
   finding carries no snippet and the dedupe is per `(path, fingerprint)`.
-- **The same collapse happens to a tree-sitter rule whose primary capture is a
+- **The same collapse happens to a tree-sitter rule whose snippet capture is a
   constant, and it is not limited to the C rules.** The fingerprint is
-  `sha256(rule_id + "|" + snippet)` and the snippet is the primary capture, so
-  a rule that captures a **constant** gives every one of its findings in a file
-  the same fingerprint, and the dedupe keeps **one** of them — the **strongest
-  claim** in the group, and the first in the file when the claims are equal.
+  `sha256(rule_id + "|" + snippet)` and the snippet is the primary capture
+  unless the rule names a `snippet_capture`, so a rule that captures a
+  **constant** gives every one of its findings in a file the same fingerprint,
+  and the dedupe keeps **one** of them — the **strongest claim** in the group,
+  and the first in the file when the claims are equal.
   MEASURED on the **67**-tree Workbuddy sweep of the 12-06 round, with the
   **0.4.8** rule pack:
   `MB008` (`extern "C"`, snippet `"C"`) matched
@@ -1028,10 +1055,14 @@ endings and the registry serves the blobs as they are.
   times in **1** file and reported **one**. The cost is a real false negative
   and not only a count: `moonbit_EMET/cmd/emetctl/main.mbt` reads **two**
   user-supplied paths — `@fs.read_file(args[1])` and `@fs.read_file(args[2])` —
-  and only the first is ever reported. The fingerprint itself is left as it is,
-  because the baseline comparison depends on it: `--baseline` matches on the
-  fingerprint so that a formatting-only edit is not a new finding, and that is
-  a separate decision from the dedupe's.
+  and only the first is ever reported **under that pack**. `MB002` is the rule
+  repaired since: it carries `"snippet_capture": "call"`, so the snippet is the
+  call text (`@fs.read_file(args[1])` against `@fs.read_file(args[2])`), the
+  two reads no longer share a fingerprint, and a scan reports both. `MB008`
+  and `MB001` still have a constant snippet; for them the fingerprint is left
+  as it is, because the baseline comparison depends on it: `--baseline` matches
+  on the fingerprint so that a formatting-only edit is not a new finding, and
+  that is a separate decision from the dedupe's.
 - **A second tree, measured on `riantr/moonbit_openssl@0.1.0`, shows what the
   front end still cannot do.** That tree has **3** C/H files, and the scanner
   reports **11** parse warnings on them, and they split **2** MCIL front-end

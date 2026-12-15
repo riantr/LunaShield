@@ -86,7 +86,21 @@ test "registry: every registration can be installed into a parser" {
 ///|
 test "registry: all_extensions lists every extension in registration order" {
   assert_eq(@lang-registry.all_extensions(), [
-    "js", "jsx", "mjs", "cjs", "ts", "tsx", "py", "java", "json", "mbt", "cs", "go",
-    "rs", "php", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx",
+    "js", "jsx", "mjs", "cjs", "ts", "tsx", "py", "java", "json", "mbt", "mbt.md",
+    "cs", "go", "rs", "php", "c", "h", "cpp", "cc", "cxx", "hpp", "hh", "hxx",
   ])
+}
+
+///|
+test "registry: literate .mbt.md resolves to moonbit, plain .md does not" {
+  assert_eq(@lang-registry.extension_of("docs/README.mbt.md"), Some("mbt.md"))
+  assert_eq(
+    @lang-registry.spec_by_path("docs/README.mbt.md").unwrap().id,
+    "moonbit",
+  )
+  assert_eq(@lang-registry.spec_by_path("README.MBT.MD").unwrap().id, "moonbit")
+  assert_eq(@lang-registry.extension_of("README.md"), Some("md"))
+  assert_true(@lang-registry.spec_by_path("README.md") is None)
+  assert_eq(@lang-registry.extension_of(".mbt.md"), Some("md"))
+  assert_true(@lang-registry.spec_by_path(".mbt.md") is None)
 }

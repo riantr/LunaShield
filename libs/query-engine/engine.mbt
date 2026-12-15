@@ -231,6 +231,18 @@ pub fn run_rules(
               let (n, name) = pair
               captures.set(name, @parser.text_of_node(n, parsed.source))
             }
+            // The snippet is a NAMED capture when the rule names one. The
+            // primary location stays the lowest-index capture, because the
+            // taint analysis finds the enclosing flow by its byte offset --
+            // moving the primary would change what the analysis confirms.
+            let snippet = if rule.snippet_capture.length() == 0 {
+              @parser.text_of_node(node, parsed.source)
+            } else {
+              match captures.get(rule.snippet_capture) {
+                Some(text) => text
+                None => @parser.text_of_node(node, parsed.source)
+              }
+            }
             hits.push({
               rule_id: rule.id,
               language: parsed.language,
@@ -239,7 +251,7 @@ pub fn run_rules(
               owasp: rule.owasp,
               message: rule.message,
               primary: @parser.loc_of_node(parsed.path, node),
-              snippet: @parser.text_of_node(node, parsed.source),
+              snippet,
               captures,
               taint: @core.NotApplicable,
             })

@@ -27,6 +27,7 @@ fn eval_rule() -> @rule.Rule {
     ],
     message: "Dynamic code execution via eval()",
     enabled: true,
+    snippet_capture: "",
   }
 }
 
@@ -192,6 +193,7 @@ fn eval_rule_ignore_case() -> @rule.Rule {
     ],
     message: "case-insensitive dynamic code execution",
     enabled: true,
+    snippet_capture: "",
   }
 }
 
@@ -272,6 +274,7 @@ test "run_rules: disabled and other-language rules are skipped" {
     predicates: [],
     message: "disabled rule",
     enabled: false,
+    snippet_capture: "",
   }
   let python_rule = @rule.Rule::{
     id: "PY001",
@@ -283,6 +286,7 @@ test "run_rules: disabled and other-language rules are skipped" {
     predicates: [],
     message: "python rule",
     enabled: true,
+    snippet_capture: "",
   }
   let result = @query-engine.run_rules(parsed, [disabled, python_rule])
   assert_eq(result.hits.length(), 0)
@@ -302,6 +306,7 @@ test "run_rules: broken query is reported as a failure, not a crash" {
     predicates: [],
     message: "broken",
     enabled: true,
+    snippet_capture: "",
   }
   let result = @query-engine.run_rules(parsed, [broken])
   assert_eq(result.hits.length(), 0)
@@ -352,4 +357,23 @@ test "eval_predicates: a missing capture fails closed" {
       Map([("callee", "eval"), ("arg", "req.body")]),
     ),
   )
+}
+
+///|
+test "run_rules: snippet_capture makes the snippet the named capture" {
+  let base = eval_rule()
+  let rule = { ..base, snippet_capture: "call", }
+  let parsed = parse_js("eval(userInput);\n")
+  let result = @query-engine.run_rules(parsed, [rule])
+  assert_eq(result.hits.length(), 1)
+  let hit = result.hits[0]
+  assert_eq(hit.snippet, "eval(userInput)")
+  assert_eq(hit.primary.line, 1)
+  assert_eq(hit.primary.column, 1)
+  // A different argument expression is a different snippet, so the two
+  // findings no longer share one fingerprint.
+  let other = @query-engine.run_rules(parse_js("eval(other);\n"), [rule])
+  assert_eq(other.hits.length(), 1)
+  assert_eq(other.hits[0].snippet, "eval(other)")
+  assert_true(other.hits[0].snippet != hit.snippet)
 }

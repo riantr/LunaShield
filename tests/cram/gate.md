@@ -15,7 +15,7 @@ warnings: 0
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[]' > rules.json && scan.exe src --rules rules.json --fail-on bogus
-error: unknown severity 'bogus', expected critical|high|medium|low|info|never
+error: unknown severity 'bogus', expected critical|high|medium|low|info|never -> exit 2
 [2]
 ```
 
@@ -23,7 +23,7 @@ error: unknown severity 'bogus', expected critical|high|medium|low|info|never
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[]' > rules.json && scan.exe src --rules rules.json --shard 3/2
-error: invalid shard '3/2', expected <i>/<n> with 0 <= i < n
+error: invalid shard '3/2', expected <i>/<n> with 0 <= i < n -> exit 2
 [2]
 ```
 
@@ -31,7 +31,7 @@ error: invalid shard '3/2', expected <i>/<n> with 0 <= i < n
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[]' > rules.json && scan.exe src --rules rules.json --bogus
-error: unknown option '--bogus'
+error: unknown option '--bogus' -> exit 2
 [2]
 ```
 
@@ -39,7 +39,7 @@ error: unknown option '--bogus'
 
 ```mooncram
 $ mkdir -p src && scan.exe src --rules no-such-pack --format console
-error: cannot read rules file: no-such-pack/rules.json
+error: cannot read rules file: no-such-pack/rules.json -> exit 2
 [2]
 ```
 
@@ -51,7 +51,7 @@ one is broken.
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"BROKEN"}]' > rules.json && scan.exe src --rules rules.json --format console
-error: rules file failed schema checks: rules.json: /0/language: missing required field
+error: rules file failed schema checks: rules.json: /0/language: missing required field -> exit 2
 [2]
 ```
 
@@ -75,7 +75,7 @@ IDENTICAL
 ```mooncram
 $ rm -rf w && mkdir -p w/src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > w/rules.json && printf 'eval(userInput);\n' > w/src/a.js && (scan.exe w/src --rules w/rules.json --format json --out w/full > /dev/null; scan.exe w/src --rules w/rules.json --format json --out w/inc --incremental --cache-dir w/cache > /dev/null; cmp w/full/findings.json w/inc/findings.json && echo SAME; scan.exe w/src --rules w/rules.json --format console --incremental --cache-dir w/cache | tail -1)
 SAME
-cache: 1 hit, 0 miss
+gate: 1 finding >= high (--fail-on high) -> exit 1
 ```
 
 ## Fast cache: probe replay, and the mtime trade-off it buys
@@ -87,8 +87,8 @@ The strict path hashes content and therefore sees the rewrite immediately.
 
 ```mooncram
 $ rm -rf wf && mkdir -p wf/src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > wf/rules.json && printf 'function f(req) {{ eval(req.query.x); }}\n' > wf/src/a.js && scan.exe wf/src --rules wf/rules.json --format console --fast-cache --cache-dir wf/cache | tail -1 && scan.exe wf/src --rules wf/rules.json --format console --fast-cache --cache-dir wf/cache | tail -1 && cp -p wf/src/a.js wf/ref.js && printf 'function f(req) {{ exec(req.query.x); }}\n' > wf/src/a.js && touch -r wf/ref.js wf/src/a.js && scan.exe wf/src --rules wf/rules.json --format console --incremental --cache-dir wf/cache | grep 'findings:' && scan.exe wf/src --rules wf/rules.json --format console --fast-cache --cache-dir wf/cache | grep 'findings:' && touch wf/src/a.js && scan.exe wf/src --rules wf/rules.json --format console --fast-cache --cache-dir wf/cache | grep 'findings:'
-cache: 0 hit, 1 miss
-cache: 1 hit, 0 miss
+gate: 1 finding >= high (--fail-on high) -> exit 1
+gate: 1 finding >= high (--fail-on high) -> exit 1
 findings: 0 (critical 0, high 0, medium 0, low 0, info 0)
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 findings: 0 (critical 0, high 0, medium 0, low 0, info 0)

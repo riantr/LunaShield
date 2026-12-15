@@ -10,7 +10,7 @@ fn fail(path : String, message : String) -> Unit raise RuleError {
 fn rule_keys() -> Array[String] {
   [
     "id", "language", "severity", "cwe", "owasp", "query", "predicates", "message",
-    "enabled",
+    "enabled", "snippet_capture",
   ]
 }
 
@@ -182,6 +182,7 @@ pub fn parse_rule(
       predicates: [],
       message: "",
       enabled: false,
+      snippet_capture: "",
     }
   }
   reject_unknown_keys(obj, rule_keys(), base_path)
@@ -207,6 +208,10 @@ pub fn parse_rule(
     Some(_) => get_bool_field(obj, "enabled", base_path)
     None => true
   }
+  let snippet_capture = match obj.get("snippet_capture") {
+    Some(_) => get_string(obj, "snippet_capture", base_path)
+    None => ""
+  }
 
   let predicates_value = get_required(obj, "predicates", base_path)
   guard predicates_value is @json.Array(parr) else {
@@ -221,6 +226,7 @@ pub fn parse_rule(
       predicates: [],
       message,
       enabled,
+      snippet_capture,
     }
   }
   let predicates : Array[PredicateSpec] = []
@@ -240,6 +246,7 @@ pub fn parse_rule(
     predicates,
     message,
     enabled,
+    snippet_capture,
   }
 }
 

@@ -617,6 +617,81 @@ fn collect_aliases(
 }
 
 ///|
+/// Whether the node is the DECLARED NAME of a function or a class -- a name
+/// the program defines, not a value that enters it.
+///
+/// The identifier sources are heuristics over names (`cmd`, `user_path`,
+/// `userInput`), and a declaration's OWN name is not a value: `fn cmd_infer`
+/// declares a function called `cmd_infer`, it does not read attacker input.
+/// MEASURED on riantr/moonbit_causalnex (2026-12-15): the file's functions
+/// are named `cmd_learn` / `cmd_infer` / `cmd_discretise` / `cmd_generate`,
+/// every one of them matched the MoonBit `var_cmd` source, and that anchored
+/// the whole file as "shows an untrusted source" -- so the `@argparse.Matches`
+/// parameter of `cmd_infer` was read as an attacker's value and
+/// `option_or(matches, "graph", "")` -> `@fs.read_file_to_string(graph_path)`
+/// was CONFIRMED (`--taint strict` kept it). The CLI path is the operator's.
+///
+/// What it looks at: MoonBit wraps a function name in `function_identifier`,
+/// C/C++ in `function_declarator`, and the field-named grammars (Python,
+/// JavaScript, Java) put the name in the `name` field of the definition.
+///
+/// The `name` field is read ONLY on a declaration kind. A `name` field is not
+/// a declaration by itself: Python's `keyword_argument` carries one
+/// (`shell=True` -> field `name` is `shell`), and so does Java's
+/// `method_invocation` (the method being CALLED). MEASURED 2026-12-09: with
+/// the `name` field read on every parent, the Python `shell_flag` source in
+/// `tests/fixtures/PY005/positive.py` (`subprocess.run(cmd, shell=True)`) was
+/// read as a declaration, the sink lost its source, and `--taint strict`
+/// pruned a declared positive -- gate step 11 failed with
+/// "strict pruned declared positives: ['PY005/positive.py']".
+fn is_declaration_name(node : @treesitter.Node) -> Bool {
+  match node.parent() {
+    None => false
+    Some(parent) => {
+      let kind = parent.kind()
+      if kind == "function_identifier" || kind == "function_declarator" {
+        return true
+      }
+      if !is_declaration_kind(kind) {
+        return false
+      }
+      match parent.child_by_field_name("name") {
+        Some(name) =>
+          name.start_byte() == node.start_byte() &&
+          name.end_byte() == node.end_byte()
+        None => false
+      }
+    }
+  }
+}
+
+///|
+/// Whether a node kind DECLARES something (a function, method, class, type,
+/// struct, enum, interface, trait, constructor, record). Only on such a node
+/// does the `name` field name a declaration.
+fn is_declaration_kind(kind : String) -> Bool {
+  // Java spells a method call `method_invocation` and gives it a `name` field
+  // -- the callee, not a declaration.
+  if kind == "method_invocation" || kind == "method_call" {
+    return false
+  }
+  contains_substring(kind, "function") ||
+  contains_substring(kind, "method") ||
+  contains_substring(kind, "class") ||
+  contains_substring(kind, "constructor") ||
+  contains_substring(kind, "interface") ||
+  contains_substring(kind, "trait") ||
+  contains_substring(kind, "struct") ||
+  contains_substring(kind, "enum") ||
+  contains_substring(kind, "record") ||
+  contains_substring(kind, "type_definition") ||
+  contains_substring(kind, "type_alias") ||
+  contains_substring(kind, "type_item") ||
+  contains_substring(kind, "type_spec") ||
+  contains_substring(kind, "union_specifier")
+}
+
+///|
 /// Walk the function subtree in source order (pre-order DFS) and collect the
 /// events that matter for the approximation.
 fn collect_events(
@@ -633,7 +708,8 @@ fn collect_events(
       (
         rule.text_contains.length() == 0 ||
         contains_substring(text, rule.text_contains)
-      ) {
+      ) &&
+      !is_declaration_name(node) {
       sources.push({
         loc: @parser.loc_of_node(parsed.path, node),
         start: node.start_byte(),

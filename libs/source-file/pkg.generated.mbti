@@ -15,6 +15,8 @@ pub async fn discover(String, Array[String], Array[String], extra_patterns? : Ar
 
 pub fn line_starts(Bytes) -> Array[Int32]
 
+pub fn literate_moonbit(String) -> String
+
 pub fn loc_at_offset(String, Bytes, Int32) -> @core-model.SourceLoc
 
 pub async fn read_source(String, Int32) -> ReadOutcome

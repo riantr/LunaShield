@@ -32,29 +32,31 @@ pub fn run_sync(args : Array[String]) -> Unit {
     if parse_coordinate(opts.config.root) is Some(_) {
       println(
         "error: this backend has no filesystem or process access, so a " +
-        "module coordinate cannot be fetched; pass the sources with --source",
+        "module coordinate cannot be fetched; pass the sources with --source -> exit 2",
       )
       @env.exit(2)
     }
     println(
       "error: this backend has no filesystem, so a directory cannot be " +
-      "scanned; pass the sources with --source",
+      "scanned; pass the sources with --source -> exit 2",
     )
     @env.exit(2)
   }
   guard opts.rules_path.length() == 0 else {
     println(
       "error: --rules needs a filesystem; this backend has none, and the " +
-      "embedded rule pack is the only pack it can use",
+      "embedded rule pack is the only pack it can use -> exit 2",
     )
     @env.exit(2)
   }
   guard opts.out_dir.length() == 0 else {
-    println("error: --out needs a filesystem; this backend has none")
+    println("error: --out needs a filesystem; this backend has none -> exit 2")
     @env.exit(2)
   }
   guard opts.baseline_path.length() == 0 else {
-    println("error: --baseline needs a filesystem; this backend has none")
+    println(
+      "error: --baseline needs a filesystem; this backend has none -> exit 2",
+    )
     @env.exit(2)
   }
   // ONE failure can reach this backend, and it is `ScanError`. The other
@@ -64,7 +66,7 @@ pub fn run_sync(args : Array[String]) -> Unit {
   // catch-all arm here would be dead code, and the compiler says so.
   let outcome = scan_inline(opts) catch {
     @orchestrator.ScanError(message~) => {
-      println("error: \{message}")
+      println("error: \{message} -> exit 2")
       @env.exit(2)
     }
   }
@@ -83,6 +85,9 @@ pub fn run_sync(args : Array[String]) -> Unit {
     println(entry.text)
   }
   if gated(opts, outcome.result) {
+    if opts.config.formats.contains("console") {
+      println(gate_message(opts, outcome.result))
+    }
     @env.exit(1)
   }
   @env.exit(0)

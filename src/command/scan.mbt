@@ -66,7 +66,7 @@ fn usage() -> String {
 
 ///|
 fn[T] fail(message : String) -> T {
-  println("error: \{message}")
+  println("error: \{message} -> exit 2")
   @env.exit(2)
 }
 
@@ -383,6 +383,7 @@ fn parse_args(raw : Array[String]) -> Opts {
   } else {
     guard root.length() > 0 else {
       println(usage())
+      println("error: missing scan target -> exit 2")
       @env.exit(2)
     }
   }
@@ -559,4 +560,45 @@ fn gated(opts : Opts, result : @core.ScanResult) -> Bool {
     }
   }
   false
+}
+
+///|
+/// How many findings trip the gate, for the line that says so.
+fn gated_count(opts : Opts, result : @core.ScanResult) -> Int32 {
+  let mut n = 0
+  for f in result.findings {
+    if @config.meets_fail_on(opts.config, f.severity) {
+      n += 1
+    }
+  }
+  n
+}
+
+///|
+/// The threshold `--fail-on` named, spelled the way the option spells it.
+fn fail_on_name(opts : Opts) -> String {
+  match opts.config.fail_on {
+    Never => "never"
+    Threshold(sev) => @core.severity_name(sev)
+  }
+}
+
+///|
+/// The line that says WHICH gate tripped, for a CI log that only shows the
+/// exit code: `gate: 3 findings >= high (--fail-on high) -> exit 1`.
+/// Built from the same `meets_fail_on` predicate as `gated`, so the line
+/// cannot name a threshold the exit code did not use.
+fn gate_message(opts : Opts, result : @core.ScanResult) -> String {
+  let n = gated_count(opts, result)
+  let noun = if n == 1 { "finding" } else { "findings" }
+  let threshold = fail_on_name(opts)
+  "gate: " +
+  n.to_string() +
+  " " +
+  noun +
+  " >= " +
+  threshold +
+  " (--fail-on " +
+  threshold +
+  ") -> exit 1"
 }
