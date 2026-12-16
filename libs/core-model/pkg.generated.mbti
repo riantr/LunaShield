@@ -25,6 +25,8 @@ pub fn severity_name(Severity) -> String
 
 pub fn severity_rank(Severity) -> Int32
 
+pub fn taint_verdict_from_string(String) -> TaintVerdict?
+
 pub fn verdict_name(TaintVerdict) -> String
 
 // Errors
@@ -58,6 +60,7 @@ pub(all) struct Finding {
   snippet : String
   fingerprint : String
   baseline_state : BaselineState
+  taint_verdict : TaintVerdict
 }
 
 #derive(Eq, @debug.Debug)
@@ -82,11 +85,29 @@ pub(all) struct RawHit {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct RefutedFinding {
+  rule_id : String
+  severity : Severity
+  confidence : Confidence
+  trust : String
+  reason : String
+  primary : SourceLoc
+  message : String
+  snippet : String
+  fingerprint : String
+  detail : String
+  pruned : Bool
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct ScanResult {
   findings : Array[Finding]
   warnings : Array[ParseWarning]
   skipped_files : Array[String]
   stats : ScanStats
+  refuted_findings : Array[RefutedFinding]
+  suppressed_findings : Array[SuppressedFinding]
+  baseline_suppressed : Int32
 }
 
 #derive(Eq, @debug.Debug)
@@ -117,10 +138,20 @@ pub(all) struct SourceLoc {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SuppressedFinding {
+  rule_id : String
+  severity : Severity
+  primary : SourceLoc
+  directive : String
+  reason : String
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum TaintVerdict {
   Confirmed
   Sanitized
   NoSource
+  Unresolved
   NotApplicable
 }
 

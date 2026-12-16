@@ -116,3 +116,29 @@ test "report context: a source root that already carries the prefix is left alon
 test "report context: an empty source root stays empty" {
   assert_eq(@report.display_root(""), "")
 }
+
+///|
+test "report context: moon.mod version is parsed from a manifest" {
+  assert_eq(
+    @report.moon_mod_version("name = \"x/foo\"\nversion = \"0.4.15\"\n"),
+    "0.4.15",
+  )
+  // CRLF, tabs and surrounding whitespace are accepted: the manifest may
+  // have been checked out on Windows or formatted with another convention.
+  assert_eq(
+    @report.moon_mod_version("  version\t=\t\"1.2.3-rc1\"\r\n"),
+    "1.2.3-rc1",
+  )
+}
+
+///|
+test "report context: a manifest without a usable version yields the empty string" {
+  assert_eq(@report.moon_mod_version(""), "")
+  assert_eq(@report.moon_mod_version("name = \"x/foo\"\n"), "")
+  // A line that starts with `version` but is not an assignment is not one.
+  assert_eq(@report.moon_mod_version("versioning = \"1.0.0\"\n"), "")
+  // A value that is not a quoted string, or has no closing quote, is not
+  // guessed at.
+  assert_eq(@report.moon_mod_version("version = 1.0.0\n"), "")
+  assert_eq(@report.moon_mod_version("version = \"1.0.0\n"), "")
+}

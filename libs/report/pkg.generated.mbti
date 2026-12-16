@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub const ANALYZER_VERSION : String = "0.4.15"
+pub const ANALYZER_VERSION : String = "0.4.16"
 
 pub const INLINE_PINNING : String = "inline sources; no version to pin"
 
@@ -28,13 +28,21 @@ pub fn empty_context() -> ReportContext
 
 pub fn language_of(ReportContext, String) -> String
 
+pub fn moon_mod_version(String) -> String
+
 pub fn relativize_path(String, String) -> String
 
 pub fn render_console(@core-model.ScanResult) -> String
 
+pub fn render_console_with(@core-model.ScanResult, ReportContext) -> String
+
 pub fn render_html(@core-model.ScanResult) -> String
 
 pub fn render_json(@core-model.ScanResult) -> String
+
+pub fn render_json_ctx(@core-model.ScanResult, ReportContext) -> String
+
+pub fn render_json_with(@core-model.ScanResult, Bool) -> String
 
 pub fn render_junit(@core-model.ScanResult) -> String
 
@@ -43,6 +51,12 @@ pub fn render_markdown(@core-model.ScanResult, ReportContext) -> String
 pub fn render_sarif(@core-model.ScanResult) -> String
 
 pub fn report_dto(@core-model.ScanResult) -> ReportDto
+
+pub fn report_dto_ctx(@core-model.ScanResult, ReportContext) -> ReportDto
+
+pub fn report_dto_with_skipped(@core-model.ScanResult) -> ReportDtoWithSkipped
+
+pub fn report_dto_with_skipped_ctx(@core-model.ScanResult, ReportContext) -> ReportDtoWithSkipped
 
 pub fn reporter_for(String) -> &Reporter?
 
@@ -58,16 +72,32 @@ pub struct ConsoleReporter {
 pub impl Reporter for ConsoleReporter
 
 #derive(@json.ToJson)
+pub(all) struct ExtensionCountDto {
+  extension : String
+  count : Int32
+}
+
+#derive(@json.ToJson)
 pub(all) struct FindingDto {
   rule_id : String
   severity : String
   confidence : String
+  taint_verdict : String
   cwe : Array[Int32]
   owasp : Array[String]
   primary : LocDto
   message : String
   snippet : String
   fingerprint : String
+}
+
+#derive(@json.ToJson)
+pub(all) struct GateDto {
+  fail_on : String
+  fail_on_confidence : String
+  findings : Int32
+  fired : Bool
+  exit_code : Int32
 }
 
 pub struct HtmlReporter {
@@ -81,6 +111,12 @@ pub impl Reporter for JsonReporter
 pub struct JunitReporter {
 }
 pub impl Reporter for JunitReporter
+
+#derive(@json.ToJson)
+pub(all) struct LanguageCountDto {
+  language : String
+  files : Int32
+}
 
 #derive(@json.ToJson)
 pub(all) struct LocDto {
@@ -103,6 +139,27 @@ pub(all) enum Pinning {
   Inline
 }
 
+#derive(@json.ToJson)
+pub(all) struct ReasonCountDto {
+  reason : String
+  count : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct RefutedFindingDto {
+  rule_id : String
+  severity : String
+  confidence : String
+  trust : String
+  reason : String
+  primary : LocDto
+  message : String
+  snippet : String
+  fingerprint : String
+  detail : String
+  pruned : Bool
+}
+
 pub(all) struct ReportContext {
   target : String
   source_root : String
@@ -111,15 +168,53 @@ pub(all) struct ReportContext {
   rule_pack : String
   taint_mode : String
   rule_languages : Map[String, String]
+  rule_count : Int32
+  rules_sha256 : String
+  tree_version : String
+  scanned_by_language : Array[(String, Int32)]
+  gate_fail_on : String
+  gate_min_confidence : String
+  gate_findings : Int32
+  gate_fired : Bool
   reproduce : String
+  list_skipped : Bool
+  show_refuted : Bool
 }
 
 #derive(@json.ToJson)
 pub(all) struct ReportDto {
   version : String
+  taint_mode : String
+  rules_sha256 : String
+  rules_count : Int32
+  target_version : String
+  gate : GateDto
+  stats : StatsDto
+  warnings : Array[WarningDto]
+  skipped_by_reason : Array[ReasonCountDto]
+  unregistered_by_extension : Array[ExtensionCountDto]
+  scanned_by_language : Array[LanguageCountDto]
+  refuted_findings : Array[RefutedFindingDto]
+  suppressed_findings : Array[SuppressedFindingDto]
+  findings : Array[FindingDto]
+}
+
+#derive(@json.ToJson)
+pub(all) struct ReportDtoWithSkipped {
+  version : String
+  taint_mode : String
+  rules_sha256 : String
+  rules_count : Int32
+  target_version : String
+  gate : GateDto
   stats : StatsDto
   warnings : Array[WarningDto]
   skipped_files : Array[String]
+  skipped_by_reason : Array[ReasonCountDto]
+  unregistered_by_extension : Array[ExtensionCountDto]
+  scanned_by_language : Array[LanguageCountDto]
+  refuted_findings : Array[RefutedFindingDto]
+  suppressed_findings : Array[SuppressedFindingDto]
   findings : Array[FindingDto]
 }
 
@@ -133,6 +228,28 @@ pub(all) struct StatsDto {
   files_skipped : Int32
   bytes_scanned : Int32
   raw_hits : Int32
+  baseline_suppressed : Int32
+  suppressed : Int32
+  findings : Int32
+  critical : Int32
+  high : Int32
+  medium : Int32
+  low : Int32
+  info : Int32
+  confirmed : Int32
+  refuted : Int32
+  unverified : Int32
+  refuted_pruned : Int32
+  parse_warnings : Int32
+}
+
+#derive(@json.ToJson)
+pub(all) struct SuppressedFindingDto {
+  rule_id : String
+  severity : String
+  primary : LocDto
+  directive : String
+  reason : String
 }
 
 #derive(@json.ToJson)

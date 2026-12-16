@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.4.15`, and its license is **MIT** (the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.4.16`, and its license is **MIT** (the
   `LICENSE` file, and `license = "MIT"` in `moon.mod` — the registry shows that field next to the
   package, so the two have to agree). The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
@@ -129,7 +129,7 @@ once in `src/command/args.mbt`. Do not hardcode an index.
   live — the text expander and any other reader of the macros use the same
   pieces, so a rule about how a macro expands cannot be true in one place and
   false in another
-- `rulepacks/official` — the 86-rule pack (generated) + the embedded constants + the runtime SHA-256 self-check
+- `rulepacks/official` — the 87-rule pack (generated) + the embedded constants + the runtime SHA-256 self-check
 - `scripts/` — acceptance gates and benchmarks; `scripts/qa/` — measurement helpers (e.g.
   `wasm_imports.mjs`, which reads a wasm artifact's import section; and the taint
   **probe corpus** under `scripts/qa/taint/`, which drives the analysis with the REAL
@@ -163,7 +163,7 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
 - Types that cross layer boundaries belong in `libs/core-model`, not in the layer that produces them
 - Warnings do not fail the build in this toolchain: `moon check` and `moon test` exit 0 on
   `deprecated`, `deprecated_syntax` and `unused_package` warnings. The tree carries many of them today —
-  read the warning output and do not add new ones. The baseline is **330 warnings / 0 errors** on
+  read the warning output and do not add new ones. The baseline is **329 warnings / 0 errors** on
   `native` and `wasm`, **11 on `js` and 10 on `wasm-gc`** (measured, not assumed). It was 331 until
   0.4.3: the MCIL `#define` rewrite dropped one `not(...)` deprecation on the way.
 - Rule knowledge lives in data (`rulepacks/official/rules.json`, `taint.json`), never hardcoded in source
@@ -181,12 +181,30 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   is worth nothing in a terminal. With no `--out` it lands in the current directory **only
   when the current directory is outside the tree being scanned**; when it is inside,
   `src/command/destination.mbt` sends it to the system's TEMP directory
-  (`%TEMP%/lunashield/<tree>/`) instead, and stdout says where it went and why. It NEVER
+  (`%TEMP%/lunashield/<tree>/`) instead, and stdout says where it went and why. An inline
+  `--source` scan has no scanned tree, but it also NEVER writes into the caller's cwd by
+  default: it goes to `%TEMP%/lunashield/inline/findings.md` with its own note. It NEVER
   lands in the tree that was scanned: a scanner that writes into the tree it just read has
   changed it, and the next scan reads a different tree. The other file formats go to stdout
   without `--out`.
   The backends with no filesystem (`js`, `wasm-gc`) are the exception: there the report
   goes to stdout, because there is nowhere else for it to go.
+- The console headline is a **scope statement**, not a bare zero: `files: N scanned,
+  M skipped, K raw hits, B bytes`, `rules: N enabled` (when the run context knows the
+  rule count), `skipped_by_reason`, and `confidence: N confirmed, R refuted, U
+  unverified`. Operator exclusions (`--ignore` / `--exclude`) are `excluded-by-operator`
+  and distinct from `.gitignore` / `.sastignore` matches (`ignored`); `--exclude <dir>`
+  prunes the walk and records the directory itself as one audit entry. Dependency/build
+  directories (including `.repos`) are excluded by name and contribute no skip.
+- A **single-file target** is scanned directly (`io_root` is its parent, report path is
+  the basename). If no registered language claims it, `--lang` excludes it, or the file
+  itself is skipped (binary/invalid-UTF-8/too-large/unreadable), the scan raises
+  `ScanError` -> exit 2 rather than silently skipping it as a 0-scanned clean run.
+- `--self-check` (CLI, all four backends, no target/filesystem) runs five planted
+  positive controls (one per rule family) and one safe negative control against the
+  embedded pack: exit 0 when all controls behave, exit 3 when one fails (internal
+  failure, not a gate hit), exit 2 when combined with a target/`--source`/`--rules`.
+  Report §10's reproduce command pins `@<ANALYZER_VERSION>` instead of `@latest`.
 - Finding text is **untrusted input**. A `|` in a snippet breaks a table row and a `<script>`
   in a snippet becomes live HTML in a Markdown viewer, so the table cells and the Mermaid
   labels are escaped SEPARATELY (they have different rules: `&#96;`/`&lt;` versus
@@ -267,7 +285,7 @@ that breaks the other side is a change that needs saying out loud.
 
 ## Rule pack — generated, not hand-edited
 
-- `scripts/gen_rulepack.py` holds the 86 rule definitions and **generates** `rulepacks/official/rules.json`,
+- `scripts/gen_rulepack.py` holds the 87 rule definitions and **generates** `rulepacks/official/rules.json`,
   `rulepacks/official/manifest.json`, `rulepacks/official/embedded.mbt`, and every
   `tests/fixtures/<RULE_ID>/{positive,negative,expected.json}`
 - `python scripts/gen_rulepack.py --check` fails if any generated file drifts — after editing a rule,
@@ -346,7 +364,7 @@ that breaks the other side is a change that needs saying out loud.
   `Server status: 202 Accepted`, and the registry index still held **16** versions afterwards with no
   0.4.9 among them, so the dry run does NOT create a release
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.15`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.16`
 
 ## PR & commit conventions
 

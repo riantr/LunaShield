@@ -12,7 +12,12 @@
 /// written by the earlier schema would replay the old "always High" default.
 /// Bumped to 3 in S4b-4: entries carry `taint_digest`, which also encodes the
 /// taint mode, so switching `--taint` can never replay results from another mode.
-pub const CACHE_SCHEMA : Int32 = 3
+/// Bumped to 4: findings carry `taint_verdict` and entries carry the refuted
+/// audit list (`refuted_findings`), so an entry written before those fields
+/// existed would replay a report that differs from a full scan.
+/// Bumped to 5: entries carry the suppressed-hit audit list
+/// (`suppressed_findings`), which a cache replay must reproduce exactly.
+pub const CACHE_SCHEMA : Int32 = 5
 
 ///|
 pub const CACHE_FILE_SUFFIX : String = ".json"
@@ -24,6 +29,8 @@ pub(all) struct CachedFinding {
   severity : String
   /// Lowercase confidence name; absent/unknown values fall back to High on load.
   confidence : String
+  /// Lowercase taint verdict name; unknown values fall back to NotApplicable.
+  taint_verdict : String
   cwe : Array[Int32]
   owasp : Array[String]
   message : String
@@ -33,6 +40,43 @@ pub(all) struct CachedFinding {
   line : Int32
   column : Int32
   byte_offset : Int32
+}
+
+///|
+/// A refuted hit as persisted in the per-file cache. Mirrors
+/// `core.RefutedFinding` field for field so a cached replay produces the same
+/// `refuted_findings` list as a fresh scan.
+#derive(@json.ToJson, @json.FromJson)
+pub(all) struct CachedRefutedFinding {
+  rule_id : String
+  severity : String
+  confidence : String
+  trust : String
+  reason : String
+  path : String
+  line : Int32
+  column : Int32
+  byte_offset : Int32
+  message : String
+  snippet : String
+  fingerprint : String
+  detail : String
+  pruned : Bool
+}
+
+///|
+/// A suppressed hit as persisted in the per-file cache. Mirrors
+/// `core.SuppressedFinding` field for field.
+#derive(@json.ToJson, @json.FromJson)
+pub(all) struct CachedSuppressedFinding {
+  rule_id : String
+  severity : String
+  path : String
+  line : Int32
+  column : Int32
+  byte_offset : Int32
+  directive : String
+  reason : String
 }
 
 ///|
@@ -58,6 +102,8 @@ pub(all) struct CacheEntry {
   bytes : Int32
   raw_hits : Int32
   findings : Array[CachedFinding]
+  refuted_findings : Array[CachedRefutedFinding]
+  suppressed_findings : Array[CachedSuppressedFinding]
   warnings : Array[CachedWarning]
 }
 
@@ -100,6 +146,7 @@ pub fn to_cached(f : @core.Finding) -> CachedFinding {
     rule_id: f.rule_id,
     severity: @core.severity_name(f.severity),
     confidence: @core.confidence_name(f.confidence),
+    taint_verdict: @core.verdict_name(f.taint_verdict),
     cwe: f.cwe,
     owasp: f.owasp,
     message: f.message,
@@ -137,6 +184,95 @@ pub fn from_cached(c : CachedFinding) -> @core.Finding {
     snippet: c.snippet,
     fingerprint: c.fingerprint,
     baseline_state: @core.NotCompared,
+    taint_verdict: match @core.taint_verdict_from_string(c.taint_verdict) {
+      Some(v) => v
+      None => @core.NotApplicable
+    },
+  }
+}
+
+///|
+pub fn to_cached_refuted(r : @core.RefutedFinding) -> CachedRefutedFinding {
+  {
+    rule_id: r.rule_id,
+    severity: @core.severity_name(r.severity),
+    confidence: @core.confidence_name(r.confidence),
+    trust: r.trust,
+    reason: r.reason,
+    path: r.primary.path,
+    line: r.primary.line,
+    column: r.primary.column,
+    byte_offset: r.primary.byte_offset,
+    message: r.message,
+    snippet: r.snippet,
+    fingerprint: r.fingerprint,
+    detail: r.detail,
+    pruned: r.pruned,
+  }
+}
+
+///|
+pub fn refuted_from_cached(c : CachedRefutedFinding) -> @core.RefutedFinding {
+  {
+    rule_id: c.rule_id,
+    severity: match @core.severity_from_string(c.severity) {
+      Some(s) => s
+      None => @core.High
+    },
+    confidence: match @core.confidence_from_string(c.confidence) {
+      Some(v) => v
+      None => @core.Low
+    },
+    trust: c.trust,
+    reason: c.reason,
+    primary: {
+      path: c.path,
+      line: c.line,
+      column: c.column,
+      byte_offset: c.byte_offset,
+    },
+    message: c.message,
+    snippet: c.snippet,
+    fingerprint: c.fingerprint,
+    detail: c.detail,
+    pruned: c.pruned,
+  }
+}
+
+///|
+pub fn to_cached_suppressed(
+  s : @core.SuppressedFinding,
+) -> CachedSuppressedFinding {
+  {
+    rule_id: s.rule_id,
+    severity: @core.severity_name(s.severity),
+    path: s.primary.path,
+    line: s.primary.line,
+    column: s.primary.column,
+    byte_offset: s.primary.byte_offset,
+    directive: s.directive,
+    reason: s.reason,
+  }
+}
+
+///|
+pub fn suppressed_from_cached(
+  c : CachedSuppressedFinding,
+) -> @core.SuppressedFinding {
+  {
+    rule_id: c.rule_id,
+    severity: match @core.severity_from_string(c.severity) {
+      Some(s) => s
+      None => @core.High
+    },
+    primary: {
+      path: c.path,
+      line: c.line,
+      column: c.column,
+      byte_offset: c.byte_offset,
+    },
+    directive: c.directive,
+    reason: c.reason,
   }
 }
 
@@ -161,6 +297,8 @@ pub fn make_entry(
   bytes : Int32,
   raw_hits : Int32,
   findings : Array[@core.Finding],
+  refuted_findings : Array[@core.RefutedFinding],
+  suppressed_findings : Array[@core.SuppressedFinding],
   warnings : Array[@core.ParseWarning],
 ) -> CacheEntry {
   {
@@ -173,6 +311,8 @@ pub fn make_entry(
     bytes,
     raw_hits,
     findings: findings.map(to_cached),
+    refuted_findings: refuted_findings.map(to_cached_refuted),
+    suppressed_findings: suppressed_findings.map(to_cached_suppressed),
     warnings: warnings.map(cached_warning),
   }
 }

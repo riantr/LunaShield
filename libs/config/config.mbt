@@ -56,6 +56,10 @@ pub(all) struct ScanConfig {
   formats : Array[String]
   out_dir : String
   fail_on : FailOn
+  /// The weakest confidence that can trip the gate. `Low` is the default, so
+  /// every finding that meets `--fail-on` gates exactly as before;
+  /// `--fail-on-confidence high` (and `--profile ci`) require a strong claim.
+  min_confidence : @core.Confidence
   shard_index : Int32
   shard_total : Int32
   ignore_patterns : Array[String]
@@ -96,6 +100,7 @@ pub fn default_config(root : String) -> ScanConfig {
     formats: ["console", "markdown"],
     out_dir: "",
     fail_on: Threshold(@core.High),
+    min_confidence: @core.Low,
     shard_index: 0,
     shard_total: 1,
     ignore_patterns: [],
@@ -129,6 +134,25 @@ pub fn meets_fail_on(config : ScanConfig, severity : @core.Severity) -> Bool {
     Threshold(threshold) =>
       @core.severity_rank(severity) >= @core.severity_rank(threshold)
   }
+}
+
+///|
+/// Rank a confidence: `High` > `Medium` > `Low`.
+pub fn confidence_rank(c : @core.Confidence) -> Int32 {
+  match c {
+    @core.High => 2
+    @core.Medium => 1
+    @core.Low => 0
+  }
+}
+
+///|
+/// Whether a finding's confidence meets the configured gate.
+pub fn meets_min_confidence(
+  config : ScanConfig,
+  confidence : @core.Confidence,
+) -> Bool {
+  confidence_rank(confidence) >= confidence_rank(config.min_confidence)
 }
 
 ///|

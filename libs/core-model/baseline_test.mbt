@@ -12,6 +12,7 @@ fn fp_finding(fp : String) -> @core-model.Finding {
     snippet: fp,
     fingerprint: fp,
     baseline_state: @core-model.NotCompared,
+    taint_verdict: @core-model.NotApplicable,
   }
 }
 
@@ -28,6 +29,9 @@ fn fp_result(findings : Array[@core-model.Finding]) -> @core-model.ScanResult {
       raw_hits: findings.length().to_int(),
       duration_ms: 0,
     },
+    refuted_findings: [],
+    suppressed_findings: [],
+    baseline_suppressed: 0,
   }
 }
 

@@ -45,6 +45,37 @@ pub(all) struct Finding {
   /// Relation to an optional baseline scan. `NotCompared` when no baseline was
   /// supplied, so existing reports stay byte-for-byte unchanged.
   baseline_state : BaselineState
+  /// Verdict of the optional taint stage. `NotApplicable` when taint analysis
+  /// did not run or the rule is not a taint sink; in `--taint report` /
+  /// `strict` this is the verdict that produced `confidence`.
+  taint_verdict : TaintVerdict
+}
+
+///|
+/// A hit the taint analysis refuted. This is the audit record behind
+/// `refuted_findings`: in `--taint strict` it describes what was PRUNED; in
+/// `--taint report` and in the read-only default preview it describes what
+/// would be pruned (`pruned == false` in those modes).
+#derive(Debug, Eq)
+pub(all) struct RefutedFinding {
+  rule_id : String
+  severity : Severity
+  /// The confidence the hit carries before strict pruning (`low` for a
+  /// refuted taint verdict).
+  confidence : Confidence
+  /// WHO controlled the value that reached the sink: `untrusted`, `operator`
+  /// or `none` when no source reached it.
+  trust : String
+  /// Stable reason code: `no-source`, `operator-trust` or `sanitized`.
+  reason : String
+  primary : SourceLoc
+  message : String
+  snippet : String
+  fingerprint : String
+  detail : String
+  /// True when `--taint strict` dropped the hit; false when it is still
+  /// reported (or only previewed by the default `off` mode).
+  pruned : Bool
 }
 
 ///|
@@ -64,6 +95,12 @@ pub(all) enum TaintVerdict {
   Confirmed
   Sanitized
   NoSource
+  /// The engine could neither confirm nor refute the flow: the sink
+  /// receives a parameter of an exported function and the file shows no
+  /// untrusted source of its own. The caller may pass attacker input, so
+  /// `--taint strict` keeps the hit (unlike `Sanitized` / `NoSource`, which
+  /// are refuted and pruned).
+  Unresolved
   NotApplicable
 }
 
@@ -74,7 +111,22 @@ pub fn verdict_name(v : TaintVerdict) -> String {
     Confirmed => "confirmed"
     Sanitized => "sanitized"
     NoSource => "no-source"
+    Unresolved => "unresolved"
     NotApplicable => "not-applicable"
+  }
+}
+
+///|
+/// Parse a lowercase taint verdict name from report or cached JSON. `None` for
+/// unknown values so callers can fall back deliberately.
+pub fn taint_verdict_from_string(s : String) -> TaintVerdict? {
+  match s {
+    "confirmed" => Some(Confirmed)
+    "sanitized" => Some(Sanitized)
+    "no-source" => Some(NoSource)
+    "unresolved" => Some(Unresolved)
+    "not-applicable" => Some(NotApplicable)
+    _ => None
   }
 }
 
@@ -96,6 +148,21 @@ pub(all) struct RawHit {
   captures : Map[String, String]
   /// Taint verdict; `NotApplicable` until the taint stage runs (P2-S4b).
   taint : TaintVerdict
+}
+
+///|
+/// A hit an inline suppression directive removed from the findings.
+///
+/// `directive` is the trimmed source line carrying the directive and
+/// `reason` is the optional text after `--`. Keeping the raw directive lets a
+/// reviewer see a typo that silently changed what was suppressed.
+#derive(Debug, Eq)
+pub(all) struct SuppressedFinding {
+  rule_id : String
+  severity : Severity
+  primary : SourceLoc
+  directive : String
+  reason : String
 }
 
 ///|
@@ -127,6 +194,17 @@ pub(all) struct ScanResult {
   warnings : Array[ParseWarning]
   skipped_files : Array[String]
   stats : ScanStats
+  /// The audit list of hits the taint analysis refuted. Sorted canonically
+  /// and deduplicated by `(path, fingerprint)`, like `findings`.
+  refuted_findings : Array[RefutedFinding]
+  /// Hits removed by an inline `sast-ignore` directive, with the directive
+  /// that removed them. A suppressed hit is NOT a finding, but it must not
+  /// vanish without a trace: a typo in a directive can hide a finding, so the
+  /// record names the rule and the directive.
+  suppressed_findings : Array[SuppressedFinding]
+  /// Findings an earlier `--baseline` report suppressed. Zero when no
+  /// baseline was supplied.
+  baseline_suppressed : Int32
 }
 
 ///|

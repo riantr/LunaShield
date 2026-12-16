@@ -44,6 +44,8 @@ pub async fn run(Array[String]) -> Unit
 
 pub async fn scan_tree(@config.ScanConfig) -> @orchestrator.ScanOutcome
 
+pub fn self_check_report() -> (String, Bool)
+
 pub fn strip_verb(Array[String]) -> Array[String]
 
 pub async fn write_report_file(String, String, String) -> String
@@ -70,6 +72,9 @@ pub(all) struct Opts {
   baseline_path : String
   rules_path : String
   sources : Array[@orchestrator.Source]
+  list_skipped : Bool
+  show_refuted : Bool
+  self_check : Bool
 }
 
 pub(all) struct ReportEntry {

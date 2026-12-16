@@ -33,6 +33,7 @@ usage() {
 root=""
 out_dir=""
 langs="$DEFAULT_LANGS"
+include_skipped=0
 extra=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -50,6 +51,10 @@ while [[ $# -gt 0 ]]; do
     --format)
       echo "note: --format forced to json for sharded merge" >&2
       shift 2
+      ;;
+    --list-skipped)
+      include_skipped=1
+      shift
       ;;
     *)
       if [[ -z "$root" ]]; then
@@ -89,7 +94,9 @@ done
 pids=()
 for lang in "${lang_list[@]}"; do
   (
-    "$EXE" "$root" --lang "$lang" --format json --fail-on never \
+    # --list-skipped feeds the merger's skip dedupe/counts; the merged output
+    # carries the list only when the caller passed --list-skipped.
+    "$EXE" "$root" --lang "$lang" --format json --fail-on never --list-skipped \
       "${extra[@]}" >"$work/$lang.json" 2>"$work/$lang.err"
   ) &
   pids+=("$!")
@@ -118,10 +125,15 @@ for lang in "${lang_list[@]}"; do
   inputs+=("$report")
 done
 
+merge_args=()
+if [[ $include_skipped -eq 1 ]]; then
+  merge_args+=(--include-skipped)
+fi
+
 if [[ -n "$out_dir" ]]; then
   mkdir -p "$out_dir"
-  "$PY" scripts/merge_reports.py "${inputs[@]}" -o "$out_dir/findings.json"
+  "$PY" scripts/merge_reports.py "${inputs[@]}" "${merge_args[@]}" -o "$out_dir/findings.json"
   echo "sharded merge written to $out_dir/findings.json (${#inputs[@]} shards)"
 else
-  "$PY" scripts/merge_reports.py "${inputs[@]}"
+  "$PY" scripts/merge_reports.py "${inputs[@]}" "${merge_args[@]}"
 fi

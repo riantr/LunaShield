@@ -16,7 +16,7 @@ test "rule pack: the embedded pack parses, and every rule in it is enabled" {
       return
     }
   }
-  assert_eq(pack.rules.length(), 86)
+  assert_eq(pack.rules.length(), 87)
   assert_true(pack.digest.length() > 0)
 }
 
@@ -112,7 +112,12 @@ test "taint setup: the three modes have three different digests" {
       return
     }
   }
-  assert_eq(off.digest, "off")
+  // `off` carries the manifest digest of the read-only PREVIEW, so the cache
+  // key still changes when the preview manifest changes; with no manifest it
+  // is the bare "off" (covered by "off never reads a manifest").
+  assert_true(off.digest.has_prefix("off|"))
+  assert_true(off.spec is None)
+  assert_true(off.preview_spec is Some(_))
   assert_true(report.digest.has_prefix("report|"))
   assert_true(strict.digest.has_prefix("strict|"))
   assert_true(report.spec is Some(_))
@@ -215,6 +220,70 @@ test "scan: the same source twice gives the same findings in the same order" {
   }
   // The order does not depend on the order the sources were handed over in.
   assert_eq(first.result.findings[0].primary.path, "a.js")
+}
+
+///|
+/// A valid suppression directive removes the hit, records it in the audit
+/// list, and leaves raw_hits counting the match.
+test "scan: a suppressed hit is recorded, not silently dropped" {
+  let pack = @orchestrator.embedded_rule_pack() catch {
+    _ => {
+      assert_false(true)
+      return
+    }
+  }
+  let sources = [
+    @orchestrator.Source::{
+      path: "app.js",
+      text: "// sast-ignore-next-line JS001 -- approved fixture\neval(userInput);\n",
+    },
+  ]
+  let outcome = @orchestrator.scan_sources(
+    @config.default_config("."),
+    pack.rules,
+    None,
+    sources,
+  )
+  assert_eq(outcome.result.findings.length(), 0)
+  assert_eq(outcome.result.stats.raw_hits, 1)
+  assert_eq(outcome.result.suppressed_findings.length(), 1)
+  let s = outcome.result.suppressed_findings[0]
+  assert_eq(s.rule_id, "JS001")
+  assert_eq(s.primary.line, 2)
+  assert_eq(s.directive, "// sast-ignore-next-line JS001 -- approved fixture")
+  assert_eq(s.reason, "approved fixture")
+  assert_eq(outcome.result.warnings.length(), 0)
+}
+
+///|
+/// A directive that names a rule id the pack does not know is a warning and
+/// suppresses NOTHING -- a typo must not hide a finding.
+test "scan: an unknown rule id in a directive warns and does not suppress" {
+  let pack = @orchestrator.embedded_rule_pack() catch {
+    _ => {
+      assert_false(true)
+      return
+    }
+  }
+  let sources = [
+    @orchestrator.Source::{
+      path: "app.js",
+      text: "// sast-ignore-next-line JS999 -- typo\neval(userInput);\n",
+    },
+  ]
+  let outcome = @orchestrator.scan_sources(
+    @config.default_config("."),
+    pack.rules,
+    None,
+    sources,
+  )
+  assert_eq(outcome.result.findings.length(), 1)
+  assert_eq(outcome.result.suppressed_findings.length(), 0)
+  assert_eq(outcome.result.warnings.length(), 1)
+  assert_true(
+    outcome.result.warnings[0].message.contains("unknown rule id 'JS999'"),
+  )
+  assert_eq(outcome.result.warnings[0].line, 1)
 }
 
 ///|

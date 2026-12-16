@@ -40,7 +40,7 @@ DEFAULT_LANGS = "javascript,typescript,tsx,python,java,json,moonbit,csharp,go,ru
 
 def passthrough(argv: list[str]) -> list[str]:
     """Drop flags the orchestrator owns, keep everything else for scan.exe."""
-    owned = {"--format", "--fail-on", "--out", "--lang", "--langs"}
+    owned = {"--format", "--fail-on", "--out", "--lang", "--langs", "--list-skipped"}
     out: list[str] = []
     i = 0
     while i < len(argv):
@@ -76,7 +76,13 @@ def main() -> int:
     # scan.exe runs with cwd=ROOT so `--rules rulepacks/official` resolves;
     # make the scan root absolute so it still means what the caller meant.
     root = str(Path(args.root).resolve())
-    cmd_base = [str(EXE), root, "--format", "json", "--fail-on", "never"]
+    # The merger needs every shard's complete skipped list to dedupe the
+    # discovery-level repeats and recompute the reason counts; the MERGED
+    # report only carries the list when the caller asked for --list-skipped.
+    include_skipped = "--list-skipped" in rest
+    cmd_base = [
+        str(EXE), root, "--format", "json", "--fail-on", "never", "--list-skipped",
+    ]
     cmd_base += passthrough(rest)
 
     with tempfile.TemporaryDirectory(prefix="ls-shards-") as td:
@@ -115,7 +121,7 @@ def main() -> int:
         if failed:
             return 1
 
-        merged = merge(reports)
+        merged = merge(reports, include_skipped=include_skipped)
         if args.out:
             out_dir = Path(args.out)
             out_dir.mkdir(parents=True, exist_ok=True)

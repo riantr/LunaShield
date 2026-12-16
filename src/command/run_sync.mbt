@@ -25,6 +25,10 @@
 /// and the number of elements it had to remove depends on the backend.
 pub fn run_sync(args : Array[String]) -> Unit {
   let opts = parse_args(args)
+  if opts.self_check {
+    run_self_check()
+    return
+  }
   guard opts.sources.length() > 0 else {
     // A coordinate needs a fetch, and a fetch needs a process; a directory
     // needs a filesystem. This backend has neither, so the only thing it
@@ -74,17 +78,22 @@ pub fn run_sync(args : Array[String]) -> Unit {
   // Markdown report goes to STDOUT like every other format here. There is no
   // working directory either, so the paths in the report stay as they were
   // given.
+  let gate_findings = gated_count(opts, outcome.result)
+  let gate_fired = gated(opts, outcome.result)
   let ctx = report_context(
     opts,
+    outcome,
     "",
-    outcome.rule_languages,
     inline_resolution(),
     "",
+    "",
+    gate_findings,
+    gate_fired,
   )
   for entry in render(opts, outcome, ctx) {
     println(entry.text)
   }
-  if gated(opts, outcome.result) {
+  if gate_fired {
     if opts.config.formats.contains("console") {
       println(gate_message(opts, outcome.result))
     }

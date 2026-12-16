@@ -48,3 +48,15 @@ test "verb: an empty command line stays empty" {
   let args = @command.strip_verb([])
   assert_eq(args.length(), 0)
 }
+
+///|
+test "self-check: planted positive controls fire and the negative control is silent" {
+  let (report, failed) = @command.self_check_report()
+  assert_false(failed)
+  assert_true(report.contains("5/5 positive controls fired"))
+  assert_true(report.contains("1/1 negative controls silent"))
+  assert_true(report.contains("87 rules enabled"))
+  assert_true(report.contains("taint off"))
+  assert_true(report.contains("files scanned"))
+  assert_true(report.contains("bytes"))
+}

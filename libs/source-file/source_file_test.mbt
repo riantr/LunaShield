@@ -177,6 +177,10 @@ async test "read_source: missing and oversized files are Skip, not errors" {
 ///|
 test "skip reasons: every reason has a stable name" {
   assert_eq(@source-file.skip_reason_name(@source-file.Ignored), "ignored")
+  assert_eq(
+    @source-file.skip_reason_name(@source-file.ExcludedByOperator),
+    "excluded-by-operator",
+  )
   assert_eq(@source-file.skip_reason_name(@source-file.Binary), "binary")
   assert_eq(@source-file.skip_reason_name(@source-file.TooLarge), "too-large")
   assert_eq(
@@ -200,5 +204,52 @@ async test "discover: extra ignore patterns are honoured" {
     _ => abort("discover must not raise")
   }
   assert_eq(found.files, ["keep.js"])
+  // An operator --ignore pattern is its own reason, not `.gitignore` Ignored:
+  // a reader must be able to audit that the exclusion was not a repo decision.
+  assert_eq(
+    skip_reason_for(found, "drop.tmp.js"),
+    Some(@source-file.SkipReason::ExcludedByOperator),
+  )
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+}
+
+///|
+async test "discover: --exclude <dir> prunes the directory and names the directory" {
+  let dir = ".tmp-discover-exclude-dir"
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(dir + "/src/skipped", recursive=true, allow_existing=true)
+  @fs.write_text(dir + "/src/keep.js", "eval(1)\n")
+  @fs.write_text(dir + "/src/skipped/drop.js", "eval(1)\n")
+  // `--exclude skipped` names a DIRECTORY: the walk must not enter it, and
+  // the audit entry is the directory itself.
+  let found = @source-file.discover(dir + "/src", ["js"], [], extra_patterns=[
+    "skipped",
+  ]) catch {
+    _ => abort("discover must not raise")
+  }
+  assert_eq(found.files, ["keep.js"])
+  assert_eq(
+    skip_reason_for(found, "skipped"),
+    Some(@source-file.SkipReason::ExcludedByOperator),
+  )
+  assert_true(skip_reason_for(found, "skipped/drop.js") is None)
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+}
+
+///|
+async test "discover: dependency directory .repos is excluded by default" {
+  let dir = ".tmp-discover-repos"
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(
+    dir + "/.repos/author/module/1.0.0",
+    recursive=true,
+    allow_existing=true,
+  )
+  @fs.write_text(dir + "/.repos/author/module/1.0.0/a.js", "eval(1)\n")
+  @fs.write_text(dir + "/main.js", "eval(1)\n")
+  let found = @source-file.discover(dir, ["js"], []) catch {
+    _ => abort("discover must not raise")
+  }
+  assert_eq(found.files, ["main.js"])
   let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }

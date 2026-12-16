@@ -11,11 +11,15 @@ pub const DEFAULT_MAX_BYTES : Int32 = 8388608
 
 pub fn all_languages() -> Array[String]
 
+pub fn confidence_rank(@core-model.Confidence) -> Int32
+
 pub fn default_config(String) -> ScanConfig
 
 pub fn in_shard(ScanConfig, String) -> Bool
 
 pub fn meets_fail_on(ScanConfig, @core-model.Severity) -> Bool
+
+pub fn meets_min_confidence(ScanConfig, @core-model.Confidence) -> Bool
 
 pub fn parse_fail_on(String) -> FailOn?
 
@@ -41,6 +45,7 @@ pub(all) struct ScanConfig {
   formats : Array[String]
   out_dir : String
   fail_on : FailOn
+  min_confidence : @core-model.Confidence
   shard_index : Int32
   shard_total : Int32
   ignore_patterns : Array[String]

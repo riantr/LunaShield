@@ -128,11 +128,12 @@ def compare(corpus: Path, tmp: Path, taint: str, tag: str, script: Path,
         ja, jb = json.loads(a), json.loads(b)
         print(f"  {tag}: MISMATCH stats={ja['stats']} vs {jb['stats']} "
               f"findings={len(ja['findings'])} vs {len(jb['findings'])} "
-              f"skipped={len(ja['skipped_files'])} vs {len(jb['skipped_files'])}")
+              f"skipped={ja['stats'].get('files_skipped')} vs "
+              f"{jb['stats'].get('files_skipped')}")
         return False
     report = json.loads(a)
     print(f"  {tag}: byte-identical ({len(report['findings'])} findings, "
-          f"{len(report['skipped_files'])} skipped)")
+          f"{report['stats']['files_skipped']} skipped)")
     return True
 
 

@@ -97,7 +97,8 @@
         { "rule_id": "PY001", "capture": "arg" },
         { "rule_id": "PY002", "capture": "arg" },
         { "rule_id": "PY005", "capture": "arg" },
-        { "rule_id": "PY006", "capture": "arg" }
+        { "rule_id": "PY006", "capture": "arg" },
+        { "rule_id": "PY012", "capture": "arg" }
       ]
     },
     {

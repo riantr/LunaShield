@@ -41,7 +41,20 @@ pub impl Show for ScanError with fn to_string(self) {
 /// findings even when they read the same manifest.
 pub(all) struct TaintSetup {
   spec : @taint.TaintSpec?
+  /// A manifest parsed ONLY to preview what `--taint strict` would refute in
+  /// the default `off` mode. It never changes a finding's confidence.
+  preview_spec : @taint.TaintSpec?
   digest : String
+}
+
+///|
+/// The spec the scan path should hand to the analyzer: the active spec when
+/// taint is on, else the read-only preview spec when one could be parsed.
+pub fn taint_spec_for_scan(setup : TaintSetup) -> @taint.TaintSpec? {
+  match setup.spec {
+    Some(spec) => Some(spec)
+    None => setup.preview_spec
+  }
 }
 
 ///|
@@ -98,6 +111,12 @@ pub(all) struct ScanOutcome {
   rule_count : Int32
   cache_hits : Int32
   cache_misses : Int32
+  /// SHA-256 of the rule pack bytes that ran. Empty when the caller supplied
+  /// bare rules without a pack text (e.g. a programmatic `scan_sources`).
+  rules_digest : String
+  /// Files actually scanned, grouped by language id: largest group first,
+  /// then language name. The total equals `result.stats.files_scanned`.
+  scanned_by_language : Array[(String, Int32)]
   /// The rule id -> language map of the pack that ran.
   ///
   /// A report that says WHICH LANGUAGE a rule belongs to needs the pack's own
@@ -123,9 +142,13 @@ priv struct FileScan {
   findings : Array[@core.Finding]
   raw_hits : Int32
   warnings : Array[@core.ParseWarning]
+  refuted : Array[@core.RefutedFinding]
+  suppressed : Array[@core.SuppressedFinding]
   skipped : String?
   bytes : Int32
   cache_hit : Bool
+  /// Language id of the scanned file ("" when it was skipped).
+  language : String
 }
 
 ///|
@@ -236,10 +259,33 @@ pub fn parse_taint_setup(
 ) -> TaintSetup raise ScanError {
   let prefix = @config.taint_mode_name(mode)
   if mode == @config.Off {
-    return { spec: None, digest: prefix, }
+    // The default mode is READ-ONLY. It never fails on a manifest and never
+    // changes a finding's confidence, but a valid manifest is still parsed so
+    // the report can name what `--taint strict` would refute. The digest
+    // carries the manifest when it is usable, so the incremental cache can
+    // never replay a preview computed from different bytes.
+    match text {
+      None => return { spec: None, preview_spec: None, digest: prefix, }
+      Some(body) => {
+        let value = @json.parse(body) catch {
+          _ => return { spec: None, preview_spec: None, digest: prefix, }
+        }
+        let spec = @taint.parse_spec(value) catch {
+          _ => return { spec: None, preview_spec: None, digest: prefix, }
+        }
+        @taint.validate_spec(spec, rule_ids) catch {
+          _ => return { spec: None, preview_spec: None, digest: prefix, }
+        }
+        return {
+          spec: None,
+          preview_spec: Some(spec),
+          digest: prefix + "|" + @source-file.sha256_hex(body),
+        }
+      }
+    }
   }
   match text {
-    None => return { spec: None, digest: prefix + "|none", }
+    None => return { spec: None, preview_spec: None, digest: prefix + "|none", }
     Some(body) => {
       let value = @json.parse(body) catch {
         e =>
@@ -259,8 +305,9 @@ pub fn parse_taint_setup(
             message="taint file failed validation: \{origin}: \{message}",
           )
       }
-      {
+      return {
         spec: Some(spec),
+        preview_spec: None,
         digest: prefix + "|" + @source-file.sha256_hex(body),
       }
     }
@@ -269,9 +316,14 @@ pub fn parse_taint_setup(
 
 ///|
 /// Parse + query + taint verdict + suppress, without touching the cache.
-/// `Off` never calls the analyzer: every hit stays `NotApplicable`, so the
-/// pre-S4b output is reproduced exactly. `Strict` drops only verdicts the
-/// analyzer actively refuted; `NotApplicable` findings are always preserved.
+///
+/// `Off` runs the analyzer only as a READ-ONLY PREVIEW when a manifest is
+/// available: the verdict is recorded on the finding and the refuted audit
+/// list, but the finding's confidence is forced back to `High`, so the set of
+/// findings and the gate are those of a plain AST scan. `Report` lets the
+/// verdict annotate confidence. `Strict` additionally prunes refuted hits and
+/// records them as `pruned` in the audit list. `NotApplicable` hits are always
+/// preserved.
 fn analyze(
   path : String,
   spec : @lang.LanguageSpec,
@@ -303,13 +355,42 @@ fn analyze(
   let parsed = @parser.parse(spec, source, path)
   // A suppression directive OUTSIDE a live fence is documentation prose,
   // not a comment in the program, so the literate source is what is read.
-  let suppressions = @scoring.parse_suppressions(
+  let raw_suppressions = @scoring.parse_suppressions(
     if literate {
       source
     } else {
       text
     },
   )
+  // Rule ids in a directive must name rules the pack knows. An unknown id is
+  // reported as a warning and the whole directive is IGNORED: a typo like
+  // `MB999` used to suppress every rule on the line while looking like a
+  // rule-scoped directive, which hides findings silently.
+  let known_rules : Map[String, Bool] = Map([])
+  for rule in rules {
+    known_rules.set(rule.id, true)
+  }
+  let suppressions : Array[@scoring.Suppression] = []
+  for sup in raw_suppressions {
+    let unknown : Array[String] = []
+    for id in sup.rule_ids {
+      if known_rules.get(id) is None && !unknown.contains(id) {
+        unknown.push(id)
+      }
+    }
+    if unknown.length() > 0 {
+      for id in unknown {
+        parsed.warnings.push({
+          path,
+          line: sup.directive_line,
+          column: 1,
+          message: "unknown rule id '\{id}' in sast-ignore directive; directive ignored",
+        })
+      }
+    } else {
+      suppressions.push(sup)
+    }
+  }
   let run = @query-engine.run_rules(parsed, rules)
   let ir_warnings : Array[@core.ParseWarning] = []
   if spec.id == "c" {
@@ -327,6 +408,8 @@ fn analyze(
     }
   }
   let findings : Array[@core.Finding] = []
+  let refuted : Array[@core.RefutedFinding] = []
+  let suppressed_hits : Array[@core.SuppressedFinding] = []
   // The trust anchor is a fact about the FILE: a file that shows no
   // attacker input of its own has no way for an attacker's value to arrive,
   // so what enters its functions is the operator's. It is computed once
@@ -337,22 +420,56 @@ fn analyze(
   }
   for h in run.hits {
     let mut hit = h
-    if taint_mode != @config.Off {
-      match taint_spec {
-        Some(manifest) => {
-          let result = @taint.analyze_with_spec_anchored(
-            parsed, hit, manifest, anchored,
-          )
-          hit = { ..hit, taint: result.verdict, }
-        }
-        None => ()
+    match
+      @scoring.suppression_for(suppressions, hit.primary.line, hit.rule_id) {
+      Some(sup) => {
+        // A suppressed hit is not reported as a finding and not refuted into
+        // the audit list, but it IS recorded: raw_hits - findings alone
+        // cannot tell a suppression from a rule that never fired.
+        suppressed_hits.push({
+          rule_id: hit.rule_id,
+          severity: hit.severity,
+          primary: hit.primary,
+          directive: sup.directive,
+          reason: sup.reason,
+        })
+        continue
       }
+      None => ()
     }
-    if taint_mode == @config.Strict && @scoring.is_weak_verdict(hit.taint) {
-      continue
+    match taint_spec {
+      Some(manifest) => {
+        let result = @taint.analyze_with_spec_anchored(
+          parsed, hit, manifest, anchored,
+        )
+        hit = { ..hit, taint: result.verdict, }
+        if @scoring.is_weak_verdict(result.verdict) {
+          refuted.push({
+            rule_id: hit.rule_id,
+            severity: hit.severity,
+            confidence: @scoring.confidence_from_taint(result.verdict),
+            trust: result.trust,
+            reason: result.reason,
+            primary: hit.primary,
+            message: hit.message,
+            snippet: hit.snippet,
+            fingerprint: @scoring.make_fingerprint(hit.rule_id, hit.snippet),
+            detail: result.detail,
+            pruned: taint_mode == @config.Strict,
+          })
+          if taint_mode == @config.Strict {
+            continue
+          }
+        }
+      }
+      None => ()
     }
-    if !@scoring.is_hit_suppressed(suppressions, hit.primary.line, hit.rule_id) {
-      findings.push(@scoring.finding_from_hit(hit))
+    let f = @scoring.finding_from_hit(hit)
+    if taint_mode == @config.Off {
+      // Preview only: the default scan keeps its structural baseline.
+      findings.push({ ..f, confidence: @core.High, })
+    } else {
+      findings.push(f)
     }
   }
   let warnings = parsed.warnings
@@ -371,9 +488,12 @@ fn analyze(
     findings,
     raw_hits: run.hits.length().to_int(),
     warnings,
+    refuted,
+    suppressed: suppressed_hits,
     skipped: None,
     bytes,
     cache_hit: false,
+    language: spec.id,
   }
 }
 
@@ -391,6 +511,7 @@ pub fn scan_sources(
   rules : Array[@rule.Rule],
   taint_spec : @taint.TaintSpec?,
   sources : Array[Source],
+  rules_digest? : String,
 ) -> ScanOutcome {
   let results : Array[FileScan] = []
   for source in sources {
@@ -401,9 +522,12 @@ pub fn scan_sources(
           findings: [],
           raw_hits: 0,
           warnings: [],
+          refuted: [],
+          suppressed: [],
           skipped: Some("\{source.path} (unregistered-language)"),
           bytes: 0,
           cache_hit: false,
+          language: "",
         })
         continue
       }
@@ -421,7 +545,11 @@ pub fn scan_sources(
       ),
     )
   }
-  aggregate(results, [], rules.length(), false, language_map(rules))
+  let digest = match rules_digest {
+    Some(d) => d
+    None => ""
+  }
+  aggregate(results, [], rules.length(), false, language_map(rules), digest)
 }
 
 ///|
@@ -454,6 +582,62 @@ fn compare_warnings(a : @core.ParseWarning, b : @core.ParseWarning) -> Int32 {
 }
 
 ///|
+/// Total order over suppressed-hit audit records.
+fn compare_suppressed(
+  a : @core.SuppressedFinding,
+  b : @core.SuppressedFinding,
+) -> Int32 {
+  let by_path = cmp_str(a.primary.path, b.primary.path)
+  if by_path != 0 {
+    return by_path
+  }
+  let by_line = cmp_i32(a.primary.line, b.primary.line)
+  if by_line != 0 {
+    return by_line
+  }
+  let by_col = cmp_i32(a.primary.column, b.primary.column)
+  if by_col != 0 {
+    return by_col
+  }
+  let by_rule = cmp_str(a.rule_id, b.rule_id)
+  if by_rule != 0 {
+    return by_rule
+  }
+  let by_directive = cmp_str(a.directive, b.directive)
+  if by_directive != 0 {
+    return by_directive
+  }
+  cmp_str(a.reason, b.reason)
+}
+
+///|
+/// Total order over refuted findings: path, line, column, rule_id,
+/// fingerprint, reason.
+fn compare_refuted(a : @core.RefutedFinding, b : @core.RefutedFinding) -> Int32 {
+  let by_path = cmp_str(a.primary.path, b.primary.path)
+  if by_path != 0 {
+    return by_path
+  }
+  let by_line = cmp_i32(a.primary.line, b.primary.line)
+  if by_line != 0 {
+    return by_line
+  }
+  let by_col = cmp_i32(a.primary.column, b.primary.column)
+  if by_col != 0 {
+    return by_col
+  }
+  let by_rule = cmp_str(a.rule_id, b.rule_id)
+  if by_rule != 0 {
+    return by_rule
+  }
+  let by_fp = cmp_str(a.fingerprint, b.fingerprint)
+  if by_fp != 0 {
+    return by_fp
+  }
+  cmp_str(a.reason, b.reason)
+}
+
+///|
 /// Fold the per-file results into the final report.
 ///
 /// The ordering happens HERE and not during the scan, so the order in which
@@ -465,14 +649,19 @@ fn aggregate(
   rule_count : Int32,
   cache : Bool,
   rule_languages : Map[String, String],
+  rules_digest : String,
 ) -> ScanOutcome {
   let findings : Array[@core.Finding] = []
   let warnings : Array[@core.ParseWarning] = []
+  let all_refuted : Array[@core.RefutedFinding] = []
+  let all_suppressed : Array[@core.SuppressedFinding] = []
   let mut raw_hits : Int32 = 0
   let mut bytes_scanned : Int32 = 0
   let mut scanned : Int32 = 0
   let mut cache_hits : Int32 = 0
   let mut cache_misses : Int32 = 0
+  let lang_order : Array[String] = []
+  let lang_counts : Map[String, Int32] = Map([])
   for fs in results {
     for f in fs.findings {
       findings.push(f)
@@ -480,12 +669,27 @@ fn aggregate(
     for w in fs.warnings {
       warnings.push(w)
     }
+    for r in fs.refuted {
+      all_refuted.push(r)
+    }
+    for s in fs.suppressed {
+      all_suppressed.push(s)
+    }
     match fs.skipped {
       Some(s) => skipped.push(s)
       None => {
         scanned += 1
         bytes_scanned += fs.bytes
         raw_hits += fs.raw_hits
+        if fs.language.length() > 0 {
+          match lang_counts.get(fs.language) {
+            Some(n) => lang_counts.set(fs.language, n + 1)
+            None => {
+              lang_counts.set(fs.language, 1)
+              lang_order.push(fs.language)
+            }
+          }
+        }
         // Cache statistics only exist when the cache does: a non-incremental
         // scan must not report every file as a miss.
         if cache {
@@ -498,9 +702,81 @@ fn aggregate(
       }
     }
   }
+  let scanned_by_language : Array[(String, Int32)] = []
+  for lang in lang_order {
+    scanned_by_language.push((lang, lang_counts.get(lang).unwrap()))
+  }
+  scanned_by_language
+  .mut_view()
+  .sort_by(fn(a, b) {
+    if a.1 != b.1 {
+      return if a.1 > b.1 { -1 } else { 1 }
+    }
+    a.0[:].lexical_compare(b.0[:]).to_int()
+  })
   warnings.mut_view().sort_by(compare_warnings)
   skipped.sort_by_key(fn(s) { s })
   let finalized = @scoring.finalize_findings(findings, raw_hits)
+  // A non-pruned refuted entry is the audit record of a REPORTED weak finding:
+  // if dedupe picked a stronger representative for the same
+  // `(path, fingerprint)`, or the finding disappeared, the entry goes too.
+  // Pruned entries (`--taint strict`) were never findings and always stay.
+  let weak_keys : Map[String, Bool] = Map([])
+  for f in finalized.findings {
+    if @scoring.is_weak_verdict(f.taint_verdict) {
+      weak_keys.set(f.primary.path + "\u{0}" + f.fingerprint, true)
+    }
+  }
+  let kept_refuted : Array[@core.RefutedFinding] = []
+  for r in all_refuted {
+    let keep = if r.pruned {
+      true
+    } else {
+      match weak_keys.get(r.primary.path + "\u{0}" + r.fingerprint) {
+        Some(_) => true
+        None => false
+      }
+    }
+    if keep {
+      kept_refuted.push(r)
+    }
+  }
+  kept_refuted.mut_view().sort_by(compare_refuted)
+  let refuted_unique : Array[@core.RefutedFinding] = []
+  let seen_refuted : Map[String, Bool] = Map([])
+  for r in kept_refuted {
+    let key = r.primary.path + "\u{0}" + r.fingerprint
+    match seen_refuted.get(key) {
+      Some(_) => ()
+      None => {
+        seen_refuted.set(key, true)
+        refuted_unique.push(r)
+      }
+    }
+  }
+  all_suppressed.mut_view().sort_by(compare_suppressed)
+  let suppressed_unique : Array[@core.SuppressedFinding] = []
+  let seen_suppressed : Map[String, Bool] = Map([])
+  for s in all_suppressed {
+    let key = s.primary.path +
+      "\u{0}" +
+      s.primary.line.to_string() +
+      "\u{0}" +
+      s.primary.column.to_string() +
+      "\u{0}" +
+      s.rule_id +
+      "\u{0}" +
+      s.directive +
+      "\u{0}" +
+      s.reason
+    match seen_suppressed.get(key) {
+      Some(_) => ()
+      None => {
+        seen_suppressed.set(key, true)
+        suppressed_unique.push(s)
+      }
+    }
+  }
   let result : @core.ScanResult = {
     findings: finalized.findings,
     warnings,
@@ -512,6 +788,17 @@ fn aggregate(
       raw_hits: finalized.stats.raw_hits,
       duration_ms: 0,
     },
+    refuted_findings: refuted_unique,
+    suppressed_findings: suppressed_unique,
+    baseline_suppressed: 0,
   }
-  { result, rule_count, cache_hits, cache_misses, rule_languages, }
+  {
+    result,
+    rule_count,
+    cache_hits,
+    cache_misses,
+    rules_digest,
+    scanned_by_language,
+    rule_languages,
+  }
 }

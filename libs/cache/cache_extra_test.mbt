@@ -35,7 +35,19 @@ test "cached: warning conversion roundtrips" {
 async test "save: an impossible directory path fails soft" {
   // A NUL byte makes every filesystem call fail; a cache miss must never abort.
   let dir = "\u{0}invalid-cache-dir"
-  let entry = @cache.make_entry("a.js", "h", "r", "t", "0.1.0", 1, 1, [], [])
+  let entry = @cache.make_entry(
+    "a.js",
+    "h",
+    "r",
+    "t",
+    "0.1.0",
+    1,
+    1,
+    [],
+    [],
+    [],
+    [],
+  )
   @cache.save(dir, entry)
   assert_true(true)
 }

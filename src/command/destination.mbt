@@ -145,11 +145,17 @@ fn base_name(path : String) -> String {
 ///   * `""` -- nowhere to write it that is not the tree, so the caller puts
 ///     it on stdout.
 ///
-/// An INLINE scan (`--source`) reads no tree, so there is nothing to keep
-/// the report out of and the current directory is the answer.
+/// An INLINE scan (`--source`) reads no tree, so it has no tree to protect --
+/// but it also has no tree to justify writing into the caller's working
+/// directory, which is usually their repository root. Its report goes to the
+/// temporary directory too (or to stdout when no temp directory exists).
 pub fn markdown_report_dir(tree_root : String, cwd : String) -> (String, Bool) {
   if tree_root.length() == 0 {
-    return (".", false)
+    let tmp = temp_dir()
+    if tmp.length() == 0 {
+      return ("", true)
+    }
+    return (path_join(tmp, "lunashield/inline"), true)
   }
   let tree = tree_absolute(tree_root, cwd)
   if !dir_within(tree, cwd) {

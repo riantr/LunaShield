@@ -62,8 +62,11 @@ test "the destination: the report leaves the tree when the current directory is 
 }
 
 ///|
-test "the destination: an inline scan reads no tree, so nothing has to be kept out of it" {
+test "the destination: an inline scan writes no report into the caller's cwd" {
+  // An inline `--source` run reads no tree, and the caller's cwd is usually a
+  // repository root: dropping findings.md there is still a side effect.
+  // MEASURED: an inline probe left findings.md in the workspace root.
   let (dir, moved) = @command.markdown_report_dir("", "C:/work/project")
-  assert_eq(dir, ".")
-  assert_false(moved)
+  assert_true(moved)
+  assert_true(dir != ".")
 }

@@ -85,8 +85,9 @@ async fn run_scan(
     let outcome = @orchestrator.scan_sources(
       opts.config,
       pack.rules,
-      taint.spec,
+      @orchestrator.taint_spec_for_scan(taint),
       opts.sources,
+      rules_digest=pack.digest,
     )
     (outcome, "", inline_resolution())
   } else {
@@ -147,22 +148,29 @@ async fn emit(
         } else if entry.format == "markdown" {
           let (dir, moved) = markdown_report_dir(tree_root, cwd)
           if dir.length() == 0 {
-            // Nowhere to write it that is not the tree: STDOUT carries it.
+            // Nowhere to write it that is not the tree (or the caller's cwd):
+            // STDOUT carries it.
             println(entry.text)
             println(
-              "note: the current directory is inside the tree that was scanned, " +
-              "and no temporary directory is available, so the report went to " +
-              "stdout; pass --out <dir> to choose the place",
+              "note: no temporary directory is available, so the report went " +
+              "to stdout; pass --out <dir> to choose the place",
             )
           } else {
             let path = write_report_file(dir, name, entry.text + "\n")
             if path.length() > 0 {
               println("report: " + path)
               if moved {
-                println(
-                  "note: the report was not written into the scanned tree; " +
-                  "pass --out <dir> to choose the place",
-                )
+                if tree_root.length() == 0 {
+                  println(
+                    "note: the report was written to the temporary directory " +
+                    "instead of the current directory; pass --out <dir> to choose the place",
+                  )
+                } else {
+                  println(
+                    "note: the report was not written into the scanned tree; " +
+                    "pass --out <dir> to choose the place",
+                  )
+                }
               }
             }
           }
@@ -183,6 +191,10 @@ async fn emit(
 /// where `moonx` puts it.
 pub async fn run(args : Array[String]) -> Unit {
   let opts = parse_args(args)
+  if opts.self_check {
+    run_self_check()
+    return
+  }
   // The fetch runs in the CURRENT directory, which is where the caller's
   // project root is and therefore where `.repos` belongs. It is also what
   // the report's paths are made relative to.
@@ -216,15 +228,30 @@ pub async fn run(args : Array[String]) -> Unit {
     }
     result = @core.keep_new(@core.mark_baseline(result, known))
   }
+  // Read the version declared by the scanned tree's `moon.mod`, when
+  // present. A missing or unreadable manifest is not an error: it just means
+  // there is no tree version to report.
+  let tree_version = if resolution.root.length() > 0 {
+    let mod_root = resolution.root
+    let mod_path = if mod_root.has_suffix("/") || mod_root.has_suffix("\\") {
+      mod_root + "moon.mod"
+    } else {
+      mod_root + "/moon.mod"
+    }
+    match read_text_file(mod_path) {
+      Some(text) => @report.moon_mod_version(text)
+      None => ""
+    }
+  } else {
+    ""
+  }
+  let gate_findings = gated_count(opts, result)
+  let gate_fired = gated(opts, result)
   let ctx = report_context(
-    opts,
-    source_root,
-    outcome.rule_languages,
-    resolution,
-    cwd,
+    opts, outcome, source_root, resolution, cwd, tree_version, gate_findings, gate_fired,
   )
   emit(opts, { ..outcome, result, }, ctx, resolution.root, cwd)
-  if gated(opts, result) {
+  if gate_fired {
     // The exit code alone says "something failed", not "the gate failed":
     // in a CI log `exit 1` from the gate and from a crash look the same.
     // The line names the gate, its threshold and how many findings tripped

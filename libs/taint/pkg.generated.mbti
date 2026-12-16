@@ -9,9 +9,25 @@ import {
 }
 
 // Values
+pub const REASON_CONFIRMED : String = "confirmed"
+
+pub const REASON_NOT_APPLICABLE : String = "not-applicable"
+
+pub const REASON_NO_SOURCE : String = "no-source"
+
+pub const REASON_OPERATOR_TRUST : String = "operator-trust"
+
+pub const REASON_SANITIZED : String = "sanitized"
+
+pub const REASON_UNRESOLVED : String = "unresolved-input"
+
 pub const SINK_ANY : String = "any"
 
+pub const TRUST_NONE : String = "none"
+
 pub const TRUST_OPERATOR : String = "operator"
+
+pub const TRUST_UNKNOWN : String = "unknown"
 
 pub const TRUST_UNTRUSTED : String = "untrusted"
 
@@ -73,6 +89,8 @@ pub(all) struct TaintResult {
   source : @core-model.SourceLoc?
   sanitizer : @core-model.SourceLoc?
   detail : String
+  reason : String
+  trust : String
 }
 
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)

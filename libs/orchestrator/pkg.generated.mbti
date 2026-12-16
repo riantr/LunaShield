@@ -31,9 +31,11 @@ pub async fn scan(@config.ScanConfig, analyzer_version? : String) -> ScanOutcome
 
 pub fn scan_error(String) -> ScanError
 
-pub fn scan_sources(@config.ScanConfig, Array[@rule.Rule], @taint.TaintSpec?, Array[Source]) -> ScanOutcome
+pub fn scan_sources(@config.ScanConfig, Array[@rule.Rule], @taint.TaintSpec?, Array[Source], rules_digest? : String) -> ScanOutcome
 
 pub fn taint_file(String) -> String
+
+pub fn taint_spec_for_scan(TaintSetup) -> @taint.TaintSpec?
 
 // Errors
 pub suberror ScanError {
@@ -52,6 +54,8 @@ pub(all) struct ScanOutcome {
   rule_count : Int32
   cache_hits : Int32
   cache_misses : Int32
+  rules_digest : String
+  scanned_by_language : Array[(String, Int32)]
   rule_languages : Map[String, String]
 }
 
@@ -62,6 +66,7 @@ pub(all) struct Source {
 
 pub(all) struct TaintSetup {
   spec : @taint.TaintSpec?
+  preview_spec : @taint.TaintSpec?
   digest : String
 }
 

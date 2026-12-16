@@ -56,12 +56,46 @@ pub fn mark_baseline(
 
 ///|
 /// Keep only findings absent from the baseline: the `--baseline` CLI gate.
+///
+/// The count of suppressed findings is kept in `baseline_suppressed` so a
+/// report can say WHY `findings: 0` was reached (the earlier report already
+/// held them) instead of only showing `raw hits -> findings`. Refuted audit
+/// entries follow the surviving findings: a non-pruned entry whose finding the
+/// baseline suppressed is dropped with it, while a pruned (`--taint strict`)
+/// entry stays because pruning happens before baseline matching.
 pub fn keep_new(result : ScanResult) -> ScanResult {
   let findings : Array[Finding] = []
+  let mut suppressed = 0
   for f in result.findings {
     if f.baseline_state == New {
       findings.push(f)
+    } else {
+      suppressed += 1
     }
   }
-  { ..result, findings, }
+  let surviving : Map[String, Bool] = Map([])
+  for f in findings {
+    surviving.set(f.primary.path + "\u{0}" + f.fingerprint, true)
+  }
+  let refuted : Array[RefutedFinding] = []
+  for r in result.refuted_findings {
+    let key = r.primary.path + "\u{0}" + r.fingerprint
+    let keep = if r.pruned {
+      true
+    } else {
+      match surviving.get(key) {
+        Some(_) => true
+        None => false
+      }
+    }
+    if keep {
+      refuted.push(r)
+    }
+  }
+  {
+    ..result,
+    findings,
+    refuted_findings: refuted,
+    baseline_suppressed: result.baseline_suppressed + suppressed,
+  }
 }

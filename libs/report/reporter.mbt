@@ -42,8 +42,8 @@ pub impl Reporter for ConsoleReporter with fn name(_self) {
 }
 
 ///|
-pub impl Reporter for ConsoleReporter with fn render(_self, result, _ctx) {
-  render_console(result)
+pub impl Reporter for ConsoleReporter with fn render(_self, result, ctx) {
+  render_console_with(result, ctx)
 }
 
 ///|
@@ -57,8 +57,8 @@ pub impl Reporter for JsonReporter with fn name(_self) {
 }
 
 ///|
-pub impl Reporter for JsonReporter with fn render(_self, result, _ctx) {
-  render_json(result)
+pub impl Reporter for JsonReporter with fn render(_self, result, ctx) {
+  render_json_ctx(result, ctx)
 }
 
 ///|

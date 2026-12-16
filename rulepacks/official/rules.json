@@ -754,6 +754,42 @@
     "enabled": true
   },
   {
+    "id": "PY012",
+    "language": "python",
+    "severity": "high",
+    "cwe": [
+      78
+    ],
+    "owasp": [
+      "A03:2021"
+    ],
+    "query": "(call function: (attribute object: (identifier) @obj attribute: (identifier) @prop) arguments: (argument_list . (_) @arg)) @call",
+    "predicates": [
+      {
+        "kind": "text_equals",
+        "capture": "obj",
+        "value": "os"
+      },
+      {
+        "kind": "text_equals",
+        "capture": "prop",
+        "value": "system"
+      },
+      {
+        "kind": "not_has_prefix",
+        "capture": "arg",
+        "value": "\""
+      },
+      {
+        "kind": "not_has_prefix",
+        "capture": "arg",
+        "value": "'"
+      }
+    ],
+    "message": "Command injection via os.system()",
+    "enabled": true
+  },
+  {
     "id": "JAVA001",
     "language": "java",
     "severity": "high",

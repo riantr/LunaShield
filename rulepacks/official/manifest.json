@@ -1,9 +1,9 @@
 {
   "name": "official",
-  "version": "0.4.15",
-  "analyzer_min_version": "0.4.15",
+  "version": "0.4.16",
+  "analyzer_min_version": "0.4.16",
   "rules_file": "rules.json",
-  "rules_sha256": "126fbe0a5693ecf960cd0773d63cc69e701267a368e25a6a131be1a0cb64290d",
+  "rules_sha256": "3fcefeef34a4a16e2ddfef7af470c8c43b6666cac2f3bb015d790c7a85f8a96d",
   "taint_file": "taint.json",
-  "taint_sha256": "b4b7a5624422e63734718144c9c3cbcc2ba824e754f701205141226cfb64df6f"
+  "taint_sha256": "e5dd5fa648934bce75d39c926d51db8b396f8005428816d70062d3ef46a42607"
 }

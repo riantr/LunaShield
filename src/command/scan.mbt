@@ -50,9 +50,18 @@ fn usage() -> String {
   "                        always written as a FILE, never to stdout)\n" +
   "  --out <dir>           write reports into dir instead of stdout\n" +
   "  --fail-on <severity>  critical|high|medium|low|info|never (default: high)\n" +
+  "  --fail-on-confidence <level> high|medium|low: only findings at or above\n" +
+  "                        this confidence trip the gate (default: low)\n" +
+  "  --profile <name>      ci: taint report + require high confidence for the\n" +
+  "                        gate; explicit --taint/--fail-on-confidence win\n" +
+  "  --list-skipped        list every skipped file (console/JSON; JSON stores\n" +
+  "                        skipped counts only by default)\n" +
+  "  --show-refuted        list the findings the taint analysis refuted\n" +
   "  --shard <i>/<n>       scan only shard i of n\n" +
-  "  --ignore <pattern>    extra ignore pattern (repeatable)\n" +
-  "  --exclude <dir>       a directory to skip; the other spelling of --ignore\n" +
+  "  --ignore <pattern>    extra operator ignore pattern (repeatable); matches\n" +
+  "                        are skipped as excluded-by-operator\n" +
+  "  --exclude <dir>       directory to skip (repeatable; the other spelling of\n" +
+  "                        --ignore); pruned and recorded as excluded-by-operator\n" +
   "  --max-concurrency <n> per-file concurrency (default: 4)\n" +
   "  --max-bytes <n>       per-file size limit in bytes; a file above it is\n" +
   "                        skipped as too-large (default: 8388608, 8 MiB)\n" +
@@ -61,7 +70,10 @@ fn usage() -> String {
   "  --fast-cache          trust (size, mtime) and skip reading unchanged files\n" +
   "                        (implies --incremental; opt-in, mtime is not a content proof)\n" +
   "  --taint <mode>        off|report|strict taint analysis (default: off)\n" +
-  "  --baseline <path>     JSON report from an earlier scan; report only new findings\n"
+  "  --baseline <path>     JSON report from an earlier scan; report only new findings\n" +
+  "  --self-check          run planted positive/negative controls against the\n" +
+  "                        embedded pack and exit; needs no target or filesystem\n" +
+  "  (source-tree gates: bash scripts/verify.sh; python scripts/gen_rulepack.py --check)\n"
 }
 
 ///|
@@ -183,6 +195,12 @@ pub(all) struct Opts {
   /// The named rule pack, or "" for the pack EMBEDDED in the artifact.
   rules_path : String
   sources : Array[@orchestrator.Source]
+  /// `--list-skipped`: emit the complete skipped-files list.
+  list_skipped : Bool
+  /// `--show-refuted`: list refuted hits in the console output.
+  show_refuted : Bool
+  /// `--self-check`: run planted positive/negative controls and exit.
+  self_check : Bool
 }
 
 ///|
@@ -235,6 +253,12 @@ fn parse_args(raw : Array[String]) -> Opts {
   let mut out_dir = ""
   let mut baseline_path = ""
   let mut rules_path = ""
+  let mut profile_ci = false
+  let mut taint_explicit = false
+  let mut confidence_explicit = false
+  let mut list_skipped = false
+  let mut show_refuted = false
+  let mut self_check = false
   let sources : Array[@orchestrator.Source] = []
   let ignore_patterns : Array[String] = []
   let mut i = 0
@@ -295,6 +319,31 @@ fn parse_args(raw : Array[String]) -> Opts {
       }
       cfg = { ..cfg, fail_on: parsed, }
       i += 2
+    } else if arg == "--fail-on-confidence" {
+      let value = arg_or_fail(args, i)
+      let level = match @core.confidence_from_string(value) {
+        Some(c) => c
+        None => fail("unknown confidence '\{value}', expected high|medium|low")
+      }
+      cfg = { ..cfg, min_confidence: level, }
+      confidence_explicit = true
+      i += 2
+    } else if arg == "--profile" {
+      let value = arg_or_fail(args, i)
+      guard value == "ci" else {
+        fail("unknown profile '\{value}', expected ci")
+      }
+      profile_ci = true
+      i += 2
+    } else if arg == "--list-skipped" {
+      list_skipped = true
+      i += 1
+    } else if arg == "--show-refuted" {
+      show_refuted = true
+      i += 1
+    } else if arg == "--self-check" {
+      self_check = true
+      i += 1
     } else if arg == "--shard" {
       let value = arg_or_fail(args, i)
       let shard = match parse_shard(value) {
@@ -339,6 +388,7 @@ fn parse_args(raw : Array[String]) -> Opts {
           fail("unknown taint mode '\{value}', expected off|report|strict")
       }
       cfg = { ..cfg, taint_mode: mode, }
+      taint_explicit = true
       i += 2
     } else if arg == "--max-concurrency" {
       let value = arg_or_fail(args, i)
@@ -367,6 +417,41 @@ fn parse_args(raw : Array[String]) -> Opts {
       i += 1
     }
   }
+  // `--profile ci` is a BUNDLE of the two flags a CI gate needs: taint in
+  // report mode (so a refuted flow is reported with `confidence: low`) and a
+  // gate that requires high confidence. An explicit --taint or
+  // --fail-on-confidence wins, regardless of flag order.
+  if profile_ci {
+    if !taint_explicit {
+      cfg = { ..cfg, taint_mode: @config.Report, }
+    }
+    if !confidence_explicit {
+      cfg = { ..cfg, min_confidence: @core.High, }
+    }
+  }
+  if self_check {
+    guard root.length() == 0 &&
+      dir_target.length() == 0 &&
+      sources.length() == 0 else {
+      fail("--self-check cannot be combined with a target or --source")
+    }
+    guard rules_path.length() == 0 else {
+      fail(
+        "--self-check uses the embedded rule pack; --rules cannot be combined with it",
+      )
+    }
+    cfg = { ..cfg, root: "", rules_path: "", ignore_patterns, }
+    return {
+      config: cfg,
+      out_dir,
+      baseline_path,
+      rules_path,
+      sources,
+      list_skipped,
+      show_refuted,
+      self_check,
+    }
+  }
   // The target slot has TWO spellings and exactly one value. Two of them
   // are an error rather than a silent winner: a caller who wrote both meant
   // two different trees, and picking one of them for them is a guess.
@@ -388,7 +473,16 @@ fn parse_args(raw : Array[String]) -> Opts {
     }
   }
   cfg = { ..cfg, root, rules_path, ignore_patterns, }
-  { config: cfg, out_dir, baseline_path, rules_path, sources, }
+  {
+    config: cfg,
+    out_dir,
+    baseline_path,
+    rules_path,
+    sources,
+    list_skipped,
+    show_refuted,
+    self_check,
+  }
 }
 
 ///|
@@ -406,7 +500,127 @@ fn scan_inline(
     pack.rules.map(fn(r) { r.id }),
     opts.config.taint_mode,
   )
-  @orchestrator.scan_sources(opts.config, pack.rules, taint.spec, opts.sources)
+  @orchestrator.scan_sources(
+    opts.config,
+    pack.rules,
+    @orchestrator.taint_spec_for_scan(taint),
+    opts.sources,
+    rules_digest=pack.digest,
+  )
+}
+
+///|
+/// One planted control for `--self-check`: a small source and the rule id it
+/// must produce (or `""` when the source must produce no finding at all).
+priv struct SelfCheckCase {
+  path : String
+  text : String
+  expected : String
+}
+
+///|
+/// The planted controls. They run through the SAME `scan_sources` pipeline
+/// (embedded pack, real query engine, real taint-off scoring) as a normal
+/// scan, so a zero-finding run has a control that proves the pipeline fired.
+fn self_check_cases() -> Array[SelfCheckCase] {
+  [
+    { path: "probe.js", text: "eval(userInput);\n", expected: "JS001", },
+    { path: "probe_eval.py", text: "eval(user_input)\n", expected: "PY001", },
+    {
+      path: "probe_system.py",
+      text: "os.system(user_input)\n",
+      expected: "PY012",
+    },
+    {
+      path: "probe.mbt",
+      text: "fn main {\n  @process.run(cmd, args)\n}\n",
+      expected: "MB001",
+    },
+    { path: "probe.c", text: "system(user_input);\n", expected: "C001", },
+    { path: "probe_safe.js", text: "const x = 1;\n", expected: "", },
+  ]
+}
+
+///|
+/// Run the planted positive/negative controls against the embedded rule pack.
+///
+/// Returns the report text and whether any control failed. A failed control
+/// is an INTERNAL failure (exit 3 from the CLI), never the findings exit code
+/// (1): exit 1 means "findings at or above the threshold", not "the scanner
+/// could not prove it works".
+pub fn self_check_report() -> (String, Bool) {
+  let pack = @orchestrator.embedded_rule_pack() catch {
+    @orchestrator.ScanError(message~) =>
+      return ("self-check: FAILED -- embedded rule pack: \{message}", true)
+  }
+  let cases = self_check_cases()
+  let sources : Array[@orchestrator.Source] = []
+  for c in cases {
+    sources.push({ path: c.path, text: c.text, })
+  }
+  let outcome = @orchestrator.scan_sources(
+    @config.default_config("."),
+    pack.rules,
+    None,
+    sources,
+    rules_digest=pack.digest,
+  )
+  let failures : Array[String] = []
+  let mut pos_total = 0
+  let mut pos_fired = 0
+  let mut neg_total = 0
+  let mut neg_silent = 0
+  for c in cases {
+    if c.expected.length() > 0 {
+      pos_total += 1
+      let mut fired = false
+      for f in outcome.result.findings {
+        if f.primary.path == c.path && f.rule_id == c.expected {
+          fired = true
+        }
+      }
+      if fired {
+        pos_fired += 1
+      } else {
+        failures.push("positive \{c.path} did not fire \{c.expected}")
+      }
+    } else {
+      neg_total += 1
+      let mut fired_any = false
+      for f in outcome.result.findings {
+        if f.primary.path == c.path {
+          fired_any = true
+          failures.push("negative \{c.path} fired \{f.rule_id}")
+        }
+      }
+      if !fired_any {
+        neg_silent += 1
+      }
+    }
+  }
+  let scope = "scope: \{outcome.result.stats.files_scanned} files scanned, \{outcome.result.stats.bytes_scanned} bytes, \{pack.rules.length()} rules enabled, taint off"
+  if failures.length() == 0 {
+    (
+      "self-check: \{pos_fired}/\{pos_total} positive controls fired, \{neg_silent}/\{neg_total} negative controls silent\n" +
+      scope,
+      false,
+    )
+  } else {
+    ("self-check: FAILED\n" + failures.join("\n") + "\n" + scope, true)
+  }
+}
+
+///|
+/// Print the self-check report and exit 0 when every control fired, 3 when
+/// one failed (a runtime/internal failure, distinct from the gate's exit 1).
+fn run_self_check() -> Unit {
+  let (text, failed) = self_check_report()
+  println(text)
+  if failed {
+    println("error: self-check failed -> exit 3")
+    @env.exit(3)
+  }
+  @env.exit(0)
 }
 
 ///|
@@ -488,6 +702,18 @@ fn effective_params(opts : Opts, cwd : String) -> String {
   if opts.config.taint_mode != @config.Off {
     parts.push("--taint " + @config.taint_mode_name(opts.config.taint_mode))
   }
+  if opts.config.min_confidence != @core.Low {
+    parts.push(
+      "--fail-on-confidence " +
+      @core.confidence_name(opts.config.min_confidence),
+    )
+  }
+  if opts.list_skipped {
+    parts.push("--list-skipped")
+  }
+  if opts.show_refuted {
+    parts.push("--show-refuted")
+  }
   if opts.config.shard_total > 1 {
     parts.push(
       "--shard " +
@@ -513,10 +739,13 @@ fn effective_params(opts : Opts, cwd : String) -> String {
 /// actually read, and with which rules.
 fn report_context(
   opts : Opts,
+  outcome : @orchestrator.ScanOutcome,
   source_root : String,
-  rule_languages : Map[String, String],
   resolution : TargetResolution,
   cwd : String,
+  tree_version : String,
+  gate_findings : Int32,
+  gate_fired : Bool,
 ) -> @report.ReportContext {
   let target = if opts.config.root.length() > 0 {
     opts.config.root
@@ -533,7 +762,9 @@ fn report_context(
   // reproduces the run is the published one; a directory is reproduced by the
   // CLI directly.
   let reproduce = if resolution.fetched {
-    "moonx riantr/LunaShield@latest " + opts.config.root + params
+    "moonx riantr/LunaShield@\{@report.ANALYZER_VERSION} " +
+    opts.config.root +
+    params
   } else if opts.config.root.length() > 0 {
     "scan " + opts.config.root + params + " --format markdown --out <dir>"
   } else {
@@ -546,8 +777,18 @@ fn report_context(
     pinning: resolution.pinning,
     rule_pack: pack,
     taint_mode: @config.taint_mode_name(opts.config.taint_mode),
-    rule_languages,
+    rule_languages: outcome.rule_languages,
+    rule_count: outcome.rule_count,
+    rules_sha256: outcome.rules_digest,
+    tree_version,
+    scanned_by_language: outcome.scanned_by_language,
+    gate_fail_on: fail_on_name(opts),
+    gate_min_confidence: @core.confidence_name(opts.config.min_confidence),
+    gate_findings,
+    gate_fired,
     reproduce,
+    list_skipped: opts.list_skipped,
+    show_refuted: opts.show_refuted,
   }
 }
 
@@ -555,7 +796,8 @@ fn report_context(
 /// Whether the run must exit with the gate code (1).
 fn gated(opts : Opts, result : @core.ScanResult) -> Bool {
   for f in result.findings {
-    if @config.meets_fail_on(opts.config, f.severity) {
+    if @config.meets_fail_on(opts.config, f.severity) &&
+      @config.meets_min_confidence(opts.config, f.confidence) {
       return true
     }
   }
@@ -567,7 +809,8 @@ fn gated(opts : Opts, result : @core.ScanResult) -> Bool {
 fn gated_count(opts : Opts, result : @core.ScanResult) -> Int32 {
   let mut n = 0
   for f in result.findings {
-    if @config.meets_fail_on(opts.config, f.severity) {
+    if @config.meets_fail_on(opts.config, f.severity) &&
+      @config.meets_min_confidence(opts.config, f.confidence) {
       n += 1
     }
   }
@@ -592,13 +835,44 @@ fn gate_message(opts : Opts, result : @core.ScanResult) -> String {
   let n = gated_count(opts, result)
   let noun = if n == 1 { "finding" } else { "findings" }
   let threshold = fail_on_name(opts)
+  let mut refuted = 0
+  for r in result.refuted_findings {
+    if !r.pruned {
+      refuted += 1
+    }
+  }
+  let refuted_note = if refuted > 0 {
+    "; " +
+    refuted.to_string() +
+    " refuted (severity unchanged -- use --taint strict to prune)"
+  } else {
+    ""
+  }
+  if opts.config.min_confidence == @core.Low {
+    return "gate: " +
+      n.to_string() +
+      " " +
+      noun +
+      " >= " +
+      threshold +
+      " (--fail-on " +
+      threshold +
+      refuted_note +
+      ") -> exit 1"
+  }
+  let confidence = @core.confidence_name(opts.config.min_confidence)
   "gate: " +
   n.to_string() +
   " " +
   noun +
   " >= " +
   threshold +
+  " with confidence >= " +
+  confidence +
   " (--fail-on " +
   threshold +
+  " --fail-on-confidence " +
+  confidence +
+  refuted_note +
   ") -> exit 1"
 }

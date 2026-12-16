@@ -147,11 +147,64 @@ test "suppression: parser records target lines and rule lists" {
 }
 
 ///|
+test "suppression: space-separated ids and a -- reason are parsed" {
+  let sups = @scoring.parse_suppressions(
+    "// sast-ignore-next-line MB002 -- reviewed: constant path\nlet path = \"/tmp/x\"\n",
+  )
+  assert_eq(sups.length(), 1)
+  assert_eq(sups[0].line, 2)
+  assert_eq(sups[0].directive_line, 1)
+  assert_eq(sups[0].rule_ids, ["MB002"])
+  assert_eq(sups[0].reason, "reviewed: constant path")
+  assert_eq(
+    sups[0].directive,
+    "// sast-ignore-next-line MB002 -- reviewed: constant path",
+  )
+}
+
+///|
+test "suppression: a space-separated id scopes the directive to that rule" {
+  let hits = [
+    hit("MB002", "a.mbt", 2, 1, "read_file"),
+    hit("MB001", "a.mbt", 2, 1, "other"),
+  ]
+  let sups = @scoring.parse_suppressions(
+    "// sast-ignore-next-line MB002 -- ok\nread_file\n",
+  )
+  let result = @scoring.finalize_with(hits, sups)
+  assert_eq(result.findings.length(), 1)
+  assert_eq(result.findings[0].rule_id, "MB001")
+  assert_eq(result.suppressed_findings.length(), 1)
+  assert_eq(result.suppressed_findings[0].rule_id, "MB002")
+  assert_eq(
+    result.suppressed_findings[0].directive,
+    "// sast-ignore-next-line MB002 -- ok",
+  )
+  assert_eq(result.suppressed_findings[0].reason, "ok")
+}
+
+///|
+test "suppression: `ID: reason` is not a silent failure -- the tail becomes ids" {
+  let sups = @scoring.parse_suppressions(
+    "// sast-ignore-next-line MB002: reason\nread_file\n",
+  )
+  assert_eq(sups.length(), 1)
+  // Colon syntax is only accepted as a PREFIX (`sast-ignore: MB002`). An id
+  // followed by `: reason` yields two malformed ids, which the pipeline
+  // rejects with a warning instead of silently dropping the directive.
+  assert_eq(sups[0].rule_ids, ["MB002:", "reason"])
+  assert_eq(sups[0].reason, "")
+}
+
+///|
 test "taint: verdict maps to confidence (NotApplicable keeps the baseline)" {
   assert_eq(@scoring.confidence_from_taint(@core.NotApplicable), @core.High)
   assert_eq(@scoring.confidence_from_taint(@core.Confirmed), @core.High)
   assert_eq(@scoring.confidence_from_taint(@core.Sanitized), @core.Low)
   assert_eq(@scoring.confidence_from_taint(@core.NoSource), @core.Low)
+  // Unresolved is neither confirmed nor refuted: medium, and strict keeps it.
+  assert_eq(@scoring.confidence_from_taint(@core.Unresolved), @core.Medium)
+  assert_true(!@scoring.is_weak_verdict(@core.Unresolved))
 }
 
 ///|

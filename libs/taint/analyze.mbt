@@ -1036,6 +1036,93 @@ pub fn file_has_untrusted_source(
 }
 
 ///|
+/// Whether the function is EXPORTED: callable from outside the file, so a
+/// parameter may carry attacker input supplied by a caller the analysis
+/// cannot see.
+///
+/// MEASURED: a MoonBit `pub fn scan(root : String)` that passes `root` to
+/// `@fs.read_file` was read as the operator's value because the file had no
+/// untrusted source anchor, and `--taint strict` pruned it. The function is
+/// a library entry point: its caller can pass attacker input. The analysis
+/// cannot prove the flow safe from the absence of a source in THIS file, so
+/// an exported function's parameter is `unknown`, not `operator`.
+///
+/// The markers detected are explicit visibility keywords: MoonBit / Rust
+/// `pub` (MoonBit's `visibility` field, Rust's visibility node), Java / C# /
+/// PHP `public`, JavaScript / TypeScript `export` (keyword in the node text
+/// or an enclosing `export_statement`), and Go's upper-case function name.
+/// Python and C have no visibility keyword and keep the operator-trust
+/// policy; that limit is stated in the README rather than implied.
+fn is_exported_function(
+  scope : @treesitter.Node,
+  parsed : @parser.ParsedFile,
+) -> Bool {
+  if scope.parent() is None {
+    return false
+  }
+  // MoonBit: `pub fn` / `pub(all) fn` carries a `visibility` field.
+  match scope.child_by_field_name("visibility") {
+    Some(_) => return true
+    None => ()
+  }
+  // Rust: `pub fn` carries a `visibility_modifier` child.
+  match first_child_with_kind(scope, "visibility") {
+    Some(_) => return true
+    None => ()
+  }
+  // Visibility keyword in the signature prefix (`pub`, `public`, `export`).
+  // Only the part before the first `(` is inspected, and identifiers are
+  // matched whole, so a function named `publish` is not `pub`.
+  let text = @parser.text_of_node(scope, parsed.source)
+  let prefix_end = match text.find("(") {
+    Some(i) => if i > 160 { 160 } else { i }
+    None => if text.length() > 160 { 160 } else { text.length() }
+  }
+  let words = identifiers(text[:prefix_end].to_owned())
+  if words.contains("pub") ||
+    words.contains("public") ||
+    words.contains("export") {
+    return true
+  }
+  // JavaScript / TypeScript: `export function f(){}` wraps the declaration in
+  // an `export_statement`, and `export const f = () => {}` wraps the arrow.
+  // Stop at an enclosing function so an inner helper of an exported function
+  // is not itself read as exported.
+  let mut cur = scope.parent()
+  let mut depth = 0
+  while depth < 4 {
+    match cur {
+      None => break
+      Some(anc) => {
+        let kind = anc.kind()
+        if contains_substring(kind, "export") {
+          return true
+        }
+        if is_function_kind(kind) {
+          break
+        }
+        cur = anc.parent()
+      }
+    }
+    depth += 1
+  }
+  // Go: an exported identifier starts with an upper-case letter.
+  if parsed.language == "go" {
+    match child_by_fields(scope, ["name"]) {
+      Some(name_node) => {
+        let name = @parser.text_of_node(name_node, parsed.source)
+        for c in name {
+          return c >= 'A' && c <= 'Z'
+        }
+        return false
+      }
+      None => ()
+    }
+  }
+  false
+}
+
+///|
 /// Confirm (or refute) one hit using the taint manifest of its language.
 ///
 /// - `NotApplicable` -> no language block, no tree, or rule is not a sink.
@@ -1102,14 +1189,19 @@ pub fn analyze_with_anchor(
   // does not depend on the order: one source that survives is enough.
   //
   // The parameter's trust is the ANCHOR's: a file with no untrusted source of
-  // its own has no way for an attacker's value to arrive, so what enters its
-  // functions is the operator's.
+  // its own has no way for an attacker's value to arrive, so what enters a
+  // PRIVATE function is the operator's. An EXPORTED function is different:
+  // its caller lives in another file and may pass attacker input, so the
+  // parameter is `unknown` -- neither confirmed nor refuted.
+  let exported = is_exported_function(scope, parsed)
   match parameter_source(scope, parsed) {
     Some(event) =>
       sources.push({
         ..event,
         trust: if anchored {
           TRUST_UNTRUSTED
+        } else if exported {
+          TRUST_UNKNOWN
         } else {
           TRUST_OPERATOR
         },
@@ -1168,6 +1260,8 @@ pub fn analyze_with_anchor(
       source: None,
       sanitizer: None,
       detail: "no taint source reaches '\{sink_arg}' for rule '\{hit.rule_id}'",
+      reason: REASON_NO_SOURCE,
+      trust: TRUST_NONE,
     }
   }
 
@@ -1178,8 +1272,11 @@ pub fn analyze_with_anchor(
   // MEASURED on the 70-tree corpus: the path-traversal rule fired 41 times
   // and all 41 were false positives. The values that reached the sink were
   // the ones the operator's own command line carried.
-  let eligible : Array[SourceEvent] = if sink_needs_untrusted(sink) {
-    reaching.filter(fn(s) { s.trust == TRUST_UNTRUSTED })
+  let needs_untrusted = sink_needs_untrusted(sink)
+  let eligible : Array[SourceEvent] = if needs_untrusted {
+    reaching.filter(fn(s) {
+      s.trust == TRUST_UNTRUSTED || s.trust == TRUST_UNKNOWN
+    })
   } else {
     reaching
   }
@@ -1192,6 +1289,8 @@ pub fn analyze_with_anchor(
       source: None,
       sanitizer: None,
       detail: "only the operator's value reaches '\{sink_arg}' for rule '\{hit.rule_id}': \{names}",
+      reason: REASON_OPERATOR_TRUST,
+      trust: TRUST_OPERATOR,
     }
   }
 
@@ -1219,13 +1318,26 @@ pub fn analyze_with_anchor(
     }
   }
   match survivor {
-    Some(source) =>
+    Some(source) => {
+      if needs_untrusted && source.trust == TRUST_UNKNOWN {
+        return {
+          verdict: Unresolved,
+          source: None,
+          sanitizer: None,
+          detail: "exported function parameter '\{source.name}' reaches '\{sink_arg}' for rule '\{hit.rule_id}'; caller may supply attacker input",
+          reason: REASON_UNRESOLVED,
+          trust: TRUST_UNKNOWN,
+        }
+      }
       return {
         verdict: Confirmed,
         source: Some(source.loc),
         sanitizer: None,
         detail: "source '\{source.name}' reaches '\{sink_arg}' for rule '\{hit.rule_id}'",
+        reason: REASON_CONFIRMED,
+        trust: source.trust,
       }
+    }
     None => ()
   }
   let first = eligible[0]
@@ -1242,6 +1354,8 @@ pub fn analyze_with_anchor(
     source: Some(first.loc),
     sanitizer: sanitizer_loc,
     detail: "sanitizer '\{sanitizer_name}' neutralizes source '\{first.name}' before rule '\{hit.rule_id}'",
+    reason: REASON_SANITIZED,
+    trust: first.trust,
   }
 }
 

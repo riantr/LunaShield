@@ -140,52 +140,6 @@ fn fired_rules(result : @core.ScanResult) -> Array[FiredRule] {
 }
 
 ///|
-/// The reason a file was skipped, taken off the tail of the entry.
-///
-/// The orchestrator writes `"<path> (<reason>)"`, and the reason is the only
-/// part that is not a path.
-fn skip_reason(entry : String) -> String {
-  if !entry.has_suffix(")") {
-    return "(unknown)"
-  }
-  match entry.rev_find(" (") {
-    Some(i) => entry[i + 2:entry.length() - 1].to_owned()
-    None => "(unknown)"
-  }
-}
-
-///|
-/// The file part of a skipped-files entry.
-fn skip_path(entry : String) -> String {
-  if !entry.has_suffix(")") {
-    return entry
-  }
-  match entry.rev_find(" (") {
-    Some(i) => entry[0:i].to_owned()
-    None => entry
-  }
-}
-
-///|
-/// The extension of a path: the part after its LAST dot, lower-cased.
-///
-/// A file with no dot in its name has the extension `(none)`, and so has a
-/// dotfile (`.gitignore`): the dot is at the start, so there is no
-/// extension. This is the SAME rule `source-file` uses to decide a file's
-/// language, and the two answers must agree.
-fn skip_extension(path : String) -> String {
-  let base = match path.rev_find("/") {
-    Some(i) => path[i + 1:]
-    None => path
-  }
-  match base.rev_find(".") {
-    Some(0) => "(none)"
-    Some(i) => base[i + 1:].to_owned().to_lower()
-    None => "(none)"
-  }
-}
-
-///|
 /// The `unregistered-language` files, counted BY EXTENSION.
 ///
 /// The reason table says how many files were skipped; it does not say what
@@ -405,11 +359,11 @@ fn method_rows() -> Array[Array[String]] {
       "a plain C source is read by the front end: an unknown type name is an opaque type and a #define that continues onto the next line is skipped with it; macros are NOT expanded, so a macro that expands to a statement is reported as a warning instead of being analyzed",
     ],
     [
-      "Taint", "optional intra-function confirmation, selected by --taint", "off by default; a source-to-sink path is looked for inside ONE function, by variable name, in source order -- no CFG, no path sensitivity, no inter-procedural reasoning; the strict mode prunes what the analysis refutes, and a rule that is not a sink is never pruned",
+      "Taint", "optional intra-function confirmation, selected by --taint", "off by default; a source-to-sink path is looked for inside ONE function, by variable name, in source order -- no CFG, no path sensitivity, no inter-procedural reasoning; function parameters are treated as taint sources (conservative: eval(x) with a parameter stays high unless a sanitizer neutralizes it); an exported function's parameter at a sink that demands an untrusted source, in a file with no untrusted source, is `unresolved` (confidence medium, kept by strict) rather than refuted; the untrusted-vs-operator split in taint.json is a policy, not a fact; --taint report lowers confidence only and does NOT lower severity, so the --fail-on gate still reads severity -- use --taint strict to prune the flows the analysis refutes (sanitized / no-source); a rule that is not a sink is never pruned",
     ],
     [
       "Scoring and suppression", "severity, confidence and the CWE/OWASP mapping from the pack",
-      "a severity and its CWE/OWASP mapping are the PACK's claims, not a measured risk; the Confidence column is the analyzer's baseline in a default run and is NOT a taint confirmation -- with --taint report a refuted flow is downgraded to low and high then means 'not refuted', not 'confirmed'; an inline sast-ignore directive in the source suppresses the hit",
+      "a severity and its CWE/OWASP mapping are the PACK's claims, not a measured risk; the Confidence column is the analyzer's baseline in a default run and is NOT a taint confirmation -- with --taint report a refuted flow is downgraded to low, an unresolved flow is medium, and high then means 'not refuted', not 'confirmed'; an inline `sast-ignore` / `sast-ignore-next-line [ids] [-- reason]` directive suppresses matching hits, the suppressed hits are counted and listed in section 6.2, and a directive that names an unknown rule id raises a warning and is ignored",
     ],
     [
       "Fingerprints", "SHA-256 over the rule id and the normalized snippet", "the same rule on the same normalized snippet has the same fingerprint in every run and on every machine; a formatting-only edit does not change it, and a baseline report matches on it",
@@ -427,14 +381,15 @@ fn method_rows() -> Array[Array[String]] {
 /// report and two of them were `(confidence: low)` under `--taint report`,
 /// with nothing in the default report saying the column was not the taint
 /// verdict. With `--taint report` / `strict` the verdict annotates it: a
-/// refuted flow (`sanitized` / `no source`) is `low`, and `high` means the
-/// analysis did not refute it -- `confirmed`, or a rule it has no opinion
-/// about (`not applicable`).
+/// refuted flow (`sanitized` / `no source`) is `low`, an unresolved flow
+/// (exported function parameter at an untrusted-only sink) is `medium`, and
+/// `high` means the analysis did not refute it -- `confirmed`, or a rule it
+/// has no opinion about (`not applicable`).
 fn confidence_note(ctx : ReportContext) -> String {
   if ctx.taint_mode == "off" {
-    "_Confidence is the analyzer's structural baseline. Taint analysis did not run (`Taint mode: off`), so no value in this column was taint-confirmed: `high` means the rule matched and nothing refuted it -- not that a taint flow was traced. Pass `--taint report` to have the taint verdict annotate this column, or `--taint strict` to drop the flows it refutes._"
+    "_Confidence is the analyzer's structural baseline. Taint analysis did not run (`Taint mode: off`); the taint verdict is previewed read-only (when a manifest is available) for the confidence summary and the refuted audit list, but it does not downgrade this column: `high` means the rule matched and nothing refuted it -- not that a taint flow was traced. Pass `--taint report` to have the taint verdict annotate this column (`confirmed` high, `unresolved` medium, refuted low), or `--taint strict` to drop the flows it refutes (`sanitized` / `no source`; `unresolved` is kept)._"
   } else {
-    "_Confidence is the taint verdict: `low` means the analysis refuted the flow (`sanitized` or `no source`), and `high` means it did not refute it -- `confirmed`, or a rule the analysis has no opinion about._"
+    "_Confidence is the taint verdict: `low` means the analysis refuted the flow (`sanitized` or `no source`); `medium` means `unresolved` -- an exported function's parameter reaches an untrusted-only sink and the file has no untrusted source, kept by `--taint strict`; `high` means confirmed, or a rule the analysis has no opinion about. Function parameters are treated as taint sources (conservative): a sink receiving a parameter (`eval(x)`) stays high unless a sanitizer neutralizes it. `--taint report` lowers confidence only and does NOT lower severity, so the `--fail-on` gate still reads severity; use `--taint strict` to prune refuted hits (it keeps unresolved ones)._"
   }
 }
 
@@ -482,6 +437,16 @@ pub fn render_markdown(
       },
     ]),
   )
+  out.push(
+    md_row([
+      "Tree manifest version",
+      if ctx.tree_version.length() > 0 {
+        "`" + md_cell(ctx.tree_version) + "`"
+      } else {
+        "(none)"
+      },
+    ]),
+  )
   out.push(md_row(["Pinning strategy", pinning_text(ctx)]))
   out.push(
     md_row([
@@ -494,6 +459,17 @@ pub fn render_markdown(
     ]),
   )
   out.push(md_row(["Rule pack", md_cell(ctx.rule_pack)]))
+  out.push(
+    md_row([
+      "Rule pack SHA-256",
+      if ctx.rules_sha256.length() > 0 {
+        "`" + md_cell(ctx.rules_sha256) + "`"
+      } else {
+        "(unknown)"
+      },
+    ]),
+  )
+  out.push(md_row(["Rules enabled", ctx.rule_count.to_string()]))
   out.push(md_row(["Taint mode", md_cell(ctx.taint_mode)]))
   out.push(md_row(["Analyzer", PRODUCT_NAME + " " + ANALYZER_VERSION]))
   out.push("")
@@ -509,8 +485,50 @@ pub fn render_markdown(
   out.push(md_row(["Bytes scanned", result.stats.bytes_scanned.to_string()]))
   out.push(md_row(["Raw hits", result.stats.raw_hits.to_string()]))
   out.push(md_row(["Findings", result.findings.length().to_string()]))
+  out.push(
+    md_row(["Confirmed findings", bucket_count(result.findings, 0).to_string()]),
+  )
+  out.push(
+    md_row(["Refuted findings", bucket_count(result.findings, 1).to_string()]),
+  )
+  out.push(
+    md_row(["Unverified findings", bucket_count(result.findings, 2).to_string()]),
+  )
+  out.push(md_row(["Refuted and pruned", pruned_count(result).to_string()]))
+  out.push(
+    md_row(["Baseline suppressed", result.baseline_suppressed.to_string()]),
+  )
+  out.push(
+    md_row([
+      "Suppressed by directive",
+      result.suppressed_findings.length().to_string(),
+    ]),
+  )
   out.push(md_row(["Parse warnings", result.warnings.length().to_string()]))
+  out.push(md_row(["Gate fail-on", md_cell(ctx.gate_fail_on)]))
+  out.push(md_row(["Gate min confidence", md_cell(ctx.gate_min_confidence)]))
+  out.push(md_row(["Gate findings", ctx.gate_findings.to_string()]))
+  out.push(
+    md_row([
+      "Gate result",
+      if ctx.gate_fired {
+        "fired (exit 1)"
+      } else {
+        "passed (exit 0)"
+      },
+    ]),
+  )
   out.push("")
+  if ctx.scanned_by_language.length() > 0 {
+    out.push("### 2.1 Files scanned by language")
+    out.push("")
+    out.push(md_row(["Language", "Files"]))
+    out.push(md_row(["---", "---:"]))
+    for pair in ctx.scanned_by_language {
+      out.push(md_row([md_cell(pair.0), pair.1.to_string()]))
+    }
+    out.push("")
+  }
 
   // ---- 3. the funnel -----------------------------------------------------
   out.push("## 3. The funnel")
@@ -613,6 +631,79 @@ pub fn render_markdown(
     }
     out.push("")
     out.push(confidence_note(ctx))
+    out.push("")
+  }
+  // ---- 6.1 the refuted audit list ---------------------------------------
+  out.push("### 6.1 Refuted findings")
+  out.push("")
+  if result.refuted_findings.length() == 0 {
+    out.push("_No findings were refuted._")
+    out.push("")
+  } else {
+    out.push(
+      md_row([
+        "Rule", "Severity", "Confidence", "Trust", "Reason", "State", "Location",
+        "Detail",
+      ]),
+    )
+    out.push(md_row(["---", "---", "---", "---", "---", "---", "---", "---"]))
+    for r in result.refuted_findings {
+      out.push(
+        md_row([
+          "`" + md_cell(r.rule_id) + "`",
+          md_cell(@core.severity_name(r.severity)),
+          md_cell(confidence_name(r.confidence)),
+          md_cell(r.trust),
+          md_cell(r.reason),
+          if r.pruned {
+            "pruned"
+          } else {
+            "reported"
+          },
+          "`" +
+          md_cell(
+            r.primary.path +
+            ":" +
+            r.primary.line.to_string() +
+            ":" +
+            r.primary.column.to_string(),
+          ) +
+          "`",
+          md_cell(r.detail),
+        ]),
+      )
+    }
+    out.push("")
+  }
+
+  // ---- 6.2 inline-suppressed hits ---------------------------------------
+  out.push("### 6.2 Suppressed findings")
+  out.push("")
+  if result.suppressed_findings.length() == 0 {
+    out.push("_No findings were suppressed._")
+    out.push("")
+  } else {
+    out.push(md_row(["Rule", "Severity", "Location", "Directive", "Reason"]))
+    out.push(md_row(["---", "---", "---", "---", "---"]))
+    for s in result.suppressed_findings {
+      out.push(
+        md_row([
+          "`" + md_cell(s.rule_id) + "`",
+          md_cell(@core.severity_name(s.severity)),
+          "`" +
+          md_cell(
+            s.primary.path +
+            ":" +
+            s.primary.line.to_string() +
+            ":" +
+            s.primary.column.to_string(),
+          ) +
+          "`",
+          md_cell(s.directive),
+          md_cell(s.reason),
+        ]),
+      )
+    }
     out.push("")
   }
 

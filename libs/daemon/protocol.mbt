@@ -180,6 +180,11 @@ pub fn parse_request(
     Some(t) => t
     None => @config.Off
   }
+  let min_confidence = match
+    @core.confidence_from_string(str_field(obj, "fail_on_confidence", "low")) {
+    Some(c) => c
+    None => @core.Low
+  }
   let shard = match parse_shard(str_field(obj, "shard", "0/1")) {
     Some((i, n)) => (i, n)
     None => (0, 1)
@@ -190,6 +195,7 @@ pub fn parse_request(
     rules_path,
     formats,
     fail_on,
+    min_confidence,
     taint_mode: taint,
     shard_index: shard.0,
     shard_total: shard.1,
@@ -271,6 +277,25 @@ pub async fn handle_request(text : String) -> DaemonResponse {
       return error_response(id, "baseline is not a LunaShield JSON report")
   }
   let reports : Array[ReportPayload] = []
+  let mut gate_findings = 0
+  for f in result.findings {
+    if @config.meets_fail_on(cfg, f.severity) &&
+      @config.meets_min_confidence(cfg, f.confidence) {
+      gate_findings += 1
+    }
+  }
+  let gated = gate_findings > 0
+  let manifest = if cfg.root.has_suffix("/") || cfg.root.has_suffix("\\") {
+    cfg.root + "moon.mod"
+  } else {
+    cfg.root + "/moon.mod"
+  }
+  let manifest_text : String = @fs.read_text(manifest) catch { _ => "" }
+  let tree_version = @report.moon_mod_version(manifest_text)
+  let fail_on = match cfg.fail_on {
+    Never => "never"
+    Threshold(sev) => @core.severity_name(sev)
+  }
   // The daemon knows the root it was asked to scan, so its Markdown report
   // names the same target the CLI's would. It resolves NOTHING -- the client
   // named a tree, and the tree is scanned where it stands -- so there is no
@@ -287,7 +312,17 @@ pub async fn handle_request(text : String) -> DaemonResponse {
     },
     taint_mode: @config.taint_mode_name(cfg.taint_mode),
     rule_languages: outcome.rule_languages,
+    rule_count: outcome.rule_count,
+    rules_sha256: outcome.rules_digest,
+    tree_version,
+    scanned_by_language: outcome.scanned_by_language,
+    gate_fail_on: fail_on,
+    gate_min_confidence: @core.confidence_name(cfg.min_confidence),
+    gate_findings,
+    gate_fired: gated,
     reproduce: "scan " + cfg.root + " --format markdown --out <dir>",
+    list_skipped: false,
+    show_refuted: false,
   }
   // Same canonical order as the CLI, independent of the request's CSV order.
   for fmt in @report.supported_formats() {
@@ -310,12 +345,6 @@ pub async fn handle_request(text : String) -> DaemonResponse {
         }
         reports.push(payload)
       }
-    }
-  }
-  let mut gated = false
-  for f in result.findings {
-    if @config.meets_fail_on(cfg, f.severity) {
-      gated = true
     }
   }
   DaemonResponse::{

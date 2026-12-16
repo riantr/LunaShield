@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generate the official rule pack (86 rules: 51 MVP + 11 MoonBit + 4 P3 + 10 C + 10 C++) and fixtures.
+"""Generate the official rule pack (87 rules) and fixtures.
 
 One-off authoring helper: the generated `rules.json` and fixtures are the
-committed source of truth, this script only makes it feasible to write 86 rules
-plus 258 fixture files without copy-paste drift. Re-run after editing the table.
+committed source of truth, this script only makes it feasible to write 87 rules
+plus fixture files without copy-paste drift. Re-run after editing the table.
 
 Usage:
     python3 scripts/gen_rulepack.py            # write files
@@ -14,6 +14,7 @@ import hashlib
 import json
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -447,6 +448,22 @@ RULES = [
         '-----END PUBLIC KEY-----"""\n'
         # The MARKER on its own is not a key: it is what a PEM reader holds.
         'PRIVATE_MARKER = """-----BEGIN PRIVATE KEY-----\n"""\n',
+    ),
+    (
+        # os.system() is the classic Python command-injection sink and the
+        # pack had no rule for it: MEASURED by a probe, `os.system(cmd)` was
+        # reported as clean. Literal arguments are excluded on both quote
+        # styles, so `os.system("ls -l")` stays unreported.
+        "PY012", "python", "high", [78], ["A03:2021"], PY_METHOD,
+        [
+            p("text_equals", "obj", "os"),
+            p("text_equals", "prop", "system"),
+            cond("arg"),
+            p("not_has_prefix", "arg", "'"),
+        ],
+        "Command injection via os.system()",
+        "os.system(user_input)",
+        'os.system("ls -l")\nos.system(\'echo hi\')\n',
     ),
     # ---- Java (JAVA001-JAVA010) ----
     (
@@ -1143,8 +1160,8 @@ def build():
         # Keep in sync with the module version and pack.mbt: this is
         # the rule pack SNAPSHOT version, not the taint spec format version
         # (that one stays "1.0.0" inside taint.json and is a separate thing).
-        "version": "0.4.15",
-        "analyzer_min_version": "0.4.15",
+        "version": "0.4.16",
+        "analyzer_min_version": "0.4.16",
         "rules_file": "rules.json",
         "rules_sha256": sha,
     }
@@ -1261,9 +1278,98 @@ def readme_severity_mix_stale():
     return stale
 
 
+README_LANGUAGE_NAMES = {
+    "c": "C",
+    "cpp": "C++",
+    "csharp": "C#",
+    "go": "Go",
+    "java": "Java",
+    "javascript": "JavaScript",
+    "json": "JSON",
+    "moonbit": "MoonBit",
+    "php": "PHP",
+    "python": "Python",
+    "rust": "Rust",
+    "typescript": "TypeScript",
+    "tsx": "TSX",
+}
+
+
+def readme_rule_table_stale():
+    """README's rule-count table that disagrees with `RULES`.
+
+    MEASURED 2026-12-17: the table claimed MoonBit 10 / Python 10 (sum 84)
+    while the pack has 86 rules (MB011 and PY011 were added in 0.4.12 and the
+    hand-written table was never updated). The table is derived data, so the
+    gate computes it from `RULES` instead of trusting prose.
+    """
+    readme = ROOT / "README.md"
+    if not readme.exists():
+        return []
+    actual = Counter(entry[1] for entry in RULES)
+    claimed = Counter()
+    stale = []
+    for lineno, line in enumerate(readme.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.strip()
+        if not (stripped.startswith("|") and stripped.endswith("|")):
+            continue
+        cells = [c.strip() for c in stripped.strip("|").split("|")]
+        if len(cells) != 4:
+            continue
+        for name, count in ((cells[0], cells[1]), (cells[2], cells[3])):
+            if name == "—" or not count.isdigit():
+                continue
+            lang = next(
+                (k for k, v in README_LANGUAGE_NAMES.items() if v == name), None
+            )
+            if lang is None:
+                stale.append(
+                    "README.md:%d: rule table names unknown language '%s'"
+                    % (lineno, name)
+                )
+                continue
+            claimed[lang] += int(count)
+    for lang in sorted(set(actual) | set(claimed)):
+        if actual.get(lang, 0) != claimed.get(lang, 0):
+            stale.append(
+                "README.md: rule table says %s %d, the pack has %d"
+                % (README_LANGUAGE_NAMES.get(lang, lang),
+                   claimed.get(lang, 0), actual.get(lang, 0))
+            )
+    if not stale and sum(claimed.values()) != len(RULES):
+        stale.append(
+            "README.md: rule table sums to %d, the pack has %d rules"
+            % (sum(claimed.values()), len(RULES))
+        )
+    return stale
+
+
+def missing_rule_fixtures(files):
+    """Every rule id must have at least one positive fixture in the build.
+
+    A rule whose fixture stops being generated is a rule that silently stops
+    being exercised by `check_golden.py`; the generator asserts the positive
+    control exists before writing (and during --check).
+    """
+    missing = []
+    for entry in RULES:
+        rid = entry[0]
+        base = FIXTURES / rid
+        if not any(
+            p.parent == base and p.name.startswith("positive.") for p in files
+        ):
+            missing.append(rid)
+    return missing
+
+
 def main() -> int:
     files = build()
     orphans = fixture_orphans(files)
+    missing_fixtures = missing_rule_fixtures(files)
+    if missing_fixtures:
+        for rid in missing_fixtures:
+            print("missing positive fixture for rule:", rid)
+        return 1
     if "--check" in sys.argv:
         stale = []
         for path, content in files.items():
@@ -1274,7 +1380,7 @@ def main() -> int:
             for path in stale:
                 print("stale:", path.relative_to(ROOT))
             return 1
-        claims = readme_severity_mix_stale()
+        claims = readme_severity_mix_stale() + readme_rule_table_stale()
         if claims:
             for claim in claims:
                 print("stale:", claim)

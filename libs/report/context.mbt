@@ -60,8 +60,33 @@ pub(all) struct ReportContext {
   /// The rule id -> language map of the pack that ran. Empty when the caller
   /// does not know it; the report then says "(unknown)" instead of guessing.
   rule_languages : Map[String, String]
+  /// Number of enabled rules in the pack that ran.
+  rule_count : Int32
+  /// SHA-256 of the rule pack bytes that ran ("" when unknown).
+  rules_sha256 : String
+  /// Version declared by the scanned tree's `moon.mod`, when it has one. For
+  /// a local path this is the only version evidence; `resolved_version` is
+  /// reserved for a coordinate's pinned version.
+  tree_version : String
+  /// Files actually scanned, grouped by language id (largest group first,
+  /// then language name).
+  scanned_by_language : Array[(String, Int32)]
+  /// The `--fail-on` threshold in effect, spelled as the flag spells it.
+  gate_fail_on : String
+  /// The `--fail-on-confidence` threshold in effect.
+  gate_min_confidence : String
+  /// How many findings tripped the gate.
+  gate_findings : Int32
+  /// Whether the gate fired (exit code 1).
+  gate_fired : Bool
   /// The command that reproduces this run.
   reproduce : String
+  /// `--list-skipped`: include the complete skipped-files list (console and
+  /// JSON). Off by default so the report body is not drowned by ignored
+  /// dependency/build directories.
+  list_skipped : Bool
+  /// `--show-refuted`: list every refuted hit in the console output.
+  show_refuted : Bool
 }
 
 ///|
@@ -75,8 +100,46 @@ pub fn empty_context() -> ReportContext {
     rule_pack: "embedded in the artifact",
     taint_mode: "off",
     rule_languages: Map([]),
+    rule_count: 0,
+    rules_sha256: "",
+    tree_version: "",
+    scanned_by_language: [],
+    gate_fail_on: "high",
+    gate_min_confidence: "low",
+    gate_findings: 0,
+    gate_fired: false,
     reproduce: "scan --format markdown --out <dir>",
+    list_skipped: false,
+    show_refuted: false,
   }
+}
+
+///|
+/// The `version` field of a `moon.mod`, or "" when the text has none.
+///
+/// A local path has no coordinate version to pin, but its own `moon.mod`
+/// often carries the package version the reader needs to identify the tree.
+/// The parser is deliberately small and forgiving: leading/trailing spaces,
+/// tabs and CRLF are accepted, and a line that is not `version = "..."` is
+/// ignored.
+pub fn moon_mod_version(text : String) -> String {
+  for raw in text.split("\n") {
+    let line = raw.trim().to_owned()
+    if line.has_prefix("version") {
+      let rest = line[7:].trim().to_owned()
+      if rest.has_prefix("=") {
+        let value = rest[1:].trim().to_owned()
+        if value.has_prefix("\"") {
+          let body = value[1:].to_owned()
+          match body.find("\"") {
+            Some(i) => return body[:i].to_owned()
+            None => ()
+          }
+        }
+      }
+    }
+  }
+  ""
 }
 
 ///|

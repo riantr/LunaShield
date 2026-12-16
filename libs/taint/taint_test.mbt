@@ -31,6 +31,7 @@ test "spec: verdict names are stable" {
   assert_eq(@taint.verdict_name(@core.Confirmed), "confirmed")
   assert_eq(@taint.verdict_name(@core.Sanitized), "sanitized")
   assert_eq(@taint.verdict_name(@core.NoSource), "no-source")
+  assert_eq(@taint.verdict_name(@core.Unresolved), "unresolved")
   assert_eq(@taint.verdict_name(@core.NotApplicable), "not-applicable")
 }
 

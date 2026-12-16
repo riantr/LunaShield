@@ -4,6 +4,10 @@
 #derive(Debug, Eq)
 pub(all) enum SkipReason {
   Ignored
+  /// `--ignore` / `--exclude` named by the operator. Kept separate from
+  /// `Ignored` (a `.gitignore` / `.sastignore` match) so a reader can audit
+  /// that an exclusion was the caller's decision and not the repository's.
+  ExcludedByOperator
   UnregisteredLanguage
   Binary
   InvalidUtf8
@@ -16,6 +20,7 @@ pub(all) enum SkipReason {
 pub fn skip_reason_name(r : SkipReason) -> String {
   match r {
     Ignored => "ignored"
+    ExcludedByOperator => "excluded-by-operator"
     UnregisteredLanguage => "unregistered-language"
     Binary => "binary"
     InvalidUtf8 => "invalid-utf8"
@@ -44,7 +49,10 @@ pub(all) struct DiscoverResult {
 /// Directories never descended into. Kept deliberately short: build-output
 /// directories other than `_build` may legitimately contain sources.
 fn excluded_dirs() -> Array[String] {
-  [".git", ".hg", ".svn", "_build", ".mooncakes", "node_modules", "target"]
+  [
+    ".git", ".hg", ".svn", "_build", ".mooncakes", "node_modules", "target", ".repos",
+    ".moon", ".lunashield-cache",
+  ]
 }
 
 ///|
@@ -130,6 +138,10 @@ priv struct Collector {
   files : Array[String]
   skipped : Array[SkippedFile]
   matcher : @bitignore.Matcher
+  /// Patterns that came from the command line (`--ignore` / `--exclude`),
+  /// matched separately from the repository's own ignore files so the two
+  /// get different skip reasons.
+  operator : @bitignore.Matcher
   extensions : Array[String]
 }
 
@@ -151,6 +163,10 @@ fn has_compound_extension(path : String, extensions : Array[String]) -> Bool {
 
 ///|
 fn Collector::consider_file(self : Collector, rel : String) -> Unit {
+  if self.operator.is_ignored(rel, false) {
+    self.skipped.push({ path: rel, reason: ExcludedByOperator, })
+    return
+  }
   if self.matcher.is_ignored(rel, false) {
     self.skipped.push({ path: rel, reason: Ignored, })
     return
@@ -195,7 +211,15 @@ async fn Collector::walk_dir(
     let kind = @fs.kind(full) catch { _ => @fs.FileKind::Unknown }
     match kind {
       @fs.FileKind::Directory =>
-        if !is_excluded_dir(name) {
+        if is_excluded_dir(name) {
+          ()
+        } else if self.operator.is_ignored(rel, true) {
+          // `--exclude <dir>` really skips the directory: the walk does not
+          // enter it, and the directory itself is the audit entry. Before
+          // this, the walk entered it and only the files inside matched, so
+          // "a directory to skip" and "a file pattern" were the same thing.
+          self.skipped.push({ path: rel, reason: ExcludedByOperator, })
+        } else {
           self.walk_dir(full, rel)
         }
       @fs.FileKind::Regular => self.consider_file(rel)
@@ -238,14 +262,21 @@ pub async fn discover(
 ) -> DiscoverResult {
   let scan_root = normalize_root(root)
   let matcher = build_matcher(scan_root, ignore_files)
+  let operator = @bitignore.Matcher::new()
   match extra_patterns {
     Some(patterns) =>
       if patterns.length() > 0 {
-        matcher.add_rules("", patterns.join("\n"))
+        operator.add_rules("", patterns.join("\n"))
       }
     None => ()
   }
-  let collector : Collector = { files: [], skipped: [], matcher, extensions, }
+  let collector : Collector = {
+    files: [],
+    skipped: [],
+    matcher,
+    operator,
+    extensions,
+  }
   collector.walk_dir(scan_root, "")
   {
     files: sorted_strings(collector.files),

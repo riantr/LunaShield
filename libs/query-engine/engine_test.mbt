@@ -255,6 +255,39 @@ test "run_rules: string literal argument is rejected by not_has_prefix" {
 }
 
 ///|
+test "run_rules: a local constant string is folded into the predicate" {
+  // `let path = "/safe"; @fs.read_file(path)` is the same literal value as
+  // passing the literal inline; "not a string literal" must see the value,
+  // not the variable name.
+  let parsed = parse_js("const path = \"/safe/file.txt\";\neval(path);\n")
+  let result = @query-engine.run_rules(parsed, [eval_rule()])
+  assert_eq(result.hits.length(), 0)
+  assert_eq(result.failures.length(), 0)
+  // The same literal spelled with single quotes has the same meaning.
+  let single = parse_js("const p = '/safe'; eval(p);\n")
+  let single_result = @query-engine.run_rules(single, [eval_rule()])
+  assert_eq(single_result.hits.length(), 0)
+}
+
+///|
+test "run_rules: a reassigned or parameter value is not folded" {
+  // The name is bound to a literal and then to caller input: folding the
+  // first binding would hide the finding, so the name is not a constant.
+  let reassigned = parse_js(
+    "let path = \"/safe\";\npath = userInput;\neval(path);\n",
+  )
+  assert_eq(@query-engine.run_rules(reassigned, [eval_rule()]).hits.length(), 1)
+  // A parameter is caller input even when another function in the same file
+  // has a local constant with the same spelling.
+  let scoped = parse_js(
+    "function helper(path) { eval(path); }\nfunction other() { const path = \"/safe\"; eval(path); }\n",
+  )
+  let result = @query-engine.run_rules(scoped, [eval_rule()])
+  assert_eq(result.hits.length(), 1)
+  assert_eq(result.hits[0].primary.line, 1)
+}
+
+///|
 test "run_rules: non-eval callee yields no hit" {
   let parsed = parse_js("console.log(x);\nfoo(x);\n")
   let result = @query-engine.run_rules(parsed, [eval_rule()])
@@ -376,4 +409,39 @@ test "run_rules: snippet_capture makes the snippet the named capture" {
   assert_eq(other.hits.length(), 1)
   assert_eq(other.hits[0].snippet, "eval(other)")
   assert_true(other.hits[0].snippet != hit.snippet)
+}
+
+///|
+/// Constant folding must not rewrite an IDENTIFIER a rule compares by
+/// `text_equals`: `const apiKey = "sk-..."` has to keep the @name capture
+/// text `apiKey`, or the hardcoded-secret rules silently stop firing.
+test "run_rules: constant folding leaves text_equals identifier captures alone" {
+  let rule = @rule.Rule::{
+    id: "JS006",
+    language: "javascript",
+    severity: @core.High,
+    cwe: [798],
+    owasp: ["A02:2021"],
+    query: "(variable_declarator name: (identifier) @name value: (string) @val) @decl",
+    predicates: [
+      @rule.PredicateSpec::{
+        kind: @rule.TextEquals,
+        capture: "name",
+        value: "apiKey",
+      },
+      @rule.PredicateSpec::{
+        kind: @rule.HasPrefix,
+        capture: "val",
+        value: "\"",
+      },
+    ],
+    message: "Hardcoded API key",
+    enabled: true,
+    snippet_capture: "",
+  }
+  let result = @query-engine.run_rules(
+    parse_js("const apiKey = \"sk-live-0123456789\";\n"),
+    [rule],
+  )
+  assert_eq(result.hits.length(), 1)
 }

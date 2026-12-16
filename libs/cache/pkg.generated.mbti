@@ -9,7 +9,7 @@ import {
 // Values
 pub const CACHE_FILE_SUFFIX : String = ".json"
 
-pub const CACHE_SCHEMA : Int32 = 3
+pub const CACHE_SCHEMA : Int32 = 5
 
 pub fn cache_path(String, String) -> String
 
@@ -23,17 +23,25 @@ pub async fn load(String, String, String, String, String, String, String) -> Cac
 
 pub async fn load_probe(String, String, Int64, Int64, Int32) -> CacheProbe?
 
-pub fn make_entry(String, String, String, String, String, Int32, Int32, Array[@core-model.Finding], Array[@core-model.ParseWarning]) -> CacheEntry
+pub fn make_entry(String, String, String, String, String, Int32, Int32, Array[@core-model.Finding], Array[@core-model.RefutedFinding], Array[@core-model.SuppressedFinding], Array[@core-model.ParseWarning]) -> CacheEntry
 
 pub fn probe_key(String, Int64, Int64, Int32) -> String
 
 pub fn probe_path(String, String) -> String
 
+pub fn refuted_from_cached(CachedRefutedFinding) -> @core-model.RefutedFinding
+
 pub async fn save(String, CacheEntry) -> Unit
 
 pub async fn save_probe(String, CacheProbe) -> Unit
 
+pub fn suppressed_from_cached(CachedSuppressedFinding) -> @core-model.SuppressedFinding
+
 pub fn to_cached(@core-model.Finding) -> CachedFinding
+
+pub fn to_cached_refuted(@core-model.RefutedFinding) -> CachedRefutedFinding
+
+pub fn to_cached_suppressed(@core-model.SuppressedFinding) -> CachedSuppressedFinding
 
 pub fn warning_from_cached(CachedWarning) -> @core-model.ParseWarning
 
@@ -51,6 +59,8 @@ pub(all) struct CacheEntry {
   bytes : Int32
   raw_hits : Int32
   findings : Array[CachedFinding]
+  refuted_findings : Array[CachedRefutedFinding]
+  suppressed_findings : Array[CachedSuppressedFinding]
   warnings : Array[CachedWarning]
 }
 
@@ -69,6 +79,7 @@ pub(all) struct CachedFinding {
   rule_id : String
   severity : String
   confidence : String
+  taint_verdict : String
   cwe : Array[Int32]
   owasp : Array[String]
   message : String
@@ -78,6 +89,36 @@ pub(all) struct CachedFinding {
   line : Int32
   column : Int32
   byte_offset : Int32
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CachedRefutedFinding {
+  rule_id : String
+  severity : String
+  confidence : String
+  trust : String
+  reason : String
+  path : String
+  line : Int32
+  column : Int32
+  byte_offset : Int32
+  message : String
+  snippet : String
+  fingerprint : String
+  detail : String
+  pruned : Bool
+}
+
+#derive(@json.FromJson, @json.ToJson)
+pub(all) struct CachedSuppressedFinding {
+  rule_id : String
+  severity : String
+  path : String
+  line : Int32
+  column : Int32
+  byte_offset : Int32
+  directive : String
+  reason : String
 }
 
 #derive(@json.FromJson, @json.ToJson)

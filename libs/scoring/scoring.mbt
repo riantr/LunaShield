@@ -34,26 +34,59 @@ pub fn make_fingerprint(rule_id : String, snippet : String) -> String {
 
 ///|
 /// An inline suppression directive (`// sast-ignore` / `// sast-ignore-next-line`).
+///
+/// The accepted grammar after the directive name is
+/// `[ids] [-- reason]`:
+///
+/// - no ids suppresses every rule on the target line;
+/// - ids are rule ids separated by commas or whitespace (a leading `:` is
+///   accepted for compatibility with the old `sast-ignore: JS001,JS003`
+///   spelling);
+/// - everything after `--` is a free-text reason, recorded with the
+///   suppressed hit.
+///
+/// The old parser only recognized ids after `:` and split the rest on `,`,
+/// so `sast-ignore-next-line MB002` produced NO ids (suppressed EVERY rule)
+/// while `sast-ignore-next-line MB002: reason` read `reason` as the rule id
+/// and suppressed nothing. Both are silent failures; the parser below makes
+/// the first an explicit rule scope and leaves unknown ids to validation.
 #derive(Debug, Eq)
 pub(all) struct Suppression {
   line : Int32
   rule_ids : Array[String]
+  /// Line carrying the directive itself (for warnings).
+  directive_line : Int32
+  /// The trimmed source line carrying the directive.
+  directive : String
+  /// Free-text reason after `--`, or "".
+  reason : String
 }
 
 ///|
-fn parse_rule_ids(rest : String) -> Array[String] {
-  let ids : Array[String] = []
-  let after_colon = match rest.find(":") {
-    Some(i) => rest[i + 1:].to_owned()
-    None => return ids
+fn parse_directive_tail(tail : String) -> (Array[String], String) {
+  let reason_at = match tail.find("--") {
+    Some(i) => i
+    None => -1
   }
-  for raw in after_colon.split(",") {
+  let before = if reason_at >= 0 { tail[:reason_at].to_owned() } else { tail }
+  let reason = if reason_at >= 0 {
+    tail[reason_at + 2:].trim().to_owned()
+  } else {
+    ""
+  }
+  let mut body = before.trim().to_owned()
+  if body.has_prefix(":") {
+    body = body[1:].trim().to_owned()
+  }
+  let ids : Array[String] = []
+  let normalized = body.replace_all(old=",", new=" ")
+  for raw in normalized.split(" ") {
     let id = raw.trim().to_owned()
-    if id.length() > 0 {
+    if id.length() > 0 && !ids.contains(id) {
       ids.push(id)
     }
   }
-  ids
+  (ids, reason)
 }
 
 ///|
@@ -61,7 +94,9 @@ fn parse_rule_ids(rest : String) -> Array[String] {
 ///
 /// `// sast-ignore` suppresses findings on its own line,
 /// `// sast-ignore-next-line` on the following line, and an optional
-/// `: JS001,JS003` suffix limits the suppression to those rules.
+/// `[ids]` list limits the suppression to those rules. `-- reason` records
+/// why the suppression exists. Rule-id validation happens in the scan
+/// pipeline, where the active pack's ids are known.
 pub fn parse_suppressions(text : String) -> Array[Suppression] {
   let out : Array[Suppression] = []
   let mut line_no : Int32 = 0
@@ -82,9 +117,38 @@ pub fn parse_suppressions(text : String) -> Array[Suppression] {
     } else {
       continue
     }
-    out.push({ line: target, rule_ids: parse_rule_ids(tail), })
+    let (ids, reason) = parse_directive_tail(tail)
+    out.push({
+      line: target,
+      rule_ids: ids,
+      directive_line: line_no,
+      directive: line.trim().to_owned(),
+      reason,
+    })
   }
   out
+}
+
+///|
+/// The directive that suppresses a hit, if any.
+pub fn suppression_for(
+  sups : Array[Suppression],
+  line : Int32,
+  rule_id : String,
+) -> Suppression? {
+  for s in sups {
+    if s.line == line {
+      if s.rule_ids.length() == 0 {
+        return Some(s)
+      }
+      for id in s.rule_ids {
+        if id == rule_id {
+          return Some(s)
+        }
+      }
+    }
+  }
+  None
 }
 
 ///|
@@ -93,19 +157,10 @@ pub fn is_hit_suppressed(
   line : Int32,
   rule_id : String,
 ) -> Bool {
-  for s in sups {
-    if s.line == line {
-      if s.rule_ids.length() == 0 {
-        return true
-      }
-      for id in s.rule_ids {
-        if id == rule_id {
-          return true
-        }
-      }
-    }
+  match suppression_for(sups, line, rule_id) {
+    Some(_) => true
+    None => false
   }
-  false
 }
 
 ///|
@@ -151,6 +206,9 @@ fn compare_findings(a : @core.Finding, b : @core.Finding) -> Int32 {
 ///
 /// - `NotApplicable` (taint off / not configured / rule not a sink) and
 ///   `Confirmed` keep the AST baseline `High`.
+/// - `Unresolved` (a sink fed by an exported function's parameter with no
+///   untrusted source in the file) is `Medium`: neither confirmed nor refuted,
+///   and kept by `--taint strict`.
 /// - `Sanitized` / `NoSource` are refuted flows, downgraded to `Low`.
 ///
 /// Keeping `NotApplicable` at `High` is the safety invariant: before taint is
@@ -160,6 +218,7 @@ pub fn confidence_from_taint(v : @core.TaintVerdict) -> @core.Confidence {
   match v {
     NotApplicable => @core.High
     Confirmed => @core.High
+    Unresolved => @core.Medium
     Sanitized => @core.Low
     NoSource => @core.Low
   }
@@ -224,6 +283,7 @@ pub fn finding_from_hit(h : @core.RawHit) -> @core.Finding {
     snippet: h.snippet,
     fingerprint: make_fingerprint(h.rule_id, h.snippet),
     baseline_state: NotCompared,
+    taint_verdict: h.taint,
   }
 }
 
@@ -275,6 +335,9 @@ pub fn finalize_findings(
       raw_hits,
       duration_ms: 0,
     },
+    refuted_findings: [],
+    suppressed_findings: [],
+    baseline_suppressed: 0,
   }
 }
 
@@ -286,12 +349,22 @@ pub fn finalize_with(
   suppressions : Array[Suppression],
 ) -> @core.ScanResult {
   let findings : Array[@core.Finding] = []
+  let suppressed : Array[@core.SuppressedFinding] = []
   for h in hits {
-    if !is_hit_suppressed(suppressions, h.primary.line, h.rule_id) {
-      findings.push(finding_from_hit(h))
+    match suppression_for(suppressions, h.primary.line, h.rule_id) {
+      Some(s) =>
+        suppressed.push({
+          rule_id: h.rule_id,
+          severity: h.severity,
+          primary: h.primary,
+          directive: s.directive,
+          reason: s.reason,
+        })
+      None => findings.push(finding_from_hit(h))
     }
   }
-  finalize_findings(findings, hits.length().to_int())
+  let result = finalize_findings(findings, hits.length().to_int())
+  { ..result, suppressed_findings: suppressed, }
 }
 
 ///|

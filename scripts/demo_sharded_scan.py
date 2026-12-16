@@ -20,7 +20,7 @@ Usage:
   target-dir  directory to scan (default: tests/fixtures)
   --out       where baseline/ + merged/ reports are kept
               (default: .tmp-sharded-demo; removed with `rm -rf`)
-  --langs     override the seven default language ids
+  --langs     override the default language ids
   everything else is forwarded to scan.exe
 
 Examples:
@@ -44,7 +44,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from merge_reports import merge, write_report
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_LANGS = "javascript,typescript,tsx,python,java,json,moonbit,csharp,go,rust,php"
+DEFAULT_LANGS = "javascript,typescript,tsx,python,java,json,moonbit,csharp,go,rust,php,c,cpp"
 
 
 def find_exe() -> Path:
@@ -100,6 +100,7 @@ def main() -> int:
 
     common = ["--rules", args.rules, "--taint", args.taint,
               "--format", "json", "--fail-on", "never"] + extra
+    include_skipped = "--list-skipped" in extra
 
     print(f"target : {args.target}")
     print(f"rules  : {args.rules}")
@@ -137,8 +138,10 @@ def main() -> int:
             # Keep descriptors open until wait(), as in scan_by_lang.py.
             fout = out_path.open("wb")
             ferr = err_path.open("wb")
+            # The merger always needs --list-skipped; the merged output
+            # includes the list only when the caller asked for it.
             proc = subprocess.Popen(
-                [str(exe), target, "--lang", lang] + common,
+                [str(exe), target, "--lang", lang] + common + ["--list-skipped"],
                 cwd=ROOT, stdout=fout, stderr=ferr,
             )
             jobs.append((lang, proc, fout, ferr, out_path, err_path))
@@ -153,7 +156,7 @@ def main() -> int:
                 print(f"error: shard '{lang}' exited {rc}\n{detail}", file=sys.stderr)
                 return 1
             reports.append(json.loads(out_path.read_text(encoding="utf-8")))
-        merged = merge(reports)
+        merged = merge(reports, include_skipped=include_skipped)
         shard_time = time.perf_counter() - t0
 
     write_report(merged, str(out_dir / "merged" / "findings.json"))

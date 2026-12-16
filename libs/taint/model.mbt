@@ -25,6 +25,15 @@ pub const TRUST_UNTRUSTED : String = "untrusted"
 pub const TRUST_OPERATOR : String = "operator"
 
 ///|
+/// A caller-supplied value whose trust the analysis CANNOT decide: the
+/// parameter of an exported function in a file that shows no untrusted source
+/// of its own. The caller may be an HTTP handler in another file and pass
+/// attacker input (untrusted) or be the program's own entry point (operator);
+/// the intra-file analysis cannot tell which, so it reports `unresolved`
+/// instead of claiming the flow is safe.
+pub const TRUST_UNKNOWN : String = "unknown"
+
+///|
 /// A sink that any source may confirm: the default, and the behaviour every
 /// rule had before the trust classes existed.
 pub const SINK_ANY : String = "any"
@@ -109,6 +118,33 @@ pub fn verdict_name(v : @core.TaintVerdict) -> String {
 }
 
 ///|
+/// Stable reason codes for a taint verdict. The audit list in reports uses
+/// these words, so they are part of the report contract rather than prose.
+pub const REASON_NOT_APPLICABLE : String = "not-applicable"
+
+///|
+pub const REASON_CONFIRMED : String = "confirmed"
+
+///|
+pub const REASON_NO_SOURCE : String = "no-source"
+
+///|
+pub const REASON_OPERATOR_TRUST : String = "operator-trust"
+
+///|
+pub const REASON_SANITIZED : String = "sanitized"
+
+///|
+/// Neither confirmed nor refuted: an exported function's parameter reaches a
+/// sink that demands an untrusted source, and the file has no untrusted
+/// source of its own. Kept by `--taint strict` (confidence `medium`).
+pub const REASON_UNRESOLVED : String = "unresolved-input"
+
+///|
+/// Trust class when no source reached the sink at all.
+pub const TRUST_NONE : String = "none"
+
+///|
 /// Verdict plus the locations that produced it (used by SARIF `codeFlows` in S5).
 pub(all) struct TaintResult {
   verdict : @core.TaintVerdict
@@ -116,9 +152,22 @@ pub(all) struct TaintResult {
   sanitizer : @core.SourceLoc?
   /// Human-readable reason, kept stable for tests and future report fields.
   detail : String
+  /// Stable reason code: `not-applicable`, `confirmed`, `no-source`,
+  /// `operator-trust`, `sanitized` or `unresolved-input`.
+  reason : String
+  /// WHO controlled the value that reached the sink: `untrusted`, `operator`,
+  /// `unknown` or `none`. The audit list reports it next to the reason.
+  trust : String
 }
 
 ///|
 pub fn no_opinion(detail : String) -> TaintResult {
-  { verdict: NotApplicable, source: None, sanitizer: None, detail, }
+  {
+    verdict: NotApplicable,
+    source: None,
+    sanitizer: None,
+    detail,
+    reason: REASON_NOT_APPLICABLE,
+    trust: TRUST_NONE,
+  }
 }

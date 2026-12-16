@@ -12,6 +12,7 @@ fn sample_finding() -> @core.Finding {
     snippet: "eval",
     fingerprint: "cad6a9d4",
     baseline_state: @core.NotCompared,
+    taint_verdict: @core.NotApplicable,
   }
 }
 
@@ -44,6 +45,35 @@ test "entry: finding roundtrip keeps every field" {
 }
 
 ///|
+test "entry: suppressed finding roundtrip keeps every field" {
+  let s : @core.SuppressedFinding = {
+    rule_id: "JS001",
+    severity: @core.High,
+    primary: { path: "src/a.js", line: 2, column: 1, byte_offset: 13, },
+    directive: "// sast-ignore-next-line JS001 -- reviewed",
+    reason: "reviewed",
+  }
+  let back = @cache.suppressed_from_cached(@cache.to_cached_suppressed(s))
+  assert_eq(back.rule_id, s.rule_id)
+  assert_eq(back.severity, s.severity)
+  assert_eq(back.primary, s.primary)
+  assert_eq(back.directive, s.directive)
+  assert_eq(back.reason, s.reason)
+  // An unknown severity name falls back to High instead of aborting a replay.
+  let fallback = @cache.suppressed_from_cached({
+    rule_id: "JS001",
+    severity: "bogus",
+    path: "a.js",
+    line: 1,
+    column: 1,
+    byte_offset: 0,
+    directive: "x",
+    reason: "",
+  })
+  assert_eq(fallback.severity, @core.High)
+}
+
+///|
 async test "store: save then load hits, then invalidates on each guard" {
   let dir = ".tmp-cache-unit"
   let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
@@ -56,6 +86,8 @@ async test "store: save then load hits, then invalidates on each guard" {
     42,
     1,
     [sample_finding()],
+    [],
+    [],
     [],
   )
   @cache.save(dir, entry)
@@ -136,6 +168,8 @@ async test "schema: entries from the old schema are rejected" {
     1,
     1,
     [sample_finding()],
+    [],
+    [],
     [],
   )
   // Simulate an S4b-2-era entry: schema 1 with no confidence field.

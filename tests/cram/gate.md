@@ -4,9 +4,11 @@
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && scan.exe src --rules rules.json --format console --fail-on never
-LunaShield 0.4.15
-files: 1 scanned, 0 skipped, 1 raw hits
+LunaShield 0.4.16
+files: 1 scanned, 0 skipped, 1 raw hits, 17 bytes
+rules: 1 enabled
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
+confidence: 0 confirmed, 0 refuted, 1 unverified
 a.js:1:1 JS001 [high] Dynamic code execution via eval()
 warnings: 0
 ```
@@ -59,8 +61,8 @@ error: rules file failed schema checks: rules.json: /0/language: missing require
 
 ```mooncram
 $ mkdir -p src && printf '%s' '[{"id":"JS001","language":"javascript","severity":"high","cwe":[95],"owasp":["A03:2021"],"query":"(call_expression function: (identifier) @callee arguments: (arguments . (_) @arg)) @call","predicates":[{"kind":"text_equals","capture":"callee","value":"eval"},{"kind":"not_has_prefix","capture":"arg","value":"\""}],"message":"Dynamic code execution via eval()","enabled":true}]' > rules.json && printf 'eval(userInput);\n' > src/a.js && printf 'console.log(1);\n' > src/b.js && (scan.exe src --rules rules.json --shard 0/2 --format console > s0.txt; scan.exe src --rules rules.json --shard 1/2 --format console > s1.txt; cat s0.txt s1.txt | grep "^files:")
-files: 1 scanned, 0 skipped, 0 raw hits
-files: 1 scanned, 0 skipped, 1 raw hits
+files: 1 scanned, 0 skipped, 0 raw hits, 16 bytes
+files: 1 scanned, 0 skipped, 1 raw hits, 17 bytes
 ```
 
 ## Two runs produce byte-identical JSON

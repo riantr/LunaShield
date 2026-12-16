@@ -85,6 +85,322 @@ pub fn eval_predicates(
 }
 
 ///|
+/// Local string constants of one function scope (or the file root).
+///
+/// A rule's `not_has_prefix "\""` predicate checks the CAPTURE's text. When
+/// the capture is a local variable bound to a string literal -- `let path =
+/// "/safe"; @fs.read_file(path)` -- the text is the variable name, not the
+/// literal, so the predicate passed and every constant-in-a-variable produced
+/// a false positive. Folding the local binding restores what the predicate
+/// was asking: the value is a literal, not an untrusted expression.
+priv struct ConstScope {
+  values : Map[String, String]
+  starts : Map[String, Int32]
+  invalid : Map[String, Bool]
+}
+
+///|
+fn is_ascii_ident_char(c : Char) -> Bool {
+  ('a' <= c && c <= 'z') ||
+  ('A' <= c && c <= 'Z') ||
+  ('0' <= c && c <= '9') ||
+  c == '_' ||
+  c == '$'
+}
+
+///|
+/// The text as one bare identifier, or "" when it is anything else.
+fn const_identifier(text : String) -> String {
+  let t = text.trim().to_owned()
+  if t.length() == 0 {
+    return ""
+  }
+  for c in t {
+    if !is_ascii_ident_char(c) {
+      return ""
+    }
+  }
+  t
+}
+
+///|
+fn const_is_function_kind(kind : String) -> Bool {
+  contains_substring(kind, "function") ||
+  contains_substring(kind, "method") ||
+  kind == "arrow_function" ||
+  kind == "lambda_expression" ||
+  kind == "constructor_declaration"
+}
+
+///|
+fn const_scope_key(node : @treesitter.Node) -> String {
+  node.start_byte().to_string() +
+  ":" +
+  node.end_byte().to_string() +
+  ":" +
+  node.kind()
+}
+
+///|
+/// The scope key of the nearest function (or the root) containing `node`.
+fn const_scope_of(node : @treesitter.Node) -> String {
+  let mut cur = node
+  while true {
+    if const_is_function_kind(cur.kind()) || cur.parent() is None {
+      return const_scope_key(cur)
+    }
+    cur = cur.parent().unwrap()
+  }
+  const_scope_key(node)
+}
+
+///|
+fn const_binding_kind(kind : String) -> Bool {
+  kind == "assignment" ||
+  kind == "augmented_assignment" ||
+  kind == "assignment_expression" ||
+  kind == "let_expression" ||
+  kind == "let_mut_expression" ||
+  kind == "value_definition" ||
+  kind == "const_definition" ||
+  kind == "let_declaration" ||
+  kind == "variable_declarator" ||
+  kind == "init_declarator" ||
+  kind == "short_var_declaration"
+}
+
+///|
+fn const_child_text(node : @treesitter.Node, source : Bytes) -> String {
+  @parser.text_of_node(node, source)
+}
+
+///|
+/// The target/value pair of a binding node, when both are recognizable.
+fn const_binding_parts(
+  node : @treesitter.Node,
+  source : Bytes,
+) -> (String, String) {
+  let mut target = ""
+  let fields : Array[String] = ["left", "name", "declarator", "pattern"]
+  for field in fields {
+    match node.child_by_field_name(field) {
+      Some(child) => {
+        target = const_identifier(const_child_text(child, source))
+        if target.length() > 0 {
+          break
+        }
+      }
+      None => ()
+    }
+  }
+  if target.length() == 0 {
+    let count = node.child_count()
+    let mut i = 0
+    while i < count {
+      match node.child(i) {
+        Some(child) => {
+          let kind = child.kind()
+          if contains_substring(kind, "identifier") || kind == "pattern" {
+            target = const_identifier(const_child_text(child, source))
+            if target.length() > 0 {
+              break
+            }
+          }
+        }
+        None => ()
+      }
+      i += 1
+    }
+  }
+  if target.length() == 0 {
+    return ("", "")
+  }
+  let mut value = ""
+  for field in ["right", "value"] {
+    match node.child_by_field_name(field) {
+      Some(child) => {
+        value = const_child_text(child, source)
+        break
+      }
+      None => ()
+    }
+  }
+  if value.length() == 0 {
+    let kind = node.kind()
+    if kind == "let_expression" ||
+      kind == "let_mut_expression" ||
+      kind == "value_definition" ||
+      kind == "const_definition" {
+      let count = node.child_count()
+      if count > 0 {
+        match node.child(count - 1) {
+          Some(child) => value = const_child_text(child, source)
+          None => ()
+        }
+      }
+    }
+  }
+  (target, value)
+}
+
+///|
+/// A string-literal value, normalized so its outer quote is `"` (the prefix
+/// the rule predicates test for). `None` for anything that is not a plain
+/// literal: an expression, a template with interpolation, a number.
+fn const_string_literal(text : String) -> String? {
+  let t = text.trim().to_owned()
+  let n = t.length()
+  if n < 2 {
+    return None
+  }
+  let first = t[0]
+  if (first != '"' && first != '\'' && first != '`') || t[n - 1] != first {
+    return None
+  }
+  if first == '`' && contains_substring(t, "${") {
+    return None
+  }
+  Some("\"" + t[1:n - 1].to_owned() + "\"")
+}
+
+///|
+fn const_record_binding(
+  node : @treesitter.Node,
+  source : Bytes,
+  scopes : Map[String, ConstScope],
+) -> Unit {
+  let (name, value_text) = const_binding_parts(node, source)
+  if name.length() == 0 {
+    return
+  }
+  let key = const_scope_of(node)
+  let scope = match scopes.get(key) {
+    Some(s) => s
+    None => {
+      let s : ConstScope = {
+        values: Map([]),
+        starts: Map([]),
+        invalid: Map([]),
+      }
+      scopes.set(key, s)
+      s
+    }
+  }
+  match scope.invalid.get(name) {
+    Some(_) => return
+    None => ()
+  }
+  match const_string_literal(value_text) {
+    None => scope.invalid.set(name, true)
+    Some(literal) =>
+      match scope.values.get(name) {
+        Some(previous) =>
+          if previous != literal {
+            scope.invalid.set(name, true)
+          }
+        None => {
+          scope.values.set(name, literal)
+          scope.starts.set(name, node.start_byte())
+        }
+      }
+  }
+}
+
+///|
+fn const_collect(
+  node : @treesitter.Node,
+  source : Bytes,
+  scopes : Map[String, ConstScope],
+) -> Unit {
+  if const_binding_kind(node.kind()) {
+    const_record_binding(node, source, scopes)
+  }
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => const_collect(child, source, scopes)
+      None => ()
+    }
+    i += 1
+  }
+}
+
+///|
+fn collect_const_scopes(
+  root : @treesitter.Node,
+  source : Bytes,
+) -> Map[String, ConstScope] {
+  let scopes : Map[String, ConstScope] = Map([])
+  const_collect(root, source, scopes)
+  scopes
+}
+
+///|
+/// The folded value of a capture node when it is a bare identifier bound to
+/// a single string literal in its enclosing scope (before the use). A name
+/// reassigned to anything else, or assigned two different literals, is NOT
+/// folded: conservative on purpose, since folding must never hide a finding
+/// whose value could have changed.
+fn const_value_for(
+  node : @treesitter.Node,
+  source : Bytes,
+  scopes : Map[String, ConstScope],
+) -> String? {
+  let name = const_identifier(@parser.text_of_node(node, source))
+  if name.length() == 0 {
+    return None
+  }
+  let use_at = node.start_byte()
+  let mut cur = node
+  while true {
+    if const_is_function_kind(cur.kind()) || cur.parent() is None {
+      let key = const_scope_key(cur)
+      match scopes.get(key) {
+        Some(scope) => {
+          match scope.invalid.get(name) {
+            Some(_) => return None
+            None => ()
+          }
+          match scope.values.get(name) {
+            Some(value) =>
+              match scope.starts.get(name) {
+                Some(start) => if start <= use_at { return Some(value) }
+                None => ()
+              }
+            None => ()
+          }
+        }
+        None => ()
+      }
+    }
+    match cur.parent() {
+      Some(parent) => cur = parent
+      None => return None
+    }
+  }
+  None
+}
+
+///|
+/// Whether a predicate asks about the LITERAL SHAPE of the captured value.
+///
+/// Only a quote-prefix test (`not_has_prefix "\""`, the rule pack's "not a
+/// string literal" predicate) may read the folded constant. A predicate such
+/// as `text_equals "apiKey"` names an IDENTIFIER: folding that identifier to
+/// the string it holds would test the value instead of the name and silently
+/// disable every hardcoded-secret rule (MEASURED: JS006, PY007, MB003,
+/// JAVA003, C007, CPP006 and TS004 all dropped to 0 hits).
+fn predicate_folds_literal(p : @rule.PredicateSpec) -> Bool {
+  let is_prefix_check = match p.kind {
+    @rule.HasPrefix => true
+    @rule.NotHasPrefix => true
+    _ => false
+  }
+  is_prefix_check && (p.value == "\"" || p.value == "'")
+}
+
+///|
 /// Evaluate predicates against capture *nodes*, decoding a capture's text only
 /// when a predicate actually references it.
 ///
@@ -95,13 +411,22 @@ fn predicates_hold(
   preds : Array[@rule.PredicateSpec],
   bindings : Array[(@treesitter.Node, String)],
   source : Bytes,
+  const_scopes : Map[String, ConstScope],
 ) -> Bool {
   for p in preds {
     let mut found : String? = None
     for pair in bindings {
       let (n, name) = pair
       if name == p.capture {
-        found = Some(@parser.text_of_node(n, source))
+        let text = if predicate_folds_literal(p) {
+          match const_value_for(n, source, const_scopes) {
+            Some(v) => v
+            None => @parser.text_of_node(n, source)
+          }
+        } else {
+          @parser.text_of_node(n, source)
+        }
+        found = Some(text)
         break
       }
     }
@@ -187,6 +512,7 @@ pub fn run_rules(
   }
   let root = tree.root_node()
   let language = tree.language()
+  let const_scopes = collect_const_scopes(root, parsed.source)
   for rule in rules {
     if !rule.enabled || rule.language != parsed.language {
       continue
@@ -225,7 +551,12 @@ pub fn run_rules(
       match primary {
         None => ()
         Some(node) =>
-          if predicates_hold(rule.predicates, bindings, parsed.source) {
+          if predicates_hold(
+              rule.predicates,
+              bindings,
+              parsed.source,
+              const_scopes,
+            ) {
             let captures : Map[String, String] = Map([])
             for pair in bindings {
               let (n, name) = pair

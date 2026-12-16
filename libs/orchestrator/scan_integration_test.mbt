@@ -305,6 +305,69 @@ fn mb_pack_json() -> String {
 }
 
 ///|
+async test "scan: a single-file target is scanned, not skipped as unreadable" {
+  // MEASURED before this fix: `scan a.js` printed 0 scanned, 1 skipped
+  // (unreadable), exit 0 -- the file itself was never read.
+  let dir = setup_case("filetarget")
+  let outcome = @orchestrator.scan({
+    ..js_config(dir),
+    root: dir + "/src/a.js",
+  }) catch {
+    _ => abort("single-file scan failed")
+  }
+  assert_eq(outcome.result.stats.files_scanned, 1)
+  assert_eq(outcome.result.stats.files_skipped, 0)
+  assert_true(outcome.result.stats.bytes_scanned > 0)
+  assert_eq(outcome.result.findings.length(), 1)
+  assert_eq(outcome.result.findings[0].primary.path, "a.js")
+  assert_eq(outcome.result.findings[0].rule_id, "JS001")
+  cleanup(dir)
+}
+
+///|
+async test "scan: a single-file target that is skipped is an error, not a clean run" {
+  let dir = setup_case("filetarget-binary")
+  @fs.write_text(dir + "/src/bin.js", "eval(x);\u{0}")
+  let message = scan_error({ ..js_config(dir), root: dir + "/src/bin.js", })
+  assert_true(message.contains("target file could not be analysed"))
+  assert_true(message.contains("binary"))
+  cleanup(dir)
+}
+
+///|
+async test "scan: a file target with an unregistered language is an error" {
+  let dir = setup_case("filetarget-unsupported")
+  @fs.write_text(dir + "/notes.txt", "not code\n")
+  let message = scan_error({ ..js_config(dir), root: dir + "/notes.txt", })
+  assert_true(message.contains("no registered language"))
+  cleanup(dir)
+}
+
+///|
+async test "scan: --exclude prunes the directory and reports operator exclusion" {
+  let dir = ".tmp-orch-exclude"
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(dir + "/src/skipped", recursive=true, allow_existing=true)
+  @fs.write_text(dir + "/rules.json", js_pack_json())
+  @fs.write_text(dir + "/src/a.js", "eval(userInput);\n")
+  @fs.write_text(dir + "/src/skipped/drop.js", "eval(userInput);\n")
+  let outcome = @orchestrator.scan({
+    ..js_config(dir),
+    ignore_patterns: ["skipped"],
+  }) catch {
+    _ => abort("excluded scan failed")
+  }
+  assert_eq(outcome.result.stats.files_scanned, 1)
+  // rules.json is unregistered under --lang javascript, and the skipped
+  // directory is the operator-excluded audit entry.
+  assert_eq(outcome.result.stats.files_skipped, 2)
+  assert_true(
+    outcome.result.skipped_files.contains("src/skipped (excluded-by-operator)"),
+  )
+  cleanup(dir)
+}
+
+///|
 async test "scan: a literate .mbt.md file is discovered and only live fences are analysed" {
   let dir = ".tmp-orch-literate"
   let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }

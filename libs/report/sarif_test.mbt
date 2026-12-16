@@ -16,6 +16,7 @@ fn sarif_finding(
     snippet,
     fingerprint: "cad6a9d402bd4d6c926a60f7d06d046c4fdf4b613dab5be32c2189e45cd3da31",
     baseline_state: @core.NotCompared,
+    taint_verdict: @core.NotApplicable,
   }
 }
 
@@ -32,6 +33,9 @@ fn sarif_result_of(findings : Array[@core.Finding]) -> @core.ScanResult {
       raw_hits: findings.length().to_int(),
       duration_ms: 0,
     },
+    refuted_findings: [],
+    suppressed_findings: [],
+    baseline_suppressed: 0,
   }
 }
 

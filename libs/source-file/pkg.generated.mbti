@@ -42,6 +42,7 @@ pub(all) enum ReadOutcome {
 #derive(Eq, @debug.Debug)
 pub(all) enum SkipReason {
   Ignored
+  ExcludedByOperator
   UnregisteredLanguage
   Binary
   InvalidUtf8

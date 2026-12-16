@@ -12,6 +12,7 @@ fn hostile_result() -> @core.ScanResult {
     snippet: "<script>",
     fingerprint: "f",
     baseline_state: @core.NotCompared,
+    taint_verdict: @core.NotApplicable,
   }
   {
     findings: [finding],
@@ -24,6 +25,9 @@ fn hostile_result() -> @core.ScanResult {
       raw_hits: 1,
       duration_ms: 0,
     },
+    refuted_findings: [],
+    suppressed_findings: [],
+    baseline_suppressed: 0,
   }
 }
 
@@ -70,6 +74,9 @@ test "html: empty result still emits a valid table" {
       raw_hits: 0,
       duration_ms: 0,
     },
+    refuted_findings: [],
+    suppressed_findings: [],
+    baseline_suppressed: 0,
   }
   let text = @report.render_html(empty)
   assert_true(text.contains("<tbody>\n</tbody>"))

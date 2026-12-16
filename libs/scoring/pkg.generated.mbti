@@ -29,6 +29,8 @@ pub fn parse_suppressions(String) -> Array[Suppression]
 
 pub fn prune_by_taint(Array[@core-model.RawHit]) -> Array[@core-model.RawHit]
 
+pub fn suppression_for(Array[Suppression], Int32, String) -> Suppression?
+
 // Errors
 
 // Types and methods
@@ -36,6 +38,9 @@ pub fn prune_by_taint(Array[@core-model.RawHit]) -> Array[@core-model.RawHit]
 pub(all) struct Suppression {
   line : Int32
   rule_ids : Array[String]
+  directive_line : Int32
+  directive : String
+  reason : String
 }
 
 // Type aliases

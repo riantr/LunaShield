@@ -155,9 +155,15 @@ async fn fast_cached_scan(
     findings: entry.findings.map(@cache.from_cached),
     raw_hits: entry.raw_hits,
     warnings: entry.warnings.map(@cache.warning_from_cached),
+    refuted: entry.refuted_findings.map(@cache.refuted_from_cached),
+    suppressed: entry.suppressed_findings.map(@cache.suppressed_from_cached),
     skipped: None,
     bytes: entry.bytes,
     cache_hit: true,
+    language: match @lang.spec_by_path(path) {
+      Some(s) => s.id
+      None => ""
+    },
   })
 }
 
@@ -189,9 +195,12 @@ async fn scan_one(
         findings: [],
         raw_hits: 0,
         warnings: [],
+        refuted: [],
+        suppressed: [],
         skipped: Some("\{path} (\{@source-file.skip_reason_name(reason)})"),
         bytes: 0,
         cache_hit: false,
+        language: "",
       }
     @source-file.Text(text) => {
       let spec = match @lang.spec_by_path(path) {
@@ -201,9 +210,12 @@ async fn scan_one(
             findings: [],
             raw_hits: 0,
             warnings: [],
+            refuted: [],
+            suppressed: [],
             skipped: Some("\{path} (unregistered-language)"),
             bytes: 0,
             cache_hit: false,
+            language: "",
           }
       }
       let bytes = @source-file.byte_len(text)
@@ -241,9 +253,14 @@ async fn scan_one(
             findings: entry.findings.map(@cache.from_cached),
             raw_hits: entry.raw_hits,
             warnings: entry.warnings.map(@cache.warning_from_cached),
+            refuted: entry.refuted_findings.map(@cache.refuted_from_cached),
+            suppressed: entry.suppressed_findings.map(
+              @cache.suppressed_from_cached,
+            ),
             skipped: None,
             bytes: entry.bytes,
             cache_hit: true,
+            language: spec.id,
           }
         None => {
           let fs = analyze(
@@ -260,6 +277,8 @@ async fn scan_one(
               fs.bytes,
               fs.raw_hits,
               fs.findings,
+              fs.refuted,
+              fs.suppressed,
               fs.warnings,
             ),
           )
@@ -290,6 +309,40 @@ async fn scan_one(
 }
 
 ///|
+/// Whether `path` is a regular file (or a symlink to one). A target that is a
+/// file is scanned as itself instead of being handed to the directory walker,
+/// where `readdir` failed and the whole target became one `unreadable` skip.
+async fn is_file_target(path : String) -> Bool {
+  let kind = @fs.kind(path) catch { _ => @fs.FileKind::Unknown }
+  match kind {
+    @fs.FileKind::Regular => true
+    @fs.FileKind::SymLink => true
+    _ => false
+  }
+}
+
+///|
+/// Split a target path into its parent directory and its base name. Used for
+/// a single-file target so the file keeps its own name in the report while
+/// `fs_path` still reads the right location.
+fn split_file_target(path : String) -> (String, String) {
+  let mut sep : Int32 = -1
+  match path.rev_find("/") {
+    Some(i) => sep = i
+    None => ()
+  }
+  match path.rev_find("\\") {
+    Some(i) => if i > sep { sep = i }
+    None => ()
+  }
+  if sep < 0 {
+    ("", path)
+  } else {
+    (path[:sep].to_owned(), path[sep + 1:].to_owned())
+  }
+}
+
+///|
 /// Run a full scan. Files are discovered once, filtered by shard and language,
 /// then processed concurrently with a semaphore cap. Aggregation is sorted, so
 /// the output is identical across runs and across thread schedules.
@@ -309,7 +362,7 @@ pub async fn scan(
   }
   let analyzer = match analyzer_version {
     Some(v) => v
-    None => "0.4.15"
+    None => "0.4.16"
   }
   let taint = load_taint(
     config.rules_path,
@@ -328,23 +381,57 @@ pub async fn scan(
     None
   }
   let extensions = extensions_for(config.langs)
-  let discovered = @source-file.discover(
-    config.root,
-    extensions,
-    [".gitignore", ".sastignore"],
-    extra_patterns=config.ignore_patterns,
-  )
-  let files : Array[String] = []
-  for path in discovered.files {
-    if @config.in_shard(config, path) {
-      files.push(path)
+  // A target that is a FILE is scanned as itself. It is not walked: walking a
+  // file made `readdir` fail, which produced `0 scanned, 1 skipped
+  // (unreadable)` and exit 0 -- indistinguishable from a clean file. A file
+  // whose language is not registered (or not selected by --lang) is refused
+  // with an argument error instead of being silently skipped.
+  let single_file_target = is_file_target(config.root)
+  let (io_root, files, skipped) : (String, Array[String], Array[String]) = if single_file_target {
+    let (parent, base) = split_file_target(config.root)
+    match @lang.spec_by_path(base) {
+      None =>
+        raise ScanError(
+          message="target is a file with no registered language: " + config.root,
+        )
+      Some(spec) =>
+        if !config.langs.contains(spec.id) {
+          raise ScanError(
+            message="target file is \{spec.id}, which --lang does not select: " +
+              config.root,
+          )
+        }
     }
-  }
-  let skipped : Array[String] = []
-  for s in discovered.skipped {
-    skipped.push("\{s.path} (\{@source-file.skip_reason_name(s.reason)})")
+    let selected : Array[String] = []
+    if @config.in_shard(config, base) {
+      selected.push(base)
+    }
+    (parent, selected, [])
+  } else {
+    let discovered = @source-file.discover(
+      config.root,
+      extensions,
+      [".gitignore", ".sastignore"],
+      extra_patterns=config.ignore_patterns,
+    )
+    let selected : Array[String] = []
+    for path in discovered.files {
+      if @config.in_shard(config, path) {
+        selected.push(path)
+      }
+    }
+    let skip_entries : Array[String] = []
+    for s in discovered.skipped {
+      skip_entries.push(
+        "\{s.path} (\{@source-file.skip_reason_name(s.reason)})",
+      )
+    }
+    (config.root, selected, skip_entries)
   }
 
+  // `off` has no active spec; a valid manifest still yields a preview spec so
+  // the refuted audit list and the console note match the other modes.
+  let scan_spec = taint_spec_for_scan(taint)
   let results : Array[FileScan] = []
   let sem = @semaphore.Semaphore(effective_concurrency(config.max_concurrency))
   @async.with_task_group <| group => {
@@ -353,12 +440,12 @@ pub async fn scan(
         sem.acquire()
         defer sem.release()
         let fs = scan_one(
-          config.root,
+          io_root,
           path,
           rules,
           config.max_bytes,
           cache,
-          taint.spec,
+          scan_spec,
           config.taint_mode,
         )
         results.push(fs)
@@ -370,5 +457,27 @@ pub async fn scan(
     Some(_) => true
     None => false
   }
-  aggregate(results, skipped, rules.length(), has_cache, language_map(rules))
+  // A target the user named explicitly must not come back as "clean" because
+  // its only file was skipped (binary, invalid UTF-8, unreadable, too large):
+  // `0 scanned, 1 skipped, exit 0` is indistinguishable from a clean file. A
+  // single-file target that could not be analysed is refused instead.
+  if single_file_target {
+    for fs in results {
+      match fs.skipped {
+        Some(reason) =>
+          raise ScanError(
+            message="target file could not be analysed: \{reason}",
+          )
+        None => ()
+      }
+    }
+  }
+  aggregate(
+    results,
+    skipped,
+    rules.length(),
+    has_cache,
+    language_map(rules),
+    pack.digest,
+  )
 }

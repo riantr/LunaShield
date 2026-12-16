@@ -156,20 +156,21 @@ async test "daemon: handle_request scans, renders and gates" {
   assert_true(gated.ok)
   assert_eq(gated.exit_code, 0)
   assert_eq(gated.reports.length(), 1)
-  assert_eq(
-    gated.reports[0].text,
-    @report.render_json({
-      findings: [],
-      warnings: [],
-      skipped_files: [],
-      stats: {
-        files_scanned: 1,
-        files_skipped: 0,
-        bytes_scanned: 17,
-        raw_hits: 1,
-        duration_ms: 0,
-      },
-    }),
+  // The daemon renders the same audited JSON shape as the CLI: the rule
+  // pack it saw, the language histogram, the effective gate, and the
+  // baseline count.
+  assert_true(gated.reports[0].text.contains("\"rules_count\":1"))
+  assert_true(gated.reports[0].text.contains("\"rules_sha256\":\""))
+  assert_true(
+    gated.reports[0].text.contains(
+      "\"gate\":{\"fail_on\":\"never\",\"fail_on_confidence\":\"low\",\"findings\":0,\"fired\":false,\"exit_code\":0}",
+    ),
+  )
+  assert_true(gated.reports[0].text.contains("\"baseline_suppressed\":1"))
+  assert_true(
+    gated.reports[0].text.contains(
+      "\"scanned_by_language\":[{\"language\":\"javascript\",\"files\":1}]",
+    ),
   )
   let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }
