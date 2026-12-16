@@ -4977,3 +4977,56 @@ every parent node, `tests/fixtures/PY005/positive.py`
 `name`-field branch to declaration node kinds (and excludes `method_invocation`,
 whose `name` is the callee), which also keeps `MB002/positive_read_text.mbt`
 and the MoonBit declaration tests green.
+
+# 0.4.15: the moonbit_causalnex QA round shipped, and the pack's digest moved
+
+`0.4.15` is the release that carries the seven QA fixes committed in `f811329`
+(see the section above). It is the first release since 0.4.12 whose **rule
+pack content** differs from its predecessor: `MB002` carries
+`"snippet_capture": "call"`, so `rules_sha256` moved from `6dd3d723…` to
+`126fbe0a…` (`taint_sha256` `b4b7a562…` is unchanged). The two-sided ledger
+checker's pin and this ledger's "this repository" column advance with the pack;
+the corpus copy's column is untouched. Both checkers report `ALL CLAIMS HOLD`
+after the move.
+
+Every version site moved together: **21** sites through
+`scripts/bump_version.py` (the module, `ANALYZER_VERSION`, `PACK_VERSION`,
+`MANIFEST_VERSION`, the orchestrator fallback, cram snapshots, report/markdown
+unit tests, both READMEs, `AGENTS.md`, the generator's manifest version), the
+bump script's own pair is now `0.4.14 -> 0.4.15`, `scan.md`'s banner count
+moved `11 -> 12` because the QA round added a cram case that prints the banner,
+and the generator rewrote **262** files over **86** rules. Local
+`moon publish --dry-run`: `Check passed` / `Server status: 202 Accepted`.
+
+**Gate on the bumped tree: `ALL CHECKS PASSED`, 14/14** — warnings
+**330/330/11/10** (native/wasm/js/wasm-gc, unchanged), unit tests **407/407**
+native and wasm, **330/330** js, **329/329** wasm-gc, cram **41**, golden **86**
+rules at **100.0 %** detection and **0.0 %** false positives over **259**
+files / **88** raw hits, coverage **2917/3162 = 92.3 %**, sharded check
+byte-identical and keeping all **86** declared positives, daemon check green,
+README **7/7** mermaid blocks parsed.
+
+**Topology.** Annotated tag `v0.4.15` (tag object
+`f53477f175bbefb3d932c6bd6b4c3bfa2825960c`) on commit
+`dfda77971c5730540247cb4a4b63852181c17553` (the QA fixes are `f811329`); both
+remotes (`origin` gitee, `github` github) serve `master` at `dfda779` and the
+same tag object. CI: `check master` run `49809176358` success and `publish
+LunaShield v0.4.15` run `49809194044` success; GitHub Release
+`https://github.com/riantr/LunaShield/releases/tag/v0.4.15` published
+`2026-12-16T13:38:22Z`.
+
+**Published and verified from the registry**, not from the local build:
+
+- the module index serves **23** versions with `latest_version = 0.4.15` and
+  `build_status = success`
+- the published package's `README.md` hashes to
+  `cb627b6953f55d18ddb9819ae31ad157832bcb62bbe39f239031f045b42f0159`, **byte-identical**
+  to this repository's README (the page a reader gets is the page measured on
+  0.4.15)
+- running the SERVED artifact (`moonx riantr/LunaShield@0.4.15`) over
+  `tests/fixtures` gives **88** findings, a `findings.json` of **29,371 B**,
+  sha256 `610DE9F47FE1F7FE16EAA2634EFCECACBDBCE9A51EFECBC2E181A9F0F14C82DA` —
+  **byte-identical** to the local build's scan of the same tree — with the same
+  row digest `879C7FB3EF52EEE0A62677640DE7AEA4745237BDE0916F0BDB1867372B5EF3DE`.
+  The digest differs from 0.4.14's `E8837829…` because the report carries
+  `"version":"0.4.15"`; the rows are the QA round's.
