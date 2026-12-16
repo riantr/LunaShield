@@ -318,7 +318,10 @@ that breaks the other side is a change that needs saying out loud.
   fences (`mbt check` / `moonbit check` — the two fences the pinned toolchain actually compiles)
   and blanks every other byte to a space of the same UTF-8 length, so line numbers, columns and
   byte offsets stay those of the file on disk. Display-only fences (`mbt`, `moonbit`, `* nocheck`)
-  are not scanned
+  are not scanned. A character outside the BMP is two UTF-16 surrogate halves whose
+  `UInt16::to_char` is `None`, so the reader compares code units through `unit_is` /
+  `unit_is_fence_space` rather than `unwrap`: a `.mbt.md` that merely mentions an emoji used to
+  abort the whole scan in `Option::unwrap[Char]`
 
 ## CI and publishing
 

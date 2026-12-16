@@ -245,11 +245,26 @@ fn Lexer::is_eof(self : Lexer) -> Bool {
 }
 
 ///|
+/// The character at `index`, or U+FFFD when the UTF-16 code unit there is a
+/// surrogate half. A non-BMP character is TWO code units and
+/// `UInt16::to_char` returns None for either half -- an `unwrap` there
+/// aborted the whole scan in `Lexer::peek` on a C file whose comment or
+/// string literal mentions an emoji. U+FFFD is none of the ASCII characters
+/// the lexer tests for, so it falls through to the unknown-character token
+/// instead of panicking.
+fn Lexer::char_at(self : Lexer, index : Int32) -> Char {
+  match self.source[index].to_char() {
+    Some(c) => c
+    None => '\u{FFFD}'
+  }
+}
+
+///|
 fn Lexer::peek(self : Lexer) -> Char {
   if self.is_eof() {
     '\u{00}'
   } else {
-    self.source[self.pos].to_char().unwrap()
+    self.char_at(self.pos)
   }
 }
 
@@ -258,7 +273,7 @@ fn Lexer::peek_next(self : Lexer) -> Char {
   if self.pos + 1 >= self.source.length() {
     '\u{00}'
   } else {
-    self.source[self.pos + 1].to_char().unwrap()
+    self.char_at(self.pos + 1)
   }
 }
 
@@ -380,12 +395,12 @@ fn Lexer::directive_name_at(self : Lexer, index : Int32) -> Int32? {
   if index >= self.source.length() {
     return None
   }
-  if self.source[index].to_char().unwrap() != '#' {
+  if self.char_at(index) != '#' {
     return None
   }
   let mut i = index + 1
   while i < self.source.length() {
-    let c = self.source[i].to_char().unwrap()
+    let c = self.char_at(i)
     if c != ' ' && c != '\t' {
       break
     }
@@ -406,13 +421,13 @@ fn Lexer::word_at(self : Lexer, index : Int32, word : String) -> Bool {
     if i >= self.source.length() {
       return false
     }
-    if self.source[i].to_char().unwrap() != word[j].to_char().unwrap() {
+    if self.char_at(i) != word[j].to_char().unwrap() {
       return false
     }
     i = i + 1
     j = j + 1
   }
-  i >= self.source.length() || !is_ident_char(self.source[i].to_char().unwrap())
+  i >= self.source.length() || !is_ident_char(self.char_at(i))
 }
 
 ///|
@@ -430,24 +445,23 @@ fn Lexer::at_dead_if(self : Lexer) -> Bool {
       }
       let mut i = name + 2
       while i < self.source.length() {
-        let c = self.source[i].to_char().unwrap()
+        let c = self.char_at(i)
         if c != ' ' && c != '\t' {
           break
         }
         i = i + 1
       }
-      if i >= self.source.length() || self.source[i].to_char().unwrap() != '0' {
+      if i >= self.source.length() || self.char_at(i) != '0' {
         return false
       }
       i = i + 1
-      if i < self.source.length() &&
-        is_ident_char(self.source[i].to_char().unwrap()) {
+      if i < self.source.length() && is_ident_char(self.char_at(i)) {
         return false
       }
       // nothing but whitespace and a comment may follow, up to the end
       // of the directive
       while i < self.source.length() {
-        let c = self.source[i].to_char().unwrap()
+        let c = self.char_at(i)
         if c == ' ' || c == '\t' || c == '\r' {
           i = i + 1
         } else {
@@ -457,14 +471,12 @@ fn Lexer::at_dead_if(self : Lexer) -> Bool {
       if i >= self.source.length() {
         return true
       }
-      let c = self.source[i].to_char().unwrap()
+      let c = self.char_at(i)
       if c == '\n' {
         return true
       }
       // a comment after the zero is still the zero
-      c == '/' &&
-      i + 1 < self.source.length() &&
-      self.source[i + 1].to_char().unwrap() == '*'
+      c == '/' && i + 1 < self.source.length() && self.char_at(i + 1) == '*'
     }
   }
 }

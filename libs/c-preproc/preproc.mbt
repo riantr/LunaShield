@@ -149,7 +149,7 @@ fn blank(
 ///|
 /// The line ending of `line`: "\r" for a CRLF file, "" for an LF one.
 fn line_ending(line : String) -> String {
-  if line.length() > 0 && line[line.length() - 1].to_char().unwrap() == '\r' {
+  if line.length() > 0 && unit_char(line, line.length() - 1) == '\r' {
     "\r"
   } else {
     ""
@@ -159,7 +159,7 @@ fn line_ending(line : String) -> String {
 ///|
 /// The line without its line ending.
 fn strip_cr(line : String) -> String {
-  if line.length() > 0 && line[line.length() - 1].to_char().unwrap() == '\r' {
+  if line.length() > 0 && unit_char(line, line.length() - 1) == '\r' {
     line[0:line.length() - 1].to_owned()
   } else {
     line
@@ -172,7 +172,7 @@ fn ends_with_backslash(content : String) -> Bool {
   if content.length() == 0 {
     return false
   }
-  let last = content[content.length() - 1].to_char().unwrap()
+  let last = unit_char(content, content.length() - 1)
   last == '\\'
 }
 
@@ -228,13 +228,13 @@ fn gather_code(lines : Array[String], start : Int32) -> String {
 /// The line with its line ending kept and the continuation backslash removed.
 fn code_line(line : String) -> String {
   let n = line.length()
-  if n > 0 && line[n - 1].to_char().unwrap() == '\r' {
-    if n > 1 && line[n - 2].to_char().unwrap() == '\\' {
+  if n > 0 && unit_char(line, n - 1) == '\r' {
+    if n > 1 && unit_char(line, n - 2) == '\\' {
       return line[0:n - 2].to_owned() + "\r"
     }
     return line
   }
-  if n > 0 && line[n - 1].to_char().unwrap() == '\\' {
+  if n > 0 && unit_char(line, n - 1) == '\\' {
     return line[0:n - 1].to_owned()
   }
   line
@@ -244,7 +244,7 @@ fn code_line(line : String) -> String {
 /// Is this line a directive?
 fn is_directive(text : String) -> Bool {
   let t = text.trim_start()
-  t.length() > 0 && t[0].to_char().unwrap() == '#'
+  t.length() > 0 && t[0].to_char() is Some('#')
 }
 
 ///|
@@ -334,7 +334,7 @@ fn define_macro(tail : String, macros : Map[String, MacroDef]) -> Unit {
   // A function-like macro is one whose '(' follows the name with NO space
   // between them: that is what tells `F(x)` from `F (x)`, which is an
   // object-like macro whose body is `(x)`.
-  if after < tail.length() && tail[after].to_char().unwrap() == '(' {
+  if after < tail.length() && unit_char(tail, after) == '(' {
     has_params = true
     let (ps, end) = read_params(tail, after)
     params = ps
@@ -367,15 +367,15 @@ fn read_params(text : String, start : Int32) -> (Array[String], Int32) {
   // zero.
   let mut i = start + 1
   while i < text.length() {
-    let c = text[i].to_char().unwrap()
+    let (c, w) = char_step(text, i)
     if c == ')' && depth == 0 {
-      i = i + 1
+      i = i + w
       break
     }
     if c == ',' && depth == 0 {
       params.push(current.trim().to_owned())
       current = ""
-      i = i + 1
+      i = i + w
       continue
     }
     if c == '(' {
@@ -384,7 +384,7 @@ fn read_params(text : String, start : Int32) -> (Array[String], Int32) {
       depth = depth - 1
     }
     current = current + c.to_string()
-    i = i + 1
+    i = i + w
   }
   if current.trim().to_owned().length() > 0 {
     params.push(current.trim().to_owned())
@@ -403,7 +403,7 @@ fn read_params(text : String, start : Int32) -> (Array[String], Int32) {
 fn skip_spaces(text : String, from : Int32) -> Int32 {
   let mut i = from
   while i < text.length() {
-    let c = text[i].to_char().unwrap()
+    let c = unit_char(text, i)
     if c == ' ' || c == '\t' {
       i = i + 1
     } else {
@@ -448,7 +448,7 @@ fn eval_condition(tail : String, macros : Map[String, MacroDef]) -> Bool {
     let (name, _) = take_ident(inner, 0)
     return name.length() > 0 && macros.contains(name)
   }
-  if is_digit(c[0].to_char().unwrap()) {
+  if is_digit(unit_char(c, 0)) {
     return c != "0"
   }
   true
@@ -466,20 +466,18 @@ fn strip_line_comment(text : String) -> String {
   let mut out = ""
   let mut i = 0
   while i < text.length() {
-    let c = text[i].to_char().unwrap()
+    let (c, w) = char_step(text, i)
     if c == '"' || c == '\'' {
       let (lit, next) = take_literal(text, i)
       out = out + lit
       i = next
       continue
     }
-    if c == '/' &&
-      i + 1 < text.length() &&
-      text[i + 1].to_char().unwrap() == '/' {
+    if c == '/' && i + 1 < text.length() && unit_char(text, i + 1) == '/' {
       break
     }
     out = out + c.to_string()
-    i = i + 1
+    i = i + w
   }
   out
 }
@@ -503,7 +501,7 @@ fn expand_text(
   let out = StringBuilder()
   let mut i = 0
   while i < text.length() {
-    let c = text[i].to_char().unwrap()
+    let (c, w) = char_step(text, i)
     if c == '"' || c == '\'' {
       let (lit, next) = take_literal(text, i)
       out.write_string(lit)
@@ -528,7 +526,7 @@ fn expand_text(
       if def.has_params {
         // A function-like macro is an INVOCATION only when a '(' follows it.
         let k = skip_spaces(text, next)
-        if k < text.length() && text[k].to_char().unwrap() == '(' {
+        if k < text.length() && unit_char(text, k) == '(' {
           let (raw, after) = read_arguments(text, k)
           let args = collect_macro_args(def, raw)
           let body = expand_macro_text(def, args)
@@ -562,7 +560,7 @@ fn expand_text(
       continue
     }
     out.write_string(c.to_string())
-    i = i + 1
+    i = i + w
   }
   out.to_string()
 }
@@ -578,7 +576,7 @@ fn read_arguments(text : String, start : Int32) -> (Array[String], Int32) {
   let mut depth = 0
   let mut i = start
   while i < text.length() {
-    let c = text[i].to_char().unwrap()
+    let (c, w) = char_step(text, i)
     if c == '"' || c == '\'' {
       let (lit, next) = take_literal(text, i)
       current = current + lit
@@ -612,11 +610,11 @@ fn read_arguments(text : String, start : Int32) -> (Array[String], Int32) {
     if c == ',' && depth == 1 {
       args.push(current.trim().to_owned())
       current = ""
-      i = i + 1
+      i = i + w
       continue
     }
     current = current + c.to_string()
-    i = i + 1
+    i = i + w
   }
   if current.trim().to_owned().length() > 0 || args.length() > 0 {
     args.push(current.trim().to_owned())

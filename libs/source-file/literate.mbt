@@ -18,6 +18,30 @@ fn is_fence_space(c : Char) -> Bool {
 }
 
 ///|
+/// Whether the UTF-16 code unit at `i` is the character `c`.
+///
+/// A non-BMP character is two surrogate halves, and `UInt16::to_char` returns
+/// None for either half -- an `unwrap` there aborts the whole scan on a file
+/// that merely MENTIONS an emoji (the moonbitlang/core READMEs do). A surrogate
+/// half is not any of the characters these readers test for, so it reads as
+/// "not `c`" instead of panicking.
+fn unit_is(s : String, i : Int32, c : Char) -> Bool {
+  match s[i].to_char() {
+    Some(ch) => ch == c
+    None => false
+  }
+}
+
+///|
+/// `is_fence_space` for the code unit at `i`; a surrogate half is not space.
+fn unit_is_fence_space(s : String, i : Int32) -> Bool {
+  match s[i].to_char() {
+    Some(c) => is_fence_space(c)
+    None => false
+  }
+}
+
+///|
 /// Whether the info string of a fence names MoonBit code the toolchain
 /// compiles: the first word is `mbt` or `moonbit` AND a later word is
 /// `check`. Everything else (`mbt`, `mbt test`, `mbt nocheck`, ...) is
@@ -27,11 +51,11 @@ fn fence_info_is_live(info : String) -> Bool {
   let n = info.length()
   let mut i = 0
   while i < n {
-    while i < n && is_fence_space(info[i].to_char().unwrap()) {
+    while i < n && unit_is_fence_space(info, i) {
       i = i + 1
     }
     let start = i
-    while i < n && !is_fence_space(info[i].to_char().unwrap()) {
+    while i < n && !unit_is_fence_space(info, i) {
       i = i + 1
     }
     if i > start {
@@ -62,18 +86,21 @@ fn fence_info_is_live(info : String) -> Bool {
 fn opening_fence(line : String) -> (Char, Int32, Bool)? {
   let n = line.length()
   let mut i = 0
-  while i < n && i < 4 && line[i].to_char().unwrap() == ' ' {
+  while i < n && i < 4 && unit_is(line, i, ' ') {
     i = i + 1
   }
   if i > 3 || i >= n {
     return None
   }
-  let ch = line[i].to_char().unwrap()
+  let ch = match line[i].to_char() {
+    Some(c) => c
+    None => return None
+  }
   if ch != '`' && ch != '~' {
     return None
   }
   let mut count = 0
-  while i < n && line[i].to_char().unwrap() == ch {
+  while i < n && unit_is(line, i, ch) {
     count = count + 1
     i = i + 1
   }
@@ -95,14 +122,14 @@ fn opening_fence(line : String) -> (Char, Int32, Bool)? {
 fn closing_fence(line : String, ch : Char, open_len : Int32) -> Bool {
   let n = line.length()
   let mut i = 0
-  while i < n && i < 4 && line[i].to_char().unwrap() == ' ' {
+  while i < n && i < 4 && unit_is(line, i, ' ') {
     i = i + 1
   }
   if i > 3 {
     return false
   }
   let mut count = 0
-  while i < n && line[i].to_char().unwrap() == ch {
+  while i < n && unit_is(line, i, ch) {
     count = count + 1
     i = i + 1
   }
@@ -110,7 +137,7 @@ fn closing_fence(line : String, ch : Char, open_len : Int32) -> Bool {
     return false
   }
   while i < n {
-    if !is_fence_space(line[i].to_char().unwrap()) {
+    if !unit_is_fence_space(line, i) {
       return false
     }
     i = i + 1
@@ -147,7 +174,7 @@ pub fn literate_moonbit(text : String) -> String {
   let mut live = false
   while i < n {
     let mut j = i
-    while j < n && text[j].to_char().unwrap() != '\n' {
+    while j < n && !unit_is(text, j, '\n') {
       j = j + 1
     }
     let line = text[i:j].to_owned()

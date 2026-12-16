@@ -289,3 +289,19 @@ test "c-preproc: an object-like macro is expanded wherever it appears" {
   let out = pp(source)
   assert_true(out.contains("int y = 10;"))
 }
+
+///|
+/// A non-BMP character is two UTF-16 surrogate halves, and `UInt16::to_char`
+/// is None for either half: before it was handled, `strip_cr` (and every
+/// other `to_char().unwrap()` in this package) aborted the whole scan with
+/// "RuntimeError: unreachable" on a C file whose comment or string literal
+/// mentions an emoji. It is not an ASCII character the preprocessor tests
+/// for, and the text is copied code unit for code unit.
+test "c-preproc: a non-BMP character in a comment or a string literal is kept" {
+  let source = "#define TWICE(x) ((x) * 2)\n// a comment that mentions 🌍\nconst char *s = \"🌍\";\nint y = TWICE(21);\n"
+  let out = pp(source)
+  assert_true(out.contains("🌍"))
+  assert_true(out.contains("int y = ((21) * 2);"))
+  assert_eq(line_count(out), 5)
+  assert_eq(line_at(out, 2), "// a comment that mentions 🌍")
+}

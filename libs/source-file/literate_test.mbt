@@ -7,7 +7,7 @@ fn literate_line_of(text : String, needle : String) -> Int32 {
       let mut line = 1
       let mut i = 0
       while i < pos {
-        if text[i].to_char().unwrap() == '\n' {
+        if text[i].to_char() is Some('\n') {
           line = line + 1
         }
         i = i + 1
@@ -93,4 +93,25 @@ test "literate: tilde fence and four-space indentation" {
   let indented = "    ```mbt check\nfn g(x : String) { @fs.read_file(x) }\n    ```\n"
   let out2 = @source-file.literate_moonbit(indented)
   assert_true(!out2.contains("read_file"))
+}
+
+///|
+test "literate: a non-BMP character does not abort the reader" {
+  // A non-BMP character is two UTF-16 surrogate halves; `UInt16::to_char`
+  // returns None for either half. MEASURED on the moonbitlang/core READMEs
+  // (`.ref/core/string/README.mbt.md` carries 🌍): before this was handled,
+  // scanning a tree with such a `.mbt.md` aborted with
+  // "RuntimeError: unreachable" in `Option::unwrap[Char]`.
+  let text = "# T 🌍\n\n```mbt check 🌍\nfn f(x : String) -> String { x + \"🌍\" }\n```\n\n```mbt 🌍\nfn hidden() -> Unit { ignore(\"🌍\") }\n```\n\nDone 🌍.\n"
+  let out = @source-file.literate_moonbit(text)
+  assert_true(out.contains("fn f(x : String) -> String { x + \"🌍\" }"))
+  assert_true(!out.contains("hidden"))
+  assert_eq(@utf8.encode(out).length(), @utf8.encode(text).length())
+  assert_eq(literate_line_of(out, "x +"), literate_line_of(text, "x +"))
+  // The fence line itself opening with a non-BMP character is prose, not a
+  // fence: the leading char is neither a space, a backtick nor a tilde.
+  let lead = "🌍```mbt check\nfn hidden() -> Unit { ignore(1) }\n```\n"
+  let out2 = @source-file.literate_moonbit(lead)
+  assert_true(!out2.contains("hidden"))
+  assert_eq(@utf8.encode(out2).length(), @utf8.encode(lead).length())
 }

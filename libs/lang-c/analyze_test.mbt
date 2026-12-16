@@ -582,3 +582,26 @@ test "lang-c: C009 sees an allocation next to a __declspec local" {
   )
   assert_eq(result.hits.length(), 1)
 }
+
+///|
+/// A non-BMP character is two UTF-16 surrogate halves, and `UInt16::to_char`
+/// returns None for either half: before it was handled, the MCIL lexer's
+/// `peek` aborted the whole scan with "RuntimeError: unreachable" on a C
+/// file whose comment or string literal mentions an emoji.
+test "lang-c: a non-BMP character in a comment or a string literal is read" {
+  let src = "/* a comment that mentions 🌍 */\nconst char *s = \"🌍\";\nint f(void) {\n  return 1;\n}\n"
+  let cabs = @frontc.parse_c_source(src, "emoji.c") catch {
+    @frontc.ParseError(msg) => abort("parse failed: \{msg}")
+  }
+  let cil_file = @frontc.conv_file(cabs) catch {
+    @frontc.ConversionError(msg) => abort("conversion failed: \{msg}")
+  }
+  let mut seen_f = false
+  for global in cil_file.globals {
+    match global {
+      @cil.GFun(fd, _) => if fd.svar.vname == "f" { seen_f = true }
+      _ => ()
+    }
+  }
+  assert_true(seen_f)
+}

@@ -82,10 +82,10 @@ that says whether the build should be blocked.
 
   | Backend | `moon check` | `moon test` | What it can do |
   |---|---|---|---|
-  | `native` | 330 warnings / **0 errors** | **407 / 407** | everything: directory scans, `moon fetch`, report files |
-  | `wasm` | 330 warnings / **0 errors** | **407 / 407** | everything, and this is the artifact the registry serves |
-  | `js` | 11 warnings / **0 errors** | **330 / 330** | inline sources only (`--source`) |
-  | `wasm-gc` | 10 warnings / **0 errors** | **329 / 329** | inline sources only (`--source`) |
+  | `native` | 330 warnings / **0 errors** | **410 / 410** | everything: directory scans, `moon fetch`, report files |
+  | `wasm` | 330 warnings / **0 errors** | **410 / 410** | everything, and this is the artifact the registry serves |
+  | `js` | 11 warnings / **0 errors** | **332 / 332** | inline sources only (`--source`) |
+  | `wasm-gc` | 10 warnings / **0 errors** | **331 / 331** | inline sources only (`--source`) |
 
   The difference comes from **upstream**: `moonbitlang/core/async/fs` and
   `.../process` exist on `native` and `wasm` only (the toolchain declares
@@ -929,8 +929,8 @@ fixed order, and CI runs the very same script.
 Measured on the current tree: `scripts/check_golden.py` reports a **detection
 rate of 100 % (86/86) and a false-positive rate of 0 %** on the negative
 cases. The coverage gate: `libs/**` aggregates **92.3 %** (2917/3162, floor
-90 %) and every file is ≥ 75 % (floor 75 %). The unit suite is **407 / 407** on
-`native` and `wasm`, **330 / 330** on `js` and **329 / 329** on `wasm-gc`;
+90 %) and every file is ≥ 75 % (floor 75 %). The unit suite is **410 / 410** on
+`native` and `wasm`, **332 / 332** on `js` and **331 / 331** on `wasm-gc`;
 `moon check` is **330 / 330 / 11 / 10 warnings and 0 errors** on the four
 backends.
 
@@ -953,8 +953,16 @@ declaration-source tests (the MoonBit declaration/local cases, the Python
 tests, **1** registry `.mbt.md` test, **1** orchestrator literate test, **1**
 rule `snippet_capture` parse test, **1** query-engine `snippet_capture` test
 and **1** Markdown confidence-note test — **14** exactly, which is `407 − 393`.
-The orchestrator test is filesystem-side and not part of the `js` and
-`wasm-gc` suites, so those two read `317 + 13 = 330` and `316 + 13 = 329`.
+The non-BMP reader fix adds **3**: **1** literate-reading test in
+`libs/source-file/literate_test.mbt` (a `.mbt.md` that carries a character
+outside the BMP used to abort the scan in `Option::unwrap[Char]`), **1**
+C-preprocessor test in `libs/c-preproc/preproc_test.mbt` (a C file with an
+emoji aborted at `strip_cr`), and **1** MCIL-lexer test in
+`libs/lang-c/analyze_test.mbt` (the same file aborted at `Lexer::peek`) —
+**3** exactly, which is `410 − 407`, and brings the suite to **410 / 410**.
+The orchestrator test and the `lang-c` test are filesystem-side and not part
+of the `js` and `wasm-gc` suites, so those two read `317 + 15 = 332` and
+`316 + 15 = 331`.
 
 Steps 4 and 5 run all four backends because the module declares four backends
 in `moon.mod` — **a backend that does not compile is a backend the

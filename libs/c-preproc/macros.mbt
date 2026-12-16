@@ -49,6 +49,48 @@ priv enum MacroPiece {
 const VA_ARGS : String = "__VA_ARGS__"
 
 ///|
+/// The character at the UTF-16 code unit `i`, or U+FFFD when that code unit
+/// is a surrogate half. A non-BMP character is TWO code units and
+/// `UInt16::to_char` returns None for either half; U+FFFD is none of the
+/// ASCII characters the preprocessor tests for, so a predicate that only
+/// asks "is this ASCII x?" falls through instead of aborting the whole scan.
+/// MEASURED before this was handled: a C file whose comment carries an emoji
+/// aborted in `Option::unwrap[Char]` at `strip_cr`.
+fn unit_char(s : String, i : Int32) -> Char {
+  match s[i].to_char() {
+    Some(c) => c
+    None => '\u{FFFD}'
+  }
+}
+
+///|
+/// The character starting at `i` and how many UTF-16 code units it takes:
+/// 1 for a BMP character, 2 for a non-BMP one (a surrogate pair), and
+/// U+FFFD with width 1 for an unpaired surrogate. A reader that COPIES text
+/// uses this -- and advances by the width -- because slicing one surrogate
+/// half (`s[i:i+1]`) is empty in MoonBit, so copying code unit by code unit
+/// would silently drop the character.
+fn char_step(s : String, i : Int32) -> (Char, Int32) {
+  match s[i].to_char() {
+    Some(c) => (c, 1)
+    None => {
+      let hi = s[i].to_int()
+      if hi <= 0xDBFF && i + 1 < s.length() {
+        let lo = s[i + 1].to_int()
+        if lo >= 0xDC00 && lo <= 0xDFFF {
+          let cp = 0x10000 + ((hi - 0xD800) << 10) + (lo - 0xDC00)
+          match cp.to_char() {
+            Some(c) => return (c, 2)
+            None => ()
+          }
+        }
+      }
+      ('\u{FFFD}', 1)
+    }
+  }
+}
+
+///|
 fn is_ident_start(c : Char) -> Bool {
   c is ('a'..<='z' | 'A'..<='Z' | '_' | '$')
 }
@@ -67,7 +109,7 @@ fn is_ident_char(c : Char) -> Bool {
 /// The identifier that starts at `start`, and the index after it.
 fn take_ident(s : String, start : Int32) -> (String, Int32) {
   let mut i = start
-  while i < s.length() && is_ident_char(s[i].to_char().unwrap()) {
+  while i < s.length() && is_ident_char(unit_char(s, i)) {
     i = i + 1
   }
   (s[start:i].to_owned(), i)
@@ -80,22 +122,23 @@ fn take_ident(s : String, start : Int32) -> (String, Int32) {
 /// A backslash escapes the next character, so an escaped quote does not end
 /// the literal.
 fn take_literal(s : String, start : Int32) -> (String, Int32) {
-  let quote = s[start].to_char().unwrap()
+  let quote = unit_char(s, start)
   let mut i = start + 1
   // A BUILDER, and not a string: the literal is copied one character at a
   // time, and appending to a string copies it.
   let out = StringBuilder()
   out.write_string(quote.to_string())
   while i < s.length() {
-    let c = s[i].to_char().unwrap()
+    let (c, w) = char_step(s, i)
     if c == '\\' && i + 1 < s.length() {
       out.write_string(c.to_string())
-      out.write_string(s[i + 1].to_char().unwrap().to_string())
-      i = i + 2
+      let (esc, ew) = char_step(s, i + 1)
+      out.write_string(esc.to_string())
+      i = i + 1 + ew
       continue
     }
     out.write_string(c.to_string())
-    i = i + 1
+    i = i + w
     if c == quote {
       break
     }
@@ -118,16 +161,14 @@ fn scan_macro_body(body : String, params : Array[String]) -> Array[MacroPiece] {
   let mut chunks : Array[String] = []
   let mut i = 0
   while i < body.length() {
-    let c = body[i].to_char().unwrap()
+    let (c, w) = char_step(body, i)
     if c == '"' || c == '\'' {
       let (lit, next) = take_literal(body, i)
       chunks.push(lit)
       i = next
       continue
     }
-    if c == '#' &&
-      i + 1 < body.length() &&
-      body[i + 1].to_char().unwrap() == '#' {
+    if c == '#' && i + 1 < body.length() && unit_char(body, i + 1) == '#' {
       // The paste operator joins the two sides of it into ONE token, so it is
       // a piece of its own: the text around it belongs to the left and the
       // right of the paste, and only the two TOKENS next to the `##` are
@@ -143,7 +184,7 @@ fn scan_macro_body(body : String, params : Array[String]) -> Array[MacroPiece] {
     }
     if c == '#' {
       // Stringize: `#param` is the argument, as a string literal.
-      if i + 1 < body.length() && is_ident_start(body[i + 1].to_char().unwrap()) {
+      if i + 1 < body.length() && is_ident_start(unit_char(body, i + 1)) {
         let (name, next) = take_ident(body, i + 1)
         if params.contains(name) {
           if chunks.length() > 0 {
@@ -175,7 +216,7 @@ fn scan_macro_body(body : String, params : Array[String]) -> Array[MacroPiece] {
       continue
     }
     chunks.push(c.to_string())
-    i = i + 1
+    i = i + w
   }
   if chunks.length() > 0 {
     pieces.push(Text(chunks.join("")))
@@ -284,7 +325,7 @@ fn paste_right(out : String, right : String) -> String {
 /// everything before it.
 fn split_last_token(s : String) -> (String, String) {
   let mut start = s.length()
-  while start > 0 && is_ident_char(s[start - 1].to_char().unwrap()) {
+  while start > 0 && is_ident_char(unit_char(s, start - 1)) {
     start = start - 1
   }
   if start == s.length() {
@@ -304,7 +345,7 @@ fn split_first_token(s : String) -> (String, String) {
     i = i + 1
   }
   let start = i
-  while i < s.length() && is_ident_char(s[i].to_char().unwrap()) {
+  while i < s.length() && is_ident_char(unit_char(s, i)) {
     i = i + 1
   }
   if i == start && i < s.length() {
