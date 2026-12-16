@@ -2,9 +2,9 @@
 package "riantr/LunaShield/rulepacks/official"
 
 // Values
-pub const MANIFEST_VERSION : String = "0.4.14"
+pub const MANIFEST_VERSION : String = "0.4.15"
 
-pub const PACK_VERSION : String = "0.4.14"
+pub const PACK_VERSION : String = "0.4.15"
 
 pub const RULES_SHA256 : String = "126fbe0a5693ecf960cd0773d63cc69e701267a368e25a6a131be1a0cb64290d"
 

@@ -368,7 +368,7 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.14
+  LunaShield 0.4.15
   files: 56 scanned, 17 skipped, 9 raw hits
   findings: 3 (critical 0, high 3, medium 0, low 0, info 0)
   ...
@@ -443,7 +443,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.14`) that declares the sources, sinks and propagation
+  package version `0.4.15`) that declares the sources, sinks and propagation
   rules per language.
 
 ---
@@ -509,14 +509,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.14
+moon add riantr/LunaShield@0.4.15
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.14",
+  "riantr/LunaShield@0.4.15",
 }
 ```
 
@@ -648,7 +648,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `wasm-gc` backend:
 
 ```text
-LunaShield 0.4.14
+LunaShield 0.4.15
 files: 1 scanned, 0 skipped, 1 raw hits
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 app.py:1:1 PY001 [high] Dynamic code execution via eval()
@@ -706,7 +706,7 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.14
+LunaShield 0.4.15
 files: 56 scanned, 17 skipped, 9 raw hits
 findings: 3 (critical 0, high 3, medium 0, low 0, info 0)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
@@ -722,7 +722,7 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.14
+LunaShield 0.4.15
 files: 259 scanned, 0 skipped, 88 raw hits
 findings: 88 (critical 0, high 64, medium 21, low 3, info 0)
 C001/positive.c:1:1 C001 [high] Command injection via system()
@@ -757,7 +757,7 @@ The same target, the first lines of the Markdown report (measured output,
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
 | Rule pack | embedded in the artifact |
 | Taint mode | off |
-| Analyzer | LunaShield 0.4.14 |
+| Analyzer | LunaShield 0.4.15 |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -787,7 +787,7 @@ A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.14",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.15",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}},
  {"id":"MB001","shortDescription":{"text":"Command injection: process.run with untrusted command"}},
@@ -1209,7 +1209,7 @@ Measured on **this tree's build** scanning the **published 0.4.8 module** — th
 tree the registry served for 0.4.8, 582 files:
 
 ```text
-LunaShield 0.4.14
+LunaShield 0.4.15
 files: 467 scanned, 115 skipped, 143 raw hits
 findings: 138 (critical 0, high 113, medium 22, low 3, info 0)
 warnings: 11
@@ -1239,7 +1239,7 @@ one more file and one more finding than the 0.4.8 module, and the extra finding
 is the `MB002` on the **second** positive fixture the read-family repair added:
 
 ```text
-LunaShield 0.4.14
+LunaShield 0.4.15
 files: 468 scanned, 115 skipped, 144 raw hits
 findings: 139 (critical 0, high 114, medium 22, low 3, info 0)
 ```

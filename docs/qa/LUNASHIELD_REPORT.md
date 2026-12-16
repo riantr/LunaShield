@@ -4535,7 +4535,7 @@ MEASURED, the directory is not a vendored subset of a rule pack. It is a
 | the root `moon.mod` | **absent** | present, `riantr/LunaShield` **0.4.12** |
 | the tree carries | `libs/`, `apps/`, `grammars/`, `rulepacks/`, `scripts/`, `tests/`, `_build/`, `.mooncakes/` | the same packages |
 | the rule pack | **84** rule ids | **86** — the copy's **84** are all still here (`MB011` and `PY011` were added since) |
-| `rules_sha256` | `687d3ecc12afdb80…` | `6dd3d723d1f12801…` |
+| `rules_sha256` | `687d3ecc12afdb80…` | `126fbe0a5693ecf9…` |
 | `taint_sha256` | `d77c63373ff3843b…` | `b4b7a5624422e637…` — unchanged |
 | `pack.mbt`'s `PACK_VERSION` | `1.0.0`, and **no** `MANIFEST_VERSION` | `0.4.12`, and `MANIFEST_VERSION` `0.4.12` |
 | the fixture directories | **84**, all with a `positive.*` | **86** — the copy's **84** are all still here |

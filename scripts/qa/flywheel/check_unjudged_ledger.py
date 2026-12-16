@@ -46,7 +46,7 @@ CLAIMS = [
      "| the rule pack | **84** rule ids | **86** \u2014 the copy's **84** are all still here "
      "(`MB011` and `PY011` were added since) |"),
     ("the rules digest",
-     "| `rules_sha256` | `687d3ecc12afdb80\u2026` | `6dd3d723d1f12801\u2026` |"),
+     "| `rules_sha256` | `687d3ecc12afdb80\u2026` | `126fbe0a5693ecf9\u2026` |"),
     ("the taint digest",
      "| `taint_sha256` | `d77c63373ff3843b\u2026` | `b4b7a5624422e637\u2026` \u2014 unchanged |"),
     ("the pack version",
@@ -158,8 +158,13 @@ def main() -> int:
     new_man = json.loads((new_pack / "manifest.json").read_text(encoding="utf-8"))
     check("the copy's rules_sha256",
           old_man["rules_sha256"][:16], "687d3ecc12afdb80")
+    # The rules digest moved on the post-0.4.14 QA round: `MB002` gained
+    # `"snippet_capture": "call"` (6dd3d723... -> 126fbe0a...). The corpus
+    # copy's column is untouched; the "this repository" column and the pin
+    # here advance with the pack, the same way 0.4.12's 86-rule pack moved
+    # it from 7e6d4116... to 6dd3d723... The taint digest stands still.
     check("this repo's rules_sha256",
-          new_man["rules_sha256"][:16], "6dd3d723d1f12801")
+          new_man["rules_sha256"][:16], "126fbe0a5693ecf9")
     check("the copy's taint_sha256",
           old_man["taint_sha256"][:16], "d77c63373ff3843b")
     check("this repo's taint_sha256",
