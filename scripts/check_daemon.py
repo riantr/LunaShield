@@ -18,6 +18,11 @@ import tempfile
 import time
 from pathlib import Path
 
+# Import the sibling module by path (an isolated interpreter drops the script
+# directory from sys.path).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from merge_reports import find_json_artifact
+
 ROOT = Path(__file__).resolve().parent.parent
 EXE = ROOT / "_build/native/debug/build/apps/scan-daemon/scan-daemon.exe"
 SCAN = ROOT / "_build/native/debug/build/apps/scan/scan.exe"
@@ -122,7 +127,7 @@ def main() -> int:
             print(f"  CLI baseline scan failed: {cli.stderr}")
             ok = False
         else:
-            baseline = (tmp / "findings.json").read_text(encoding="utf-8")
+            baseline = find_json_artifact(tmp).read_text(encoding="utf-8")
             based = send(port, {**base, "baseline": baseline, "id": "baseline"})
             report = next(r for r in based["reports"] if r["format"] == "json")
             if len(json.loads(report["text"])["findings"]) != 0:

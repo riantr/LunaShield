@@ -37,14 +37,20 @@ test "reporter: each reporter renders exactly like its function twin" {
 }
 
 ///|
-test "reporter: file names are fixed and console has none" {
+test "reporter: file names carry the tool name and version prefix" {
+  assert_true(@report.versioned_file_name("x").has_prefix("LunaShield-"))
+  assert_eq(
+    @report.versioned_file_name("findings.json"),
+    @report.PRODUCT_NAME + "-" + @report.ANALYZER_VERSION + "-findings.json",
+  )
+  let prefix = @report.PRODUCT_NAME + "-" + @report.ANALYZER_VERSION + "-"
   let cases : Array[(String, String?)] = [
     ("console", None),
-    ("json", Some("findings.json")),
-    ("junit", Some("junit.xml")),
-    ("sarif", Some("findings.sarif")),
-    ("html", Some("findings.html")),
-    ("markdown", Some("findings.md")),
+    ("json", Some(prefix + "findings.json")),
+    ("junit", Some(prefix + "junit.xml")),
+    ("sarif", Some(prefix + "findings.sarif")),
+    ("html", Some(prefix + "findings.html")),
+    ("markdown", Some(prefix + "findings.md")),
   ]
   for pair in cases {
     match @report.reporter_for(pair.0) {

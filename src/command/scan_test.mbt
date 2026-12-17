@@ -55,7 +55,7 @@ test "self-check: planted positive controls fire and the negative control is sil
   assert_false(failed)
   assert_true(report.contains("5/5 positive controls fired"))
   assert_true(report.contains("1/1 negative controls silent"))
-  assert_true(report.contains("87 rules enabled"))
+  assert_true(report.contains("88 rules enabled"))
   assert_true(report.contains("taint off"))
   assert_true(report.contains("files scanned"))
   assert_true(report.contains("bytes"))

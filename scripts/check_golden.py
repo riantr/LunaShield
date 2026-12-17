@@ -16,6 +16,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Import the sibling module by path (an isolated interpreter drops the script
+# directory from sys.path).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from merge_reports import find_json_artifact
+
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURES = ROOT / "tests" / "fixtures"
 PACK = ROOT / "rulepacks" / "official"
@@ -46,7 +51,7 @@ def run_scan(out_dir: Path) -> dict:
         print(proc.stdout)
         print(proc.stderr, file=sys.stderr)
         raise SystemExit("scan.exe failed with exit %d" % proc.returncode)
-    return json.loads((out_dir / "findings.json").read_text(encoding="utf-8"))
+    return json.loads(find_json_artifact(out_dir).read_text(encoding="utf-8"))
 
 
 def main() -> int:

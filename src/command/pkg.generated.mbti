@@ -50,6 +50,8 @@ pub fn strip_verb(Array[String]) -> Array[String]
 
 pub async fn write_report_file(String, String, String) -> String
 
+pub async fn write_text_at(String, String) -> String
+
 // Errors
 
 // Types and methods
@@ -75,6 +77,7 @@ pub(all) struct Opts {
   list_skipped : Bool
   show_refuted : Bool
   self_check : Bool
+  write_baseline_path : String
 }
 
 pub(all) struct ReportEntry {

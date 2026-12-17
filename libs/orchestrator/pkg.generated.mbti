@@ -9,6 +9,8 @@ import {
 }
 
 // Values
+pub fn add_taint_extra(TaintSetup, Array[String], @config.TaintMode, String?, String) -> TaintSetup raise ScanError
+
 pub fn analyze_c(String, String, Array[@rule.Rule]) -> (Array[@core-model.RawHit], Array[@core-model.ParseWarning])
 
 pub fn embedded_rule_pack() -> RulePack raise ScanError

@@ -13,6 +13,8 @@ fn sample_finding() -> @core.Finding {
     fingerprint: "cad6a9d4",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
 }
 

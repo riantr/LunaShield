@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Sharded scan by language: one `scan --lang <id>` process per language, then
-merge into a single byte-identical findings.json.
+merge into a single byte-identical JSON report.
 
 Why: each process materializes only its own grammar (~233ms) instead of all seven
 (~1.33s). On a multi-language cold scan this is ~2.5x end to end. Total CPU is
@@ -12,7 +12,7 @@ forked shell command costs ~0.4s, so a bash loop erased the entire gain.
 Usage:
   python3 scripts/scan_by_lang.py <root> [--out <dir>] [--langs <csv>] [scan opts...]
 
-  --out <dir>     write merged findings.json into <dir> (default: stdout)
+  --out <dir>     write the merged JSON report into <dir> (default: stdout)
   --langs <csv>   override the seven default language ids
   everything else is passed through to scan.exe (e.g. --rules, --taint,
   --incremental, --cache-dir, --ignore). --format is forced to json because
@@ -31,7 +31,7 @@ from pathlib import Path
 # (a python313._pth file, or PYTHONSAFEPATH=1) drops it, and the
 # `from merge_reports import ...` below would then fail.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from merge_reports import merge, write_report
+from merge_reports import json_artifact_name, merge, write_report
 
 ROOT = Path(__file__).resolve().parent.parent
 EXE = ROOT / "_build/native/debug/build/apps/scan/scan.exe"
@@ -125,8 +125,9 @@ def main() -> int:
         if args.out:
             out_dir = Path(args.out)
             out_dir.mkdir(parents=True, exist_ok=True)
-            write_report(merged, str(out_dir / "findings.json"))
-            print(f"sharded merge written to {out_dir / 'findings.json'} "
+            merged_path = out_dir / json_artifact_name(merged["version"])
+            write_report(merged, str(merged_path))
+            print(f"sharded merge written to {merged_path} "
                   f"({len(reports)} shards)")
         else:
             write_report(merged, None)

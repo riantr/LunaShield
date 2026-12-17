@@ -19,6 +19,8 @@ pub const REASON_OPERATOR_TRUST : String = "operator-trust"
 
 pub const REASON_SANITIZED : String = "sanitized"
 
+pub const REASON_UNMODELLED_GUARD : String = "unmodelled-guard"
+
 pub const REASON_UNRESOLVED : String = "unresolved-input"
 
 pub const SINK_ANY : String = "any"
@@ -42,6 +44,8 @@ pub fn analyze_with_spec_anchored(@parser.ParsedFile, @core-model.RawHit, TaintS
 pub fn file_has_untrusted_source(@parser.ParsedFile, LanguageTaint) -> Bool
 
 pub fn for_language(TaintSpec, String) -> LanguageTaint?
+
+pub fn merge_spec(TaintSpec, TaintSpec) -> TaintSpec
 
 pub fn no_opinion(String) -> TaintResult
 

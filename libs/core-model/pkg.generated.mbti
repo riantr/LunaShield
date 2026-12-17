@@ -61,6 +61,8 @@ pub(all) struct Finding {
   fingerprint : String
   baseline_state : BaselineState
   taint_verdict : TaintVerdict
+  taint_reason : String
+  taint_detail : String
 }
 
 #derive(Eq, @debug.Debug)

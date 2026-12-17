@@ -69,16 +69,29 @@ async fn load_taint(
   rules_path : String,
   rule_ids : Array[String],
   mode : @config.TaintMode,
+  extra_path : String,
 ) -> TaintSetup {
-  if rules_path.length() == 0 {
-    return embedded_taint_setup(rule_ids, mode)
+  let extra_text : String? = if extra_path.length() > 0 {
+    Some(
+      @fs.read_text(extra_path) catch {
+        _ =>
+          raise ScanError(message="cannot read taint extra file: \{extra_path}")
+      },
+    )
+  } else {
+    None
   }
-  let path = taint_file(rules_path)
-  // A missing manifest is a no-op and so is an unreadable one: the safe
-  // default that keeps pre-S4b behaviour. Only a manifest that is present
-  // and malformed is an error.
-  let text : String? = Some(@fs.read_text(path)) catch { _ => None }
-  parse_taint_setup(text, path, rule_ids, mode)
+  let base = if rules_path.length() == 0 {
+    embedded_taint_setup(rule_ids, mode)
+  } else {
+    let path = taint_file(rules_path)
+    // A missing manifest is a no-op and so is an unreadable one: the safe
+    // default that keeps pre-S4b behaviour. Only a manifest that is present
+    // and malformed is an error.
+    let text : String? = Some(@fs.read_text(path)) catch { _ => None }
+    parse_taint_setup(text, path, rule_ids, mode)
+  }
+  add_taint_extra(base, rule_ids, mode, extra_text, extra_path)
 }
 
 ///|
@@ -362,12 +375,13 @@ pub async fn scan(
   }
   let analyzer = match analyzer_version {
     Some(v) => v
-    None => "0.4.16"
+    None => "0.4.17"
   }
   let taint = load_taint(
     config.rules_path,
     rules.map(fn(r) { r.id }),
     config.taint_mode,
+    config.taint_extra_path,
   )
   let cache : CacheCtx? = if config.incremental {
     Some({
@@ -413,6 +427,7 @@ pub async fn scan(
       extensions,
       [".gitignore", ".sastignore"],
       extra_patterns=config.ignore_patterns,
+      include_tests=config.include_tests,
     )
     let selected : Array[String] = []
     for path in discovered.files {

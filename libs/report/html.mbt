@@ -73,5 +73,5 @@ pub impl Reporter for HtmlReporter with fn render(_self, result, _ctx) {
 
 ///|
 pub impl Reporter for HtmlReporter with fn file_name(_self) {
-  Some("findings.html")
+  Some(versioned_file_name("findings.html"))
 }

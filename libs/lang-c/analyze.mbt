@@ -525,18 +525,38 @@ pub fn analyze(
   if c9 is None && c10 is None {
     return empty_analysis()
   }
+  // Which IR rules the file actually skipped. A warning that says only
+  // "MCIL parse failed" leaves the reader asking whether the file was
+  // analysed partially or not at all; naming the rules says exactly which
+  // analysis this file did not get.
+  let skipped : Array[String] = []
+  match c9 {
+    Some(r) => skipped.push(r.id)
+    None => ()
+  }
+  match c10 {
+    Some(r) => skipped.push(r.id)
+    None => ()
+  }
+  let skipped_note = if skipped.length() > 0 {
+    "; IR rules skipped: " + skipped.join(", ")
+  } else {
+    ""
+  }
   let cabs = @frontc.parse_c_source(text, path) catch {
     @frontc.ParseError(msg) =>
       return {
         hits: [],
-        warnings: [warning(path, "MCIL parse failed: \{msg}")],
+        warnings: [warning(path, "MCIL parse failed: \{msg}\{skipped_note}")],
       }
   }
   let cil_file = @frontc.conv_file(cabs) catch {
     @frontc.ConversionError(msg) =>
       return {
         hits: [],
-        warnings: [warning(path, "MCIL conversion failed: \{msg}")],
+        warnings: [
+          warning(path, "MCIL conversion failed: \{msg}\{skipped_note}"),
+        ],
       }
   }
   @cil.compute_file_cfg(cil_file)

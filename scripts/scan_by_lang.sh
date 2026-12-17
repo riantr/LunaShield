@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sharded scan by language: one `scan --lang <id>` process per language, then
-# merge the per-shard findings.json into a single byte-stable report.
+# merge the per-shard JSON reports into a single byte-stable report.
 #
 # Why: each process materializes only its own grammar (~233ms) instead of all
 # six (~1.33s). On a multi-language cold scan this cuts grammar setup ~5.8x.
@@ -10,7 +10,7 @@
 # Usage:
 #   bash scripts/scan_by_lang.sh <root> [--out <dir>] [--langs <csv>] [scan opts...]
 #
-#   --out <dir>     write merged findings.json into <dir> (default: stdout)
+#   --out <dir>     write the merged JSON report into <dir> (default: stdout)
 #   --langs <csv>   override the seven default language ids
 #   everything else is passed through to scan.exe (e.g. --rules, --taint,
 #   --incremental, --cache-dir, --ignore). --format is forced to json because
@@ -119,7 +119,7 @@ inputs=()
 for lang in "${lang_list[@]}"; do
   report="$work/$lang.json"
   [[ -f "$report" ]] || {
-    echo "error: shard '$lang' produced no findings.json" >&2
+    echo "error: shard '$lang' produced no JSON report" >&2
     exit 1
   }
   inputs+=("$report")
@@ -132,8 +132,10 @@ fi
 
 if [[ -n "$out_dir" ]]; then
   mkdir -p "$out_dir"
-  "$PY" scripts/merge_reports.py "${inputs[@]}" "${merge_args[@]}" -o "$out_dir/findings.json"
-  echo "sharded merge written to $out_dir/findings.json (${#inputs[@]} shards)"
+  version="$("$PY" -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["version"])' "$work/${lang_list[0]}.json")"
+  merged_name="LunaShield-$version-findings.json"
+  "$PY" scripts/merge_reports.py "${inputs[@]}" "${merge_args[@]}" -o "$out_dir/$merged_name"
+  echo "sharded merge written to $out_dir/$merged_name (${#inputs[@]} shards)"
 else
   "$PY" scripts/merge_reports.py "${inputs[@]}" "${merge_args[@]}"
 fi

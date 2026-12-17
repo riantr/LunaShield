@@ -54,6 +54,111 @@ fn contains_string(items : Array[String], value : String) -> Bool {
 }
 
 ///|
+/// Merge two source lists by name: an entry in `extra` replaces a base entry
+/// with the same name, and new names are appended. The result is one list
+/// with no duplicate names, so `validate_spec` accepts it.
+fn merge_sources(
+  base : Array[TaintSourceRule],
+  extra : Array[TaintSourceRule],
+) -> Array[TaintSourceRule] {
+  let out : Array[TaintSourceRule] = []
+  for b in base {
+    let mut replaced = false
+    for e in extra {
+      if e.name == b.name {
+        replaced = true
+      }
+    }
+    if !replaced {
+      out.push(b)
+    }
+  }
+  for e in extra {
+    out.push(e)
+  }
+  out
+}
+
+///|
+/// Merge two sanitizer lists by name (extra wins on a duplicate name).
+fn merge_sanitizers(
+  base : Array[SanitizerRule],
+  extra : Array[SanitizerRule],
+) -> Array[SanitizerRule] {
+  let out : Array[SanitizerRule] = []
+  for b in base {
+    let mut replaced = false
+    for e in extra {
+      if e.name == b.name {
+        replaced = true
+      }
+    }
+    if !replaced {
+      out.push(b)
+    }
+  }
+  for e in extra {
+    out.push(e)
+  }
+  out
+}
+
+///|
+/// Merge two sink lists by rule id (extra wins on a duplicate rule id).
+fn merge_sinks(
+  base : Array[SinkRule],
+  extra : Array[SinkRule],
+) -> Array[SinkRule] {
+  let out : Array[SinkRule] = []
+  for b in base {
+    let mut replaced = false
+    for e in extra {
+      if e.rule_id == b.rule_id {
+        replaced = true
+      }
+    }
+    if !replaced {
+      out.push(b)
+    }
+  }
+  for e in extra {
+    out.push(e)
+  }
+  out
+}
+
+///|
+/// Merge an EXTRA taint manifest over a base one.
+///
+/// This is what `--taint-extra` runs: a repository declares its own guard
+/// functions (`sanitizers`), trust classes or sinks without forking the
+/// official `taint.json`. Entries from `extra` are added to the block of the
+/// same language; a block for a language the base does not name is appended
+/// whole. A duplicate name / rule id is REPLACED by the extra entry, so a
+/// repository can also override a built-in trust class.
+pub fn merge_spec(base : TaintSpec, extra : TaintSpec) -> TaintSpec {
+  let out : Array[LanguageTaint] = []
+  for bl in base.languages {
+    match for_language(extra, bl.language) {
+      Some(el) =>
+        out.push({
+          language: bl.language,
+          sources: merge_sources(bl.sources, el.sources),
+          sanitizers: merge_sanitizers(bl.sanitizers, el.sanitizers),
+          sinks: merge_sinks(bl.sinks, el.sinks),
+        })
+      None => out.push(bl)
+    }
+  }
+  for el in extra.languages {
+    if for_language(base, el.language) is None {
+      out.push(el)
+    }
+  }
+  { version: base.version, languages: out, }
+}
+
+///|
 /// Structural validation.
 ///
 /// `rule_ids` is the set of rule ids in the same pack: a sink pointing at a

@@ -1253,7 +1253,7 @@
     "language": "moonbit",
     "severity": "high",
     "cwe": [
-      78
+      426
     ],
     "owasp": [
       "A03:2021"
@@ -1276,13 +1276,13 @@
         "value": "\""
       }
     ],
-    "message": "Command injection: process.run with untrusted command",
+    "message": "Untrusted executable path: process.run with a non-literal program",
     "enabled": true
   },
   {
     "id": "MB002",
     "language": "moonbit",
-    "severity": "high",
+    "severity": "medium",
     "cwe": [
       22
     ],
@@ -1313,6 +1313,33 @@
       }
     ],
     "message": "Path traversal: an fs read with an untrusted path",
+    "enabled": true,
+    "snippet_capture": "call"
+  },
+  {
+    "id": "MB012",
+    "language": "moonbit",
+    "severity": "high",
+    "cwe": [
+      22
+    ],
+    "owasp": [
+      "A01:2021"
+    ],
+    "query": "((apply_expression (qualified_identifier (package_identifier) @pkg (dot_lowercase_identifier) @fn) (arguments . (argument) @arg)) @call (#match? @call \"[.](write_|remove)\"))",
+    "predicates": [
+      {
+        "kind": "text_equals",
+        "capture": "pkg",
+        "value": "@fs"
+      },
+      {
+        "kind": "not_has_prefix",
+        "capture": "arg",
+        "value": "\""
+      }
+    ],
+    "message": "Path traversal: an fs write or remove with an untrusted path",
     "enabled": true,
     "snippet_capture": "call"
   },
@@ -1464,7 +1491,7 @@
   {
     "id": "MB008",
     "language": "moonbit",
-    "severity": "medium",
+    "severity": "info",
     "cwe": [
       1116
     ],

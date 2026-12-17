@@ -17,7 +17,11 @@
 /// existed would replay a report that differs from a full scan.
 /// Bumped to 5: entries carry the suppressed-hit audit list
 /// (`suppressed_findings`), which a cache replay must reproduce exactly.
-pub const CACHE_SCHEMA : Int32 = 5
+/// Bumped to 6: cached findings carry the taint verdict's stable reason code
+/// and detail (`taint_reason` / `taint_detail`), so an unresolved finding
+/// replayed from cache names `unmodelled-guard` / `unresolved-input` and its
+/// annotation hint exactly like a fresh scan.
+pub const CACHE_SCHEMA : Int32 = 6
 
 ///|
 pub const CACHE_FILE_SUFFIX : String = ".json"
@@ -31,6 +35,10 @@ pub(all) struct CachedFinding {
   confidence : String
   /// Lowercase taint verdict name; unknown values fall back to NotApplicable.
   taint_verdict : String
+  /// Stable taint reason code (`unmodelled-guard`, `unresolved-input`, ...).
+  taint_reason : String
+  /// Human-readable taint derivation and annotation hint.
+  taint_detail : String
   cwe : Array[Int32]
   owasp : Array[String]
   message : String
@@ -147,6 +155,8 @@ pub fn to_cached(f : @core.Finding) -> CachedFinding {
     severity: @core.severity_name(f.severity),
     confidence: @core.confidence_name(f.confidence),
     taint_verdict: @core.verdict_name(f.taint_verdict),
+    taint_reason: f.taint_reason,
+    taint_detail: f.taint_detail,
     cwe: f.cwe,
     owasp: f.owasp,
     message: f.message,
@@ -188,6 +198,8 @@ pub fn from_cached(c : CachedFinding) -> @core.Finding {
       Some(v) => v
       None => @core.NotApplicable
     },
+    taint_reason: c.taint_reason,
+    taint_detail: c.taint_detail,
   }
 }
 

@@ -38,18 +38,22 @@ async fn load_taint(
   rules_path : String,
   rule_ids : Array[String],
   mode : @config.TaintMode,
+  extra_text : String?,
+  extra_origin : String,
 ) -> @orchestrator.TaintSetup {
-  if rules_path.length() == 0 {
-    return @orchestrator.embedded_taint_setup(rule_ids, mode)
+  let base = if rules_path.length() == 0 {
+    @orchestrator.embedded_taint_setup(rule_ids, mode)
+  } else {
+    guard HAS_FILESYSTEM else {
+      fail(
+        "--taint needs a filesystem; this backend has none, and the embedded " +
+        "taint manifest is the only one it can use",
+      )
+    }
+    let path = @orchestrator.taint_file(rules_path)
+    @orchestrator.parse_taint_setup(read_text_file(path), path, rule_ids, mode)
   }
-  guard HAS_FILESYSTEM else {
-    fail(
-      "--taint needs a filesystem; this backend has none, and the embedded " +
-      "taint manifest is the only one it can use",
-    )
-  }
-  let path = @orchestrator.taint_file(rules_path)
-  @orchestrator.parse_taint_setup(read_text_file(path), path, rule_ids, mode)
+  @orchestrator.add_taint_extra(base, rule_ids, mode, extra_text, extra_origin)
 }
 
 ///|
@@ -72,15 +76,36 @@ async fn run_scan(
   opts : Opts,
   cwd : String,
 ) -> (@orchestrator.ScanOutcome, String, TargetResolution) {
+  let extra_origin = opts.config.taint_extra_path
+  // Read the extra taint manifest `--taint-extra` names. A missing path is
+  // an argument error, not an ignored option: the caller explicitly asked
+  // for the decisions in that file to be applied.
+  let extra_text : String? = if extra_origin.length() == 0 {
+    None
+  } else {
+    guard HAS_FILESYSTEM else {
+      fail("--taint-extra needs a filesystem; this backend has none")
+    }
+    match read_text_file(extra_origin) {
+      Some(text) => Some(text)
+      None => fail("cannot read taint extra file: \{extra_origin}")
+    }
+  }
   if opts.sources.length() > 0 {
     if opts.rules_path.length() == 0 {
-      return (scan_inline(opts), "", inline_resolution())
+      return (
+        scan_inline(opts, extra_text, extra_origin),
+        "",
+        inline_resolution(),
+      )
     }
     let pack = load_pack(opts.rules_path)
     let taint = load_taint(
       opts.rules_path,
       pack.rules.map(fn(r) { r.id }),
       opts.config.taint_mode,
+      extra_text,
+      extra_origin,
     )
     let outcome = @orchestrator.scan_sources(
       opts.config,
@@ -251,6 +276,16 @@ pub async fn run(args : Array[String]) -> Unit {
     opts, outcome, source_root, resolution, cwd, tree_version, gate_findings, gate_fired,
   )
   emit(opts, { ..outcome, result, }, ctx, resolution.root, cwd)
+  if opts.write_baseline_path.length() > 0 {
+    guard HAS_FILESYSTEM else {
+      fail("--write-baseline needs a filesystem; this backend has none")
+    }
+    let text = @report.render_json_ctx(result, ctx) + "\n"
+    let path = write_text_at(opts.write_baseline_path, text)
+    if path.length() > 0 {
+      println("baseline: " + path)
+    }
+  }
   if gate_fired {
     // The exit code alone says "something failed", not "the gate failed":
     // in a CI log `exit 1` from the gate and from a crash look the same.

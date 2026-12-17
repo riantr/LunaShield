@@ -4,7 +4,7 @@
 Builds the binary if needed, then shows:
   1. a single-process scan over all languages (baseline, timed)
   2. the same scan sharded one process per language (timed), merged back
-  3. byte-for-byte equivalence of the two findings.json
+  3. byte-for-byte equivalence of the two JSON reports
   4. the observed speedup
 
 The speedup comes from grammar cold start: each shard materializes only its
@@ -41,7 +41,7 @@ from pathlib import Path
 # (a python313._pth file, or PYTHONSAFEPATH=1) drops it, and the
 # `from merge_reports import ...` below would then fail.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from merge_reports import merge, write_report
+from merge_reports import find_json_artifact, json_artifact_name, merge, write_report
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LANGS = "javascript,typescript,tsx,python,java,json,moonbit,csharp,go,rust,php,c,cpp"
@@ -110,16 +110,17 @@ def main() -> int:
     print()
 
     # 1. Baseline: one process, all languages.
-    baseline_path = out_dir / "baseline" / "findings.json"
-
     def baseline() -> dict:
         subprocess.run(
             [str(exe), target] + common + ["--out", str(out_dir / "baseline")],
             cwd=ROOT, check=True, capture_output=True,
         )
-        return json.loads(baseline_path.read_text(encoding="utf-8"))
+        return json.loads(
+            find_json_artifact(out_dir / "baseline").read_text(encoding="utf-8")
+        )
 
     base_report, base_time = elapsed_of(baseline)
+    baseline_path = out_dir / "baseline" / json_artifact_name(base_report["version"])
     base_stats = base_report["stats"]
     print("== 1. single process (all languages)")
     print(f"   files {base_stats['files_scanned']}, findings {len(base_report['findings'])}, "
@@ -159,7 +160,8 @@ def main() -> int:
         merged = merge(reports, include_skipped=include_skipped)
         shard_time = time.perf_counter() - t0
 
-    write_report(merged, str(out_dir / "merged" / "findings.json"))
+    merged_path = out_dir / "merged" / json_artifact_name(merged["version"])
+    write_report(merged, str(merged_path))
     m_stats = merged["stats"]
     print("== 2. sharded (one process per language)")
     print(f"   {len(langs)} shards, files {m_stats['files_scanned']}, "
@@ -168,9 +170,9 @@ def main() -> int:
     print()
 
     # 3. Byte-for-byte equivalence -- the hard contract.
-    same = baseline_path.read_bytes() == (out_dir / "merged" / "findings.json").read_bytes()
+    same = baseline_path.read_bytes() == merged_path.read_bytes()
     print("== 3. equivalence")
-    print(f"   findings.json byte-identical: {'YES' if same else 'NO'}")
+    print(f"   {merged_path.name} byte-identical: {'YES' if same else 'NO'}")
     print(f"   speedup: {base_time / shard_time:.2f}x")
     print()
     print(f"reports kept at '{out_dir}/' (rm -rf '{out_dir}' to clean up).")

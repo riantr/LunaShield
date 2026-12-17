@@ -52,8 +52,9 @@ fn usage() -> String {
   "  --fail-on <severity>  critical|high|medium|low|info|never (default: high)\n" +
   "  --fail-on-confidence <level> high|medium|low: only findings at or above\n" +
   "                        this confidence trip the gate (default: low)\n" +
-  "  --profile <name>      ci: taint report + require high confidence for the\n" +
-  "                        gate; explicit --taint/--fail-on-confidence win\n" +
+  "  --profile <name>      ci: require high confidence for the gate\n" +
+  "                        (--fail-on-confidence high); taint stays as chosen\n" +
+  "                        (default strict)\n" +
   "  --list-skipped        list every skipped file (console/JSON; JSON stores\n" +
   "                        skipped counts only by default)\n" +
   "  --show-refuted        list the findings the taint analysis refuted\n" +
@@ -69,8 +70,20 @@ fn usage() -> String {
   "  --cache-dir <dir>     cache location (default: .lunashield-cache)\n" +
   "  --fast-cache          trust (size, mtime) and skip reading unchanged files\n" +
   "                        (implies --incremental; opt-in, mtime is not a content proof)\n" +
-  "  --taint <mode>        off|report|strict taint analysis (default: off)\n" +
+  "  --taint <mode>        off|report|strict taint analysis (default: strict)\n" +
+  "                        strict prunes hits the analysis refutes (sanitized /\n" +
+  "                        no-source); report annotates confidence only; off is\n" +
+  "                        the read-only preview (findings unchanged)\n" +
+  "  --taint-extra <path>  extra taint manifest merged over the active one\n" +
+  "                        (adds sources / sanitizers / sinks; repo-declared\n" +
+  "                        guards and trust classes)\n" +
+  "  --include-tests       scan test code and fixture trees too (default: paths\n" +
+  "                        under tests/test/fixtures/__tests__, *_test.*,\n" +
+  "                        *.test.*, *.spec.* are skipped as test-file; an\n" +
+  "                        explicit single-file target is always scanned)\n" +
   "  --baseline <path>     JSON report from an earlier scan; report only new findings\n" +
+  "  --write-baseline <path> write this run's JSON report to <path>; usable as\n" +
+  "                        --baseline on a later run\n" +
   "  --self-check          run planted positive/negative controls against the\n" +
   "                        embedded pack and exit; needs no target or filesystem\n" +
   "  (source-tree gates: bash scripts/verify.sh; python scripts/gen_rulepack.py --check)\n"
@@ -201,6 +214,8 @@ pub(all) struct Opts {
   show_refuted : Bool
   /// `--self-check`: run planted positive/negative controls and exit.
   self_check : Bool
+  /// `--write-baseline <path>`: write this run's JSON report to `<path>`.
+  write_baseline_path : String
 }
 
 ///|
@@ -252,9 +267,9 @@ fn parse_args(raw : Array[String]) -> Opts {
   let mut cfg = @config.default_config(".")
   let mut out_dir = ""
   let mut baseline_path = ""
+  let mut write_baseline_path = ""
   let mut rules_path = ""
   let mut profile_ci = false
-  let mut taint_explicit = false
   let mut confidence_explicit = false
   let mut list_skipped = false
   let mut show_refuted = false
@@ -380,6 +395,17 @@ fn parse_args(raw : Array[String]) -> Opts {
       let value = arg_or_fail(args, i)
       baseline_path = value
       i += 2
+    } else if arg == "--write-baseline" {
+      let value = arg_or_fail(args, i)
+      write_baseline_path = value
+      i += 2
+    } else if arg == "--include-tests" {
+      cfg = { ..cfg, include_tests: true, }
+      i += 1
+    } else if arg == "--taint-extra" {
+      let value = arg_or_fail(args, i)
+      cfg = { ..cfg, taint_extra_path: value, }
+      i += 2
     } else if arg == "--taint" {
       let value = arg_or_fail(args, i)
       let mode = match @config.parse_taint_mode(value) {
@@ -388,7 +414,6 @@ fn parse_args(raw : Array[String]) -> Opts {
           fail("unknown taint mode '\{value}', expected off|report|strict")
       }
       cfg = { ..cfg, taint_mode: mode, }
-      taint_explicit = true
       i += 2
     } else if arg == "--max-concurrency" {
       let value = arg_or_fail(args, i)
@@ -417,14 +442,10 @@ fn parse_args(raw : Array[String]) -> Opts {
       i += 1
     }
   }
-  // `--profile ci` is a BUNDLE of the two flags a CI gate needs: taint in
-  // report mode (so a refuted flow is reported with `confidence: low`) and a
-  // gate that requires high confidence. An explicit --taint or
-  // --fail-on-confidence wins, regardless of flag order.
+  // `--profile ci` selects a gate that requires high confidence. It does NOT
+  // weaken the taint mode: the default is already strict (refuted hits are
+  // pruned), and an explicit --taint wins regardless of flag order.
   if profile_ci {
-    if !taint_explicit {
-      cfg = { ..cfg, taint_mode: @config.Report, }
-    }
     if !confidence_explicit {
       cfg = { ..cfg, min_confidence: @core.High, }
     }
@@ -450,6 +471,7 @@ fn parse_args(raw : Array[String]) -> Opts {
       list_skipped,
       show_refuted,
       self_check,
+      write_baseline_path,
     }
   }
   // The target slot has TWO spellings and exactly one value. Two of them
@@ -482,6 +504,7 @@ fn parse_args(raw : Array[String]) -> Opts {
     list_skipped,
     show_refuted,
     self_check,
+    write_baseline_path,
   }
 }
 
@@ -494,11 +517,21 @@ fn parse_args(raw : Array[String]) -> Opts {
 /// same taint verdicts and the same report.
 fn scan_inline(
   opts : Opts,
+  extra_text : String?,
+  extra_origin : String,
 ) -> @orchestrator.ScanOutcome raise @orchestrator.ScanError {
   let pack = @orchestrator.embedded_rule_pack()
-  let taint = @orchestrator.embedded_taint_setup(
-    pack.rules.map(fn(r) { r.id }),
+  let rule_ids = pack.rules.map(fn(r) { r.id })
+  let base = @orchestrator.embedded_taint_setup(
+    rule_ids,
     opts.config.taint_mode,
+  )
+  let taint = @orchestrator.add_taint_extra(
+    base,
+    rule_ids,
+    opts.config.taint_mode,
+    extra_text,
+    extra_origin,
   )
   @orchestrator.scan_sources(
     opts.config,
@@ -699,8 +732,17 @@ fn effective_params(opts : Opts, cwd : String) -> String {
   if !same_langs(opts.config.langs, @config.all_languages()) {
     parts.push("--lang " + opts.config.langs.join(","))
   }
-  if opts.config.taint_mode != @config.Off {
+  if opts.config.taint_mode != @config.Strict {
     parts.push("--taint " + @config.taint_mode_name(opts.config.taint_mode))
+  }
+  if opts.config.taint_extra_path.length() > 0 {
+    parts.push(
+      "--taint-extra " +
+      @report.relativize_path(opts.config.taint_extra_path, cwd),
+    )
+  }
+  if opts.config.include_tests {
+    parts.push("--include-tests")
   }
   if opts.config.min_confidence != @core.Low {
     parts.push(
@@ -835,6 +877,33 @@ fn gate_message(opts : Opts, result : @core.ScanResult) -> String {
   let n = gated_count(opts, result)
   let noun = if n == 1 { "finding" } else { "findings" }
   let threshold = fail_on_name(opts)
+  // The gated findings are broken down by taint verdict, so a CI log shows
+  // whether the gate fired on confirmed flows or on unverified ones (the
+  // latter can be cleared by --fail-on-confidence high or by declaring a
+  // sanitizer in taint.json / --taint-extra).
+  let mut confirmed = 0
+  let mut refuted_gated = 0
+  let mut unverified = 0
+  for f in result.findings {
+    if @config.meets_fail_on(opts.config, f.severity) &&
+      @config.meets_min_confidence(opts.config, f.confidence) {
+      match f.taint_verdict {
+        @core.Confirmed => confirmed += 1
+        @core.Sanitized => refuted_gated += 1
+        @core.NoSource => refuted_gated += 1
+        @core.Unresolved => unverified += 1
+        @core.NotApplicable => unverified += 1
+      }
+    }
+  }
+  let mut breakdown = "; " +
+    confirmed.to_string() +
+    " confirmed + " +
+    unverified.to_string() +
+    " unverified"
+  if refuted_gated > 0 {
+    breakdown = breakdown + " + " + refuted_gated.to_string() + " refuted"
+  }
   let mut refuted = 0
   for r in result.refuted_findings {
     if !r.pruned {
@@ -857,6 +926,7 @@ fn gate_message(opts : Opts, result : @core.ScanResult) -> String {
       threshold +
       " (--fail-on " +
       threshold +
+      breakdown +
       refuted_note +
       ") -> exit 1"
   }
@@ -873,6 +943,7 @@ fn gate_message(opts : Opts, result : @core.ScanResult) -> String {
   threshold +
   " --fail-on-confidence " +
   confidence +
+  breakdown +
   refuted_note +
   ") -> exit 1"
 }

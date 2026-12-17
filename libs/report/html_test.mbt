@@ -13,6 +13,8 @@ fn hostile_result() -> @core.ScanResult {
     fingerprint: "f",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
   {
     findings: [finding],
@@ -50,7 +52,10 @@ test "html: reporter is registered with the canonical file name" {
     None => abort("html reporter not registered")
     Some(rep) => {
       assert_eq(rep.name(), "html")
-      assert_eq(rep.file_name(), Some("findings.html"))
+      assert_eq(
+        rep.file_name(),
+        Some(@report.versioned_file_name("findings.html")),
+      )
       assert_true(
         rep
         .render(hostile_result(), @report.empty_context())

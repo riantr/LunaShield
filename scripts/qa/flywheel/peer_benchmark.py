@@ -55,7 +55,15 @@ def scan(exe, bench, tmp, mode):
         print(proc.stdout)
         print(proc.stderr, file=sys.stderr)
         raise SystemExit("scan --taint %s failed with exit %d" % (mode, proc.returncode))
-    return json.loads((out / "findings.json").read_text(encoding="utf-8"))
+    # Accept both the versioned name (`LunaShield-<version>-findings.json`) and
+    # the legacy `findings.json`: the scanners compared here can be published
+    # builds from either side of the rename.
+    reports = sorted(out.glob("*findings.json"))
+    if len(reports) != 1:
+        raise SystemExit(
+            f"expected one *findings.json under {out}, found {len(reports)}"
+        )
+    return json.loads(reports[0].read_text(encoding="utf-8"))
 
 
 def on(files, bench, report):

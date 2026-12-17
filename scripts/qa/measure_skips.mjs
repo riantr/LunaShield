@@ -7,12 +7,12 @@
 // when present; a report produced with `--list-skipped` is still understood
 // and additionally prints example paths.
 //
-// Usage: node scripts/qa/measure_skips.mjs <findings.json>
+// Usage: node scripts/qa/measure_skips.mjs <LunaShield-<version>-findings.json>
 import fs from 'node:fs'
 
 const path = process.argv[2]
 if (!path) {
-  console.log('usage: node scripts/qa/measure_skips.mjs <findings.json>')
+  console.log('usage: node scripts/qa/measure_skips.mjs <LunaShield-<version>-findings.json>')
   process.exit(2)
 }
 const report = JSON.parse(fs.readFileSync(path, 'utf8'))

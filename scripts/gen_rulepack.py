@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generate the official rule pack (87 rules) and fixtures.
+"""Generate the official rule pack (88 rules) and fixtures.
 
 One-off authoring helper: the generated `rules.json` and fixtures are the
-committed source of truth, this script only makes it feasible to write 87 rules
+committed source of truth, this script only makes it feasible to write 88 rules
 plus fixture files without copy-paste drift. Re-run after editing the table.
 
 Usage:
@@ -177,6 +177,19 @@ MB_PEM_PRIVATE = (
     ' (#match? @str "' + PEM_PRIVATE_KEY + '"))'
 )
 MB_CALL_PKG = '(apply_expression (qualified_identifier (package_identifier) @pkg (dot_lowercase_identifier) @fn) (arguments . (argument) @arg)) @call'
+# MB012 -- the WRITE / DELETE side of the MoonBit `@fs` family.
+#
+# MB002 names the read family; a path that reaches a write or remove call is a
+# different risk (an archive entry overwriting a file the caller chose, a
+# delete of an attacker-named path), so it gets its own rule and a higher
+# severity. The two method names are an OR, and host-side predicates are ANDed
+# with no regex, so the alternation rides in a native `#match?` inside the
+# capture list (the only form the runtime enforces -- see PY009).
+MB_WRITE_PATH = (
+    '((apply_expression (qualified_identifier (package_identifier) @pkg'
+    ' (dot_lowercase_identifier) @fn) (arguments . (argument) @arg)) @call'
+    ' (#match? @call "[.](write_|remove)"))'
+)
 MB_RAND_METHOD = '(apply_expression (method_expression (type_name (qualified_type_identifier (package_identifier) @pkg (dot_identifier (dot_uppercase_identifier) @ty))) (lowercase_identifier) @fn) (arguments)) @call'
 MB_TLS_VERIFY = '(apply_expression (method_expression (type_name (qualified_type_identifier (package_identifier) @pkg (dot_identifier (dot_uppercase_identifier) @ty))) (lowercase_identifier) @fn) (arguments (argument) (argument (labelled_argument (lowercase_identifier) @label (atomic_expression (literal (boolean_literal) @val)))))) @call'
 MB_ENV_LOG = '(apply_expression (qualified_identifier (lowercase_identifier) @fn) (arguments . (argument (apply_expression (qualified_identifier (package_identifier) @pkg (dot_lowercase_identifier) @getter) (arguments . (argument) @key))))) @call'
@@ -620,10 +633,14 @@ RULES = [
     ),
     # ---- MoonBit (MB001-MB010): first-batch rules from the P4 spike ----
     (
-        "MB001", "moonbit", "high", [78], ["A03:2021"], MB_CALL_PKG,
+        # `@process.run` takes an argv array and does NOT go through a shell,
+        # so this is CWE-426 (untrusted executable path), not CWE-78 (OS
+        # command injection). Calling it "Command injection" sent readers to
+        # look for shell metacharacters that cannot exist in an argv array.
+        "MB001", "moonbit", "high", [426], ["A03:2021"], MB_CALL_PKG,
         [p("text_equals", "pkg", "@process"), p("text_equals", "fn", ".run"),
          p("not_has_prefix", "arg", QUOTE)],
-        "Command injection: process.run with untrusted command",
+        "Untrusted executable path: process.run with a non-literal program",
         'fn main {\n  @process.run(cmd, args)\n}\n',
         'fn main {\n  @process.run("ls", args)\n}\n',
     ),
@@ -639,13 +656,15 @@ RULES = [
     # `sast-mbt/` -- and all five were visible in the report.
     #
     # The rule now names the whole `@fs` READ family, not one API of it. The
-    # pack's path-traversal boundary is the READ side -- there is NO write-side
-    # path rule in any of the 13 languages -- and the MoonBit stdlib has more
-    # than one read API, so naming one of them left the rest of the family
-    # invisible. `contains` is the pack's own way of naming a family (CFG001
-    # names every key that contains "password", CFG006 every key that contains
-    # "token"), and it needs no regex: the method name of `@fs.read_file` is
-    # ".read_file", so "read_" matches the read family and not `@fs.readdir`.
+    # MoonBit stdlib has more than one read API, so naming one of them left
+    # the rest of the family invisible. `contains` is the pack's own way of
+    # naming a family (CFG001 names every key that contains "password", CFG006
+    # every key that contains "token"), and it needs no regex: the method name
+    # of `@fs.read_file` is ".read_file", so "read_" matches the read family
+    # and not `@fs.readdir`. The write/remove side is a separate high-severity
+    # rule (MB012), so a write call in this negative fixture is NOT a read hit
+    # and is kept as a non-read family member (`@fs.create_dir`): a non-literal
+    # write here would also match MB012, which is another rule's positive.
     #
     # A DIRECTORY LISTING is not a file read, and the rule does not take it:
     # the two spellings of the listing are `read_dir` (the current stdlib) and
@@ -662,12 +681,27 @@ RULES = [
     # `libs/source-file/discover.mbt`, `libs/orchestrator/tree.mbt`,
     # `src/command/backend.mbt` and `apps/rules-validate/main.mbt`.
     (
-        "MB002", "moonbit", "high", [22], ["A01:2021"], MB_CALL_PKG,
+        # READ side, medium: a CLI tool reading the path the operator named is
+        # its job; only an UNTRUSTED path (the `untrusted` sink trust in
+        # taint.json) confirms it, and the write/delete side carries the high
+        # severity (MB012).
+        "MB002", "moonbit", "medium", [22], ["A01:2021"], MB_CALL_PKG,
         [p("text_equals", "pkg", "@fs"), p("contains", "fn", "read_"),
          p("not_contains", "fn", "read_dir"), cond("arg")],
         "Path traversal: an fs read with an untrusted path",
         'fn main {\n  let d = @fs.read_file(user_path)\n}\n',
-        'fn main {\n  let d = @fs.write_file(path, data)\n  let e = @fs.read_file("config/rules.json")\n  let f = @fs.read_text("config/rules.json")\n  let g = @fs.read_dir(some_dir)\n}\n',
+        'fn main {\n  @fs.create_dir(path)\n  let e = @fs.read_file("config/rules.json")\n  let f = @fs.read_text("config/rules.json")\n  let g = @fs.read_dir(some_dir)\n}\n',
+    ),
+    (
+        # WRITE / DELETE side, high: an archive-entry or attacker-named path
+        # that overwrites or removes a file. The sink in taint.json demands an
+        # UNTRUSTED source, so a path the operator typed stays refuted
+        # (`operator-trust`) and `--taint strict` prunes it.
+        "MB012", "moonbit", "high", [22], ["A01:2021"], MB_WRITE_PATH,
+        [p("text_equals", "pkg", "@fs"), cond("arg")],
+        "Path traversal: an fs write or remove with an untrusted path",
+        'fn main {\n  @fs.write_text(user_path, payload)\n}\n',
+        'fn main {\n  @fs.read_file("config/rules.json")\n  @fs.write_text("config/out.json", data)\n  @fs.remove("config/tmp.txt")\n}\n',
     ),
     (
         "MB003", "moonbit", "high", [798], ["A07:2021"], MB_CONST_STR,
@@ -708,7 +742,11 @@ RULES = [
         'fn main {\n  println("constant")\n}\n',
     ),
     (
-        "MB008", "moonbit", "medium", [1116], ["A06:2021"], MB_EXTERN,
+        # Every `extern "C"` declaration is FFI, and FFI is the ONLY way MoonBit
+        # calls a native API -- so at medium this fired on every FFI file and
+        # had no discriminating power. Info keeps the fact in the report
+        # without tripping any --fail-on threshold above info.
+        "MB008", "moonbit", "info", [1116], ["A06:2021"], MB_EXTERN,
         [p("contains", "lib", '"C"')],
         "FFI boundary: external C linkage",
         'extern "C"\nfn c_func() -> Int\n',
@@ -999,6 +1037,7 @@ def wrap(language: str, body: str) -> str:
 # text, so two different reads are two findings.
 SNIPPET_CAPTURES = {
     "MB002": "call",
+    "MB012": "call",
 }
 
 
@@ -1160,8 +1199,8 @@ def build():
         # Keep in sync with the module version and pack.mbt: this is
         # the rule pack SNAPSHOT version, not the taint spec format version
         # (that one stays "1.0.0" inside taint.json and is a separate thing).
-        "version": "0.4.16",
-        "analyzer_min_version": "0.4.16",
+        "version": "0.4.17",
+        "analyzer_min_version": "0.4.17",
         "rules_file": "rules.json",
         "rules_sha256": sha,
     }

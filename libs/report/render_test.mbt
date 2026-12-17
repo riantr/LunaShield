@@ -13,6 +13,8 @@ fn sample_result() -> @core.ScanResult {
     fingerprint: "cad6a9d402bd4d6c926a60f7d06d046c4fdf4b613dab5be32c2189e45cd3da31",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
   let warning : @core.ParseWarning = {
     path: "b.js",
@@ -40,7 +42,7 @@ fn sample_result() -> @core.ScanResult {
 ///|
 test "console: summary and finding lines are stable" {
   let text = @report.render_console(sample_result())
-  assert_true(text.has_prefix("LunaShield 0.4.16\n"))
+  assert_true(text.has_prefix("LunaShield 0.4.17\n"))
   assert_true(
     text.contains("files: 2 scanned, 1 skipped, 3 raw hits, 42 bytes\n"),
   )
@@ -67,10 +69,14 @@ test "json: fixed key order, lowercase severity, no timestamps" {
   let text = @report.render_json(sample_result())
   assert_true(
     text.has_prefix(
-      "{\"version\":\"0.4.16\",\"taint_mode\":\"off\",\"rules_sha256\":\"\",\"rules_count\":0,\"target_version\":\"\",\"gate\":{",
+      "{\"version\":\"0.4.17\",\"taint_mode\":\"off\",\"rules_sha256\":\"\",\"rules_count\":0,\"target_version\":\"\",\"gate\":{",
     ),
   )
-  assert_true(text.contains("\"parse_warnings\":1},\"warnings\""))
+  assert_true(
+    text.contains(
+      "\"parse_warnings\":1,\"files_fully_parsed\":1,\"files_with_parse_errors\":1},\"warnings\"",
+    ),
+  )
   assert_true(text.contains("\"severity\":\"high\""))
   assert_true(text.contains("\"confidence\":\"high\""))
   assert_true(
@@ -123,6 +129,8 @@ test "junit: xml special characters are escaped" {
     fingerprint: "f",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
   let result : @core.ScanResult = {
     findings: [evil],
@@ -163,6 +171,8 @@ test "render: medium confidence is spelled out in the JSON DTO" {
     fingerprint: "f",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
   let result : @core.ScanResult = {
     findings: [f],
@@ -304,6 +314,8 @@ test "console: confidence buckets, pruned count, baseline suppressed and refuted
     fingerprint: "f1",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.Confirmed,
+    taint_reason: "confirmed",
+    taint_detail: "",
   }
   let weak : @core.Finding = {
     rule_id: "PY002",
@@ -318,6 +330,8 @@ test "console: confidence buckets, pruned count, baseline suppressed and refuted
     fingerprint: "f2",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NoSource,
+    taint_reason: "no-source",
+    taint_detail: "",
   }
   let refuted_pruned : @core.RefutedFinding = {
     rule_id: "PY003",
@@ -373,7 +387,9 @@ test "console: confidence buckets, pruned count, baseline suppressed and refuted
   assert_true(text.contains("baseline_suppressed: 3\n"))
   // Non-default confidence is spelled out; high confidence is not.
   assert_true(
-    text.contains("b.py:2:1 PY002 [low] weak sink (confidence: low)\n"),
+    text.contains(
+      "b.py:2:1 PY002 [low] weak sink (confidence: low; reason: no-source)\n",
+    ),
   )
   assert_true(!text.contains("confirmed sink (confidence:"))
   assert_true(
@@ -407,6 +423,86 @@ test "console: confidence buckets, pruned count, baseline suppressed and refuted
   assert_true(json.contains("\"detail\":\"no source reaches the sink\""))
   assert_true(json.contains("\"pruned\":true"))
   assert_true(json.contains("\"taint_verdict\":\"no-source\""))
+  assert_true(json.contains("\"taint_reason\":\"no-source\""))
+  assert_true(json.contains("\"taint_detail\":\"\""))
+}
+
+///|
+test "console: an unresolved guard names its reason and the annotation hint" {
+  let result : @core.ScanResult = {
+    findings: [
+      {
+        rule_id: "MB001",
+        severity: @core.High,
+        confidence: @core.Medium,
+        cwe: [426],
+        owasp: ["A03:2021"],
+        primary: { path: "src/guard.mbt", line: 8, column: 12, byte_offset: 0, },
+        related: [],
+        message: "Untrusted executable path: process.run with a non-literal program",
+        snippet: "call",
+        fingerprint: "g1",
+        baseline_state: @core.NotCompared,
+        taint_verdict: @core.Unresolved,
+        taint_reason: "unmodelled-guard",
+        taint_detail: "unmodelled guard 'program_matches' checks 'program' before rule 'MB001'; declare it in taint.json sanitizers (callee_contains: \"program_matches\") to clear this flow",
+      },
+      {
+        rule_id: "MB002",
+        severity: @core.Medium,
+        confidence: @core.Medium,
+        cwe: [22],
+        owasp: ["A01:2021"],
+        primary: { path: "src/read.mbt", line: 2, column: 3, byte_offset: 0, },
+        related: [],
+        message: "Path traversal: an fs read with an untrusted path",
+        snippet: "call",
+        fingerprint: "g2",
+        baseline_state: @core.NotCompared,
+        taint_verdict: @core.Unresolved,
+        taint_reason: "unresolved-input",
+        taint_detail: "exported function parameter 'p' reaches 'path' for rule 'MB002'; caller may supply attacker input",
+      },
+    ],
+    warnings: [],
+    skipped_files: [],
+    stats: {
+      files_scanned: 2,
+      files_skipped: 0,
+      bytes_scanned: 100,
+      raw_hits: 2,
+      duration_ms: 0,
+    },
+    refuted_findings: [],
+    suppressed_findings: [],
+    baseline_suppressed: 0,
+  }
+  let text = @report.render_console(result)
+  assert_true(
+    text.contains(
+      "MB001 [high] Untrusted executable path: process.run with a non-literal program (confidence: medium; reason: unmodelled-guard)\n",
+    ),
+  )
+  assert_true(
+    text.contains(
+      "  hint: unmodelled guard 'program_matches' checks 'program' before rule 'MB001'; declare it in taint.json sanitizers (callee_contains: \"program_matches\") to clear this flow\n",
+    ),
+  )
+  assert_true(
+    text.contains(
+      "MB002 [medium] Path traversal: an fs read with an untrusted path (confidence: medium; reason: unresolved-input)\n",
+    ),
+  )
+  // Only an unmodelled guard carries the actionable hint line.
+  assert_eq(text.split("  hint: ").count(), 2)
+  let json = @report.render_json(result)
+  assert_true(json.contains("\"taint_reason\":\"unmodelled-guard\""))
+  assert_true(
+    json.contains(
+      "declare it in taint.json sanitizers (callee_contains: \\\"program_matches\\\") to clear this flow",
+    ),
+  )
+  assert_true(json.contains("\"taint_reason\":\"unresolved-input\""))
 }
 
 ///|
@@ -429,6 +525,8 @@ test "console: severity and verdict buckets cover all values" {
       fingerprint: rule,
       baseline_state: @core.NotCompared,
       taint_verdict: verdict,
+      taint_reason: "",
+      taint_detail: "",
     }
   }
   let result : @core.ScanResult = {

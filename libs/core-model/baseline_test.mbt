@@ -13,6 +13,8 @@ fn fp_finding(fp : String) -> @core-model.Finding {
     fingerprint: fp,
     baseline_state: @core-model.NotCompared,
     taint_verdict: @core-model.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
 }
 

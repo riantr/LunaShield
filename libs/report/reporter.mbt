@@ -10,6 +10,17 @@
 // it `_ctx` and ignore it.
 
 ///|
+/// The file name a report artifact is written under.
+///
+/// The product name and the analyzer version are a PREFIX of the artifact's
+/// own base name: two versions aimed at one directory must not overwrite each
+/// other's report, and a report copied away from the run still says which
+/// tool and version wrote it.
+pub fn versioned_file_name(base : String) -> String {
+  PRODUCT_NAME + "-" + ANALYZER_VERSION + "-" + base
+}
+
+///|
 /// A report renderer. `file_name` is `None` for the human summary that always
 /// goes to stdout.
 pub(open) trait Reporter {
@@ -63,7 +74,7 @@ pub impl Reporter for JsonReporter with fn render(_self, result, ctx) {
 
 ///|
 pub impl Reporter for JsonReporter with fn file_name(_self) {
-  Some("findings.json")
+  Some(versioned_file_name("findings.json"))
 }
 
 ///|
@@ -78,7 +89,7 @@ pub impl Reporter for JunitReporter with fn render(_self, result, _ctx) {
 
 ///|
 pub impl Reporter for JunitReporter with fn file_name(_self) {
-  Some("junit.xml")
+  Some(versioned_file_name("junit.xml"))
 }
 
 ///|
@@ -93,7 +104,7 @@ pub impl Reporter for SarifReporter with fn render(_self, result, _ctx) {
 
 ///|
 pub impl Reporter for SarifReporter with fn file_name(_self) {
-  Some("findings.sarif")
+  Some(versioned_file_name("findings.sarif"))
 }
 
 ///|

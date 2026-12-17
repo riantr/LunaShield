@@ -35,6 +35,27 @@ pub async fn write_report_file(
 }
 
 ///|
+/// Write `content` to an explicit file path, creating the parent directory
+/// when needed. Used by `--write-baseline <path>`; returns the path written.
+pub async fn write_text_at(path : String, content : String) -> String {
+  let mut sep : Int32 = -1
+  match path.rev_find("/") {
+    Some(i) => sep = i
+    None => ()
+  }
+  match path.rev_find("\\") {
+    Some(i) => if i > sep { sep = i }
+    None => ()
+  }
+  if sep > 0 {
+    let dir = path[:sep].to_owned()
+    @fs.mkdir(dir, recursive=true, allow_existing=true)
+  }
+  @fs.write_text(path, content)
+  path
+}
+
+///|
 /// Scan a directory tree on disk.
 pub async fn scan_tree(
   config : @config.ScanConfig,

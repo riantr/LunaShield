@@ -17,6 +17,11 @@ import sys
 import tempfile
 from pathlib import Path
 
+# Import the sibling module by path (an isolated interpreter drops the script
+# directory from sys.path).
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from merge_reports import find_json_artifact
+
 ROOT = Path(__file__).resolve().parent.parent
 EXE = ROOT / "_build/native/debug/build/apps/scan/scan.exe"
 PACK = ROOT / "rulepacks/official"
@@ -122,8 +127,8 @@ def compare(corpus: Path, tmp: Path, taint: str, tag: str, script: Path,
         print(f"  {tag}: sharded scan failed\n{many.stdout}\n{many.stderr}", file=sys.stderr)
         return False
 
-    a = (base / "findings.json").read_bytes()
-    b = (sharded / "findings.json").read_bytes()
+    a = find_json_artifact(base).read_bytes()
+    b = find_json_artifact(sharded).read_bytes()
     if a != b:
         ja, jb = json.loads(a), json.loads(b)
         print(f"  {tag}: MISMATCH stats={ja['stats']} vs {jb['stats']} "
@@ -168,8 +173,12 @@ def main() -> int:
     # a source for it, so strict must not prune any of them. Pin that contract:
     # a future edit that drops a source would otherwise still pass the
     # byte-identity checks above (off/report/strict would all just agree).
-    off_report = json.loads((tmp / "base-py-off" / "findings.json").read_text(encoding="utf-8"))
-    strict_report = json.loads((tmp / "base-py-strict" / "findings.json").read_text(encoding="utf-8"))
+    off_report = json.loads(
+        find_json_artifact(tmp / "base-py-off").read_text(encoding="utf-8")
+    )
+    strict_report = json.loads(
+        find_json_artifact(tmp / "base-py-strict").read_text(encoding="utf-8")
+    )
     off_ids = {f["primary"]["path"] for f in off_report["findings"]}
     strict_ids = {f["primary"]["path"] for f in strict_report["findings"]}
     missing = sorted(off_ids - strict_ids)

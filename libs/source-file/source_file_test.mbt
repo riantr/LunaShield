@@ -191,6 +191,62 @@ test "skip reasons: every reason has a stable name" {
     @source-file.skip_reason_name(@source-file.InvalidUtf8),
     "invalid-utf8",
   )
+  assert_eq(@source-file.skip_reason_name(@source-file.TestFile), "test-file")
+}
+
+///|
+/// Test code and fixture trees are skipped by default as `test-file`, and
+/// `include_tests=true` brings them back. The scan root itself is not a
+/// segment, so scanning `tests/fixtures` as the root still scans its files.
+async test "discover: test paths are skipped by default and included on request" {
+  let dir = ".tmp-discover-tests"
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(dir + "/src/tests", recursive=true, allow_existing=true)
+  @fs.mkdir(dir + "/fixtures", recursive=true, allow_existing=true)
+  @fs.write_text(dir + "/src/app.js", "eval(1)\n")
+  @fs.write_text(dir + "/src/app_test.js", "eval(1)\n")
+  @fs.write_text(dir + "/src/app.test.js", "eval(1)\n")
+  @fs.write_text(dir + "/src/app.spec.js", "eval(1)\n")
+  @fs.write_text(dir + "/src/test_app.js", "eval(1)\n")
+  @fs.write_text(dir + "/src/tests/helper.js", "eval(1)\n")
+  @fs.write_text(dir + "/fixtures/probe.js", "eval(1)\n")
+  let found = @source-file.discover(dir, ["js"], []) catch {
+    _ => abort("discover must not raise")
+  }
+  assert_eq(found.files, ["src/app.js"])
+  assert_eq(
+    skip_reason_for(found, "src/app_test.js"),
+    Some(@source-file.SkipReason::TestFile),
+  )
+  assert_eq(
+    skip_reason_for(found, "src/app.test.js"),
+    Some(@source-file.SkipReason::TestFile),
+  )
+  assert_eq(
+    skip_reason_for(found, "src/app.spec.js"),
+    Some(@source-file.SkipReason::TestFile),
+  )
+  assert_eq(
+    skip_reason_for(found, "src/test_app.js"),
+    Some(@source-file.SkipReason::TestFile),
+  )
+  assert_eq(
+    skip_reason_for(found, "src/tests/helper.js"),
+    Some(@source-file.SkipReason::TestFile),
+  )
+  assert_eq(
+    skip_reason_for(found, "fixtures/probe.js"),
+    Some(@source-file.SkipReason::TestFile),
+  )
+  let all = @source-file.discover(dir, ["js"], [], include_tests=true) catch {
+    _ => abort("discover must not raise")
+  }
+  assert_eq(all.files, [
+    "fixtures/probe.js", "src/app.js", "src/app.spec.js", "src/app.test.js", "src/app_test.js",
+    "src/test_app.js", "src/tests/helper.js",
+  ])
+  assert_true(all.skipped.length() == 0)
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }
 
 ///|

@@ -9,7 +9,7 @@ import {
 // Values
 pub const CACHE_FILE_SUFFIX : String = ".json"
 
-pub const CACHE_SCHEMA : Int32 = 5
+pub const CACHE_SCHEMA : Int32 = 6
 
 pub fn cache_path(String, String) -> String
 
@@ -80,6 +80,8 @@ pub(all) struct CachedFinding {
   severity : String
   confidence : String
   taint_verdict : String
+  taint_reason : String
+  taint_detail : String
   cwe : Array[Int32]
   owasp : Array[String]
   message : String

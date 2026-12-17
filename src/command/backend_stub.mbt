@@ -41,6 +41,16 @@ pub fn write_report_file(
 }
 
 ///|
+/// There is no filesystem, so nothing is written. The CLI refuses
+/// `--write-baseline` before reaching this; the empty return does not claim a
+/// file exists.
+pub fn write_text_at(path : String, content : String) -> String {
+  let _ = path
+  let _ = content
+  ""
+}
+
+///|
 /// There is no directory to walk. The caller is expected to have checked
 /// `HAS_FILESYSTEM` first and to have refused the request with a clear
 /// message; this is the backstop.

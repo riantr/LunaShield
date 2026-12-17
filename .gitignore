@@ -17,8 +17,9 @@ target/
 
 # The Markdown report the scan CLI writes into the CURRENT directory when no
 # --out is given. It is a report about the tree, not a source file, and it is
-# regenerated on every run.
-findings.md
+# regenerated on every run. The name carries the tool and version
+# (`LunaShield-<version>-findings.md`).
+LunaShield-*-findings.md
 
 # Coverage data the MoonBit coverage tooling writes into the workspace root
 # (`bisect.coverage`): the covered line ranges of every instrumented package.

@@ -56,6 +56,8 @@ pub(all) struct ScanConfig {
   taint_mode : TaintMode
   fast_cache : Bool
   max_bytes : Int32
+  include_tests : Bool
+  taint_extra_path : String
 }
 
 #derive(Eq, @debug.Debug)

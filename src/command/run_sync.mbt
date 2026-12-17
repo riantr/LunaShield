@@ -63,12 +63,24 @@ pub fn run_sync(args : Array[String]) -> Unit {
     )
     @env.exit(2)
   }
+  guard opts.write_baseline_path.length() == 0 else {
+    println(
+      "error: --write-baseline needs a filesystem; this backend has none -> exit 2",
+    )
+    @env.exit(2)
+  }
+  guard opts.config.taint_extra_path.length() == 0 else {
+    println(
+      "error: --taint-extra needs a filesystem; this backend has none -> exit 2",
+    )
+    @env.exit(2)
+  }
   // ONE failure can reach this backend, and it is `ScanError`. The other
   // backends also catch the IO errors that reading files and walking
   // directories produce -- that is what their exit code 3 is for -- and this
   // backend has no filesystem, so there is no second error to catch. A
   // catch-all arm here would be dead code, and the compiler says so.
-  let outcome = scan_inline(opts) catch {
+  let outcome = scan_inline(opts, None, "") catch {
     @orchestrator.ScanError(message~) => {
       println("error: \{message} -> exit 2")
       @env.exit(2)

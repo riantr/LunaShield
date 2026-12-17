@@ -959,6 +959,174 @@ fn neutralizing_sanitizer(
 }
 
 ///|
+/// A guard call: a call applied to the sink's value inside the condition of an
+/// `if` whose body leaves the function when the check fails.
+priv struct GuardEvent {
+  name : String
+  loc : @core.SourceLoc
+  start : Int32
+}
+
+///|
+fn is_if_kind(kind : String) -> Bool {
+  kind == "if_expression" || kind == "if_statement"
+}
+
+///|
+/// Whether a call is one that leaves the current function or loop iteration:
+/// the shapes a failed guard takes (`return`, `exit(...)`, `panic`, `throw`).
+fn is_exit_call(kind : String, text : String) -> Bool {
+  if !is_call_kind(kind) {
+    return false
+  }
+  contains_substring(text, "exit") ||
+  contains_substring(text, "abort") ||
+  contains_substring(text, "panic") ||
+  contains_substring(text, "throw") ||
+  contains_substring(text, "longjmp")
+}
+
+///|
+/// Whether the subtree contains a statement or expression that leaves the
+/// enclosing function (or the current loop iteration).
+fn diverges(node : @treesitter.Node, source : Bytes) -> Bool {
+  let kind = node.kind()
+  if contains_substring(kind, "return") ||
+    contains_substring(kind, "throw_statement") ||
+    kind == "break_statement" ||
+    kind == "continue_statement" ||
+    kind == "break_expression" ||
+    kind == "continue_expression" ||
+    kind == "raise_expression" {
+    return true
+  }
+  if is_exit_call(kind, @parser.text_of_node(node, source)) {
+    return true
+  }
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => if diverges(child, source) { return true }
+      None => ()
+    }
+    i += 1
+  }
+  false
+}
+
+///|
+/// The function a call node names: the text before its `(`, trimmed.
+fn call_callee_name(node : @treesitter.Node, source : Bytes) -> String {
+  let text = @parser.text_of_node(node, source)
+  match text.find("(") {
+    Some(i) => text[:i].trim().to_owned()
+    None => text.trim().to_owned()
+  }
+}
+
+///|
+/// Collect the calls inside a guard condition that mention the sink's value.
+fn collect_guard_calls(
+  node : @treesitter.Node,
+  source : Bytes,
+  path : String,
+  sink_tokens : Array[String],
+  out : Array[GuardEvent],
+) -> Unit {
+  if is_call_kind(node.kind()) {
+    let text = @parser.text_of_node(node, source)
+    if intersects(identifiers(text), sink_tokens) {
+      let name = call_callee_name(node, source)
+      let mut seen = false
+      for g in out {
+        if g.name == name && g.start == node.start_byte() {
+          seen = true
+        }
+      }
+      if name.length() > 0 && !seen {
+        out.push({
+          name,
+          loc: @parser.loc_of_node(path, node),
+          start: node.start_byte(),
+        })
+      }
+    }
+  }
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => collect_guard_calls(child, source, path, sink_tokens, out)
+      None => ()
+    }
+    i += 1
+  }
+}
+
+///|
+/// Walk the enclosing function for guard calls: `if !guard(x) { return }`.
+///
+/// The condition and the consequence are found by FIELD NAME when the grammar
+/// has them (`if_statement` in C, JavaScript, Java, Python) and by their
+/// position in the named children when it does not (MoonBit's `if_expression`
+/// has no fields: the keyword is anonymous, so the first named child is the
+/// condition and the second is the block).
+fn collect_guards(
+  node : @treesitter.Node,
+  source : Bytes,
+  path : String,
+  sink_tokens : Array[String],
+  out : Array[GuardEvent],
+) -> Unit {
+  if is_if_kind(node.kind()) {
+    let named = node.named_child_count()
+    let cond = match node.child_by_field_name("condition") {
+      Some(c) => Some(c)
+      None => if named > 0 { node.named_child(0) } else { None }
+    }
+    let body = match node.child_by_field_name("consequence") {
+      Some(c) => Some(c)
+      None => if named > 1 { node.named_child(1) } else { None }
+    }
+    match (cond, body) {
+      (Some(cond_node), Some(body_node)) =>
+        if diverges(body_node, source) {
+          collect_guard_calls(cond_node, source, path, sink_tokens, out)
+        }
+      _ => ()
+    }
+  }
+  let count = node.child_count()
+  let mut i = 0
+  while i < count {
+    match node.child(i) {
+      Some(child) => collect_guards(child, source, path, sink_tokens, out)
+      None => ()
+    }
+    i += 1
+  }
+}
+
+///|
+/// The first guard call, if the manifest declares one of its callees as a
+/// sanitizer. A declared guard clears the flow (Sanitized).
+fn declared_guard_sanitizer(
+  guards : Array[GuardEvent],
+  sanitizers : Array[SanitizerRule],
+) -> (GuardEvent, String)? {
+  for g in guards {
+    for san in sanitizers {
+      if san.callee_contains.length() > 0 &&
+        contains_substring(g.name, san.callee_contains) {
+        return Some((g, san.name))
+      }
+    }
+  }
+  None
+}
+
+///|
 /// The trust a source rule carries.
 ///
 /// A manifest that does not say is the default: untrusted. That is what every
@@ -1220,6 +1388,11 @@ pub fn analyze_with_anchor(
   let sink_tokens = identifiers(sink_arg)
   let sink_call = sink_statement(sink_node)
   let sink_end = sink_call.end_byte()
+  // Guard calls that check the sink's value in a condition whose body leaves
+  // the function: `if !program_matches(m, program) { exit_with(1); return }`.
+  let guards_all : Array[GuardEvent] = []
+  collect_guards(scope, parsed.source, parsed.path, sink_tokens, guards_all)
+  let guards = guards_all.filter(fn(g) { g.start < sink_end })
   // The node of the argument the rule captured, so that a sanitizer can be
   // matched against the VALUE that reaches the sink and not against the
   // text that merely mentions the same word.
@@ -1327,6 +1500,37 @@ pub fn analyze_with_anchor(
           detail: "exported function parameter '\{source.name}' reaches '\{sink_arg}' for rule '\{hit.rule_id}'; caller may supply attacker input",
           reason: REASON_UNRESOLVED,
           trust: TRUST_UNKNOWN,
+        }
+      }
+      // A guard call on the sink's value sits between the source and the
+      // sink. Declared as a sanitizer in the manifest it clears the flow;
+      // undeclared, the engine cannot tell a real validation from a check
+      // that does not clear the flow, so the verdict is UNRESOLVED rather
+      // than a confirmation.
+      match declared_guard_sanitizer(guards, lang.sanitizers) {
+        Some(pair) => {
+          let gd = pair.0
+          let san_name = pair.1
+          return {
+            verdict: Sanitized,
+            source: Some(source.loc),
+            sanitizer: Some(gd.loc),
+            detail: "guard sanitizer '\{san_name}' checks '\{sink_arg}' before rule '\{hit.rule_id}'",
+            reason: REASON_SANITIZED,
+            trust: source.trust,
+          }
+        }
+        None => ()
+      }
+      if guards.length() > 0 {
+        let g = guards[0]
+        return {
+          verdict: Unresolved,
+          source: Some(source.loc),
+          sanitizer: None,
+          detail: "unmodelled guard '\{g.name}' checks '\{sink_arg}' before rule '\{hit.rule_id}'; declare it in taint.json sanitizers (callee_contains: \"\{g.name}\") to clear this flow",
+          reason: REASON_UNMODELLED_GUARD,
+          trust: source.trust,
         }
       }
       return {

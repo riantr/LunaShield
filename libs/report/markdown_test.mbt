@@ -12,7 +12,7 @@ fn ctx() -> @report.ReportContext {
     rule_count: 86,
     rules_sha256: "abc123",
     scanned_by_language: [("javascript", 1), ("moonbit", 2)],
-    reproduce: "moonx riantr/LunaShield@0.4.16 riantr/moonbit_markdown@0.1.4",
+    reproduce: "moonx riantr/LunaShield@0.4.17 riantr/moonbit_markdown@0.1.4",
   }
 }
 
@@ -36,6 +36,8 @@ fn finding(
     fingerprint: "f",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
 }
 
@@ -118,7 +120,7 @@ test "markdown: the acquisition table names the target, the version and the pack
   )
   assert_true(text.contains("| Rule pack | embedded in the artifact |"))
   assert_true(text.contains("| Taint mode | off |"))
-  assert_true(text.contains("| Analyzer | LunaShield 0.4.16 |"))
+  assert_true(text.contains("| Analyzer | LunaShield 0.4.17 |"))
 }
 
 ///|
@@ -380,6 +382,8 @@ test "markdown: hostile text cannot break a table row or become live HTML" {
     fingerprint: "f",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
   let text = @report.render_markdown(result_with([evil], [], 1), ctx())
   assert_true(text.contains("a\\|b.js"))
@@ -402,6 +406,8 @@ test "markdown: a hostile path cannot break the Mermaid label" {
     fingerprint: "f",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
   let text = @report.render_markdown(result_with([evil], [], 1), ctx())
   assert_true(text.contains("a#quot;b#lt;c#gt;#35;d.js:1:1"))
@@ -422,6 +428,8 @@ test "markdown: a finding without a CWE or an OWASP category shows a dash" {
     fingerprint: "f",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
   let text = @report.render_markdown(result_with([bare], [], 1), ctx())
   assert_true(text.contains("| `JS001` | info | low | - | - |"))
@@ -432,7 +440,7 @@ test "markdown: the reproduction command is the one that was run" {
   let text = @report.render_markdown(result_with([], [], 0), ctx())
   assert_true(
     text.contains(
-      "```text\nmoonx riantr/LunaShield@0.4.16 riantr/moonbit_markdown@0.1.4\n```",
+      "```text\nmoonx riantr/LunaShield@0.4.17 riantr/moonbit_markdown@0.1.4\n```",
     ),
   )
 }
@@ -448,18 +456,18 @@ test "markdown: the method summary is a table of capability, engine and limit" {
   )
   assert_true(
     text.contains(
-      "| Rule matching | data-driven tree-sitter queries plus host-side predicates, and for six rules a native #match? inside the query |",
+      "| Rule matching | data-driven tree-sitter queries plus host-side predicates, and for seven rules a native #match? inside the query |",
     ),
   )
   assert_true(text.contains("| C rules (MCIL) |"))
-  // The C row says where the IR pass stops: it reads a plain C source since
-  // 0.4.3, but it does not expand a macro.
+  // The C row says where the IR pass stops: the in-file macros are expanded
+  // by libs/c-preproc, but an included header's macros are NOT.
   assert_true(
     text.contains(
       "an unknown type name is an opaque type and a #define that continues onto the next line is skipped with it",
     ),
   )
-  assert_true(text.contains("macros are NOT expanded"))
+  assert_true(text.contains("a macro from an INCLUDED header is NOT expanded"))
   assert_true(text.contains("| Taint |"))
   assert_true(text.contains("| Scoring and suppression |"))
   assert_true(
@@ -500,12 +508,15 @@ test "markdown: the report carries no timestamp" {
 }
 
 ///|
-test "markdown: the reporter is registered and writes findings.md" {
+test "markdown: the reporter is registered and writes a versioned findings.md" {
   match @report.reporter_for("markdown") {
     None => abort("markdown reporter not registered")
     Some(rep) => {
       assert_eq(rep.name(), "markdown")
-      assert_eq(rep.file_name(), Some("findings.md"))
+      assert_eq(
+        rep.file_name(),
+        Some(@report.versioned_file_name("findings.md")),
+      )
       assert_true(
         rep
         .render(result_with([], [], 0), ctx())
@@ -540,7 +551,7 @@ test "markdown: the confidence note states whether taint analysis ran" {
   })
   assert_true(report.contains("Confidence is the taint verdict"))
   assert_true(!report.contains("Taint analysis did not run"))
-  assert_true(report.contains("--taint report lowers confidence only"))
+  assert_true(report.contains("`--taint report` lowers confidence only"))
   assert_true(
     report.contains("Function parameters are treated as taint sources"),
   )

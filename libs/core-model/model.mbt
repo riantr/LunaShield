@@ -49,6 +49,17 @@ pub(all) struct Finding {
   /// did not run or the rule is not a taint sink; in `--taint report` /
   /// `strict` this is the verdict that produced `confidence`.
   taint_verdict : TaintVerdict
+  /// Stable reason code of the verdict: `confirmed`, `no-source`,
+  /// `operator-trust`, `sanitized`, `unresolved-input`, `unmodelled-guard`
+  /// or `not-applicable` (empty when the taint stage did not run). An
+  /// `unresolved` confidence is either `unresolved-input` (an exported
+  /// parameter reaches an untrusted-only sink) or `unmodelled-guard` (a guard
+  /// between source and sink is not declared as a sanitizer).
+  taint_reason : String
+  /// Human-readable derivation of the verdict, including the annotation hint
+  /// for an unmodelled guard, e.g. `declare it in taint.json sanitizers
+  /// (callee_contains: "program_matches") to clear this flow`.
+  taint_detail : String
 }
 
 ///|

@@ -17,6 +17,8 @@ fn sarif_finding(
     fingerprint: "cad6a9d402bd4d6c926a60f7d06d046c4fdf4b613dab5be32c2189e45cd3da31",
     baseline_state: @core.NotCompared,
     taint_verdict: @core.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
 }
 

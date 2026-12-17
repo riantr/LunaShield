@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.4.16`, and its license is **MIT** (the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.4.17`, and its license is **MIT** (the
   `LICENSE` file, and `license = "MIT"` in `moon.mod` — the registry shows that field next to the
   package, so the two have to agree). The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
@@ -128,8 +128,14 @@ once in `src/command/args.mbt`. Do not hardcode an index.
   backend compiles it, and it is the ONE place where the semantics of a C macro
   live — the text expander and any other reader of the macros use the same
   pieces, so a rule about how a macro expands cannot be true in one place and
-  false in another
-- `rulepacks/official` — the 87-rule pack (generated) + the embedded constants + the runtime SHA-256 self-check
+  false in another. `expand_text` skips `//` and `/* ... */` comments (an
+  apostrophe in a comment must not swallow a string), and
+  `normalize_calling_conventions` blanks the MSVC calling-convention / export
+  macros (`__stdcall`, `__cdecl`, `__fastcall`, `WINAPI`, `CALLBACK`,
+  `STDMETHODCALLTYPE`, ...) to same-length spaces before either C front end
+  reads the text. Measured on the LunaPack tree (`runtime/tests/*.c`): 65 parse
+  warnings → 0, 99 of 99 files fully parsed
+- `rulepacks/official` — the 88-rule pack (generated) + the embedded constants + the runtime SHA-256 self-check
 - `scripts/` — acceptance gates and benchmarks; `scripts/qa/` — measurement helpers (e.g.
   `wasm_imports.mjs`, which reads a wasm artifact's import section; and the taint
   **probe corpus** under `scripts/qa/taint/`, which drives the analysis with the REAL
@@ -177,13 +183,20 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
 - `Reporter::render` takes a `ReportContext` (what was asked for, what was read, with which
   rules). It is a PARAMETER and not reporter state: the same reporter renders two runs
   without carrying anything between them. The renderers that do not need it name it `_ctx`.
+- A report artifact's file name carries the **tool name and the analyzer version**:
+  `LunaShield-<ANALYZER_VERSION>-<base>` (`findings.json`, `findings.md`, `findings.sarif`,
+  `findings.html`, `junit.xml`), built by `versioned_file_name` in
+  `libs/report/reporter.mbt`. `Reporter::file_name` returns it, so the CLI and the daemon
+  (`ReportDto.file_name`) agree. Scripts find the artifact with `find_json_artifact` /
+  `json_artifact_name` in `scripts/merge_reports.py`; do not hardcode a bare `findings.json`.
 - The **Markdown report is always a FILE**. It carries the Mermaid diagrams, and a diagram
   is worth nothing in a terminal. With no `--out` it lands in the current directory **only
   when the current directory is outside the tree being scanned**; when it is inside,
   `src/command/destination.mbt` sends it to the system's TEMP directory
   (`%TEMP%/lunashield/<tree>/`) instead, and stdout says where it went and why. An inline
   `--source` scan has no scanned tree, but it also NEVER writes into the caller's cwd by
-  default: it goes to `%TEMP%/lunashield/inline/findings.md` with its own note. It NEVER
+  default: it goes to `%TEMP%/lunashield/inline/LunaShield-<ANALYZER_VERSION>-findings.md`
+  with its own note. It NEVER
   lands in the tree that was scanned: a scanner that writes into the tree it just read has
   changed it, and the next scan reads a different tree. The other file formats go to stdout
   without `--out`.
@@ -191,11 +204,20 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   goes to stdout, because there is nowhere else for it to go.
 - The console headline is a **scope statement**, not a bare zero: `files: N scanned,
   M skipped, K raw hits, B bytes`, `rules: N enabled` (when the run context knows the
-  rule count), `skipped_by_reason`, and `confidence: N confirmed, R refuted, U
-  unverified`. Operator exclusions (`--ignore` / `--exclude`) are `excluded-by-operator`
+  rule count), `skipped_by_reason`, `parsed: N fully parsed, M with parse errors`,
+  `funnel: K raw hits -> P refuted pruned -> F findings`, `confidence: N confirmed,
+  R refuted, U unverified`, and `refuted_pruned`. The default `--taint` is `strict`:
+  refuted hits are pruned before the gate and still listed in JSON `refuted_findings`
+  (and on the console with `--show-refuted`); an unmodelled guard between source and
+  sink is `unresolved` / `unmodelled-guard` (medium, kept), and `--taint-extra <path>`
+  merges a repository's own sources/sanitizers/sinks over the active manifest. Test
+  code is skipped by default with reason `test-file` unless `--include-tests` is given
+  (an explicit single-file target is always scanned). Operator exclusions (`--ignore` /
+  `--exclude`) are `excluded-by-operator`
   and distinct from `.gitignore` / `.sastignore` matches (`ignored`); `--exclude <dir>`
   prunes the walk and records the directory itself as one audit entry. Dependency/build
   directories (including `.repos`) are excluded by name and contribute no skip.
+  `--write-baseline <path>` writes the run's JSON report for a later `--baseline`.
 - A **single-file target** is scanned directly (`io_root` is its parent, report path is
   the basename). If no registered language claims it, `--lang` excludes it, or the file
   itself is skipped (binary/invalid-UTF-8/too-large/unreadable), the scan raises
@@ -285,7 +307,7 @@ that breaks the other side is a change that needs saying out loud.
 
 ## Rule pack — generated, not hand-edited
 
-- `scripts/gen_rulepack.py` holds the 87 rule definitions and **generates** `rulepacks/official/rules.json`,
+- `scripts/gen_rulepack.py` holds the 88 rule definitions and **generates** `rulepacks/official/rules.json`,
   `rulepacks/official/manifest.json`, `rulepacks/official/embedded.mbt`, and every
   `tests/fixtures/<RULE_ID>/{positive,negative,expected.json}`
 - `python scripts/gen_rulepack.py --check` fails if any generated file drifts — after editing a rule,
@@ -315,7 +337,7 @@ that breaks the other side is a change that needs saying out loud.
   predicate is enforced **only inside the capture list** — `((node) @cap (#match? @cap "…"))` —
   and a sibling form `(node) @cap (#match? @cap "…")` is accepted by the compiler and then
   **silently ignored**. The regex is the `regex` crate's, so `(?i)`, `|` and `[.]` work.
-  `MB010`, `PY009`, `PY010`, `CFG010`, `PY011` and `MB011` are the six rules that use one
+  `MB010`, `MB012`, `PY009`, `PY010`, `CFG010`, `PY011` and `MB011` are the seven rules that use one
 - **A query that fails to compile disables its rule silently** — the scan goes on and only a
   per-file console line says so; nothing in the JSON report carries it. `apps/rules-validate`
   compiles every rule against the real grammar, and `scripts/check_rules_validate.sh` is the
@@ -364,7 +386,7 @@ that breaks the other side is a change that needs saying out loud.
   `Server status: 202 Accepted`, and the registry index still held **16** versions afterwards with no
   0.4.9 among them, so the dry run does NOT create a release
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.16`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.17`
 
 ## PR & commit conventions
 

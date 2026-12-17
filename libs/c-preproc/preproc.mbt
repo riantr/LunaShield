@@ -93,7 +93,119 @@ pub fn preprocess(source : String) -> String {
     i = next
   }
   flush_run(run, out, macros, run_phys)
-  out.join("\n")
+  normalize_calling_conventions(out.join("\n"))
+}
+
+///|
+/// Blank the calling-convention macros MSVC-style headers put in declarations,
+/// so both C front ends can read them.
+///
+/// `BOOL(WINAPI *fn)(...)`, `HRESULT STDMETHODCALLTYPE obj_query(...)` and
+/// `DWORD __stdcall run(...)` are ordinary C once the calling-convention
+/// keyword is gone: it says how the compiler passes arguments, not what the
+/// program does. The platform C preprocessor is not run here and the SDK
+/// headers are not read, so the macros are never expanded to `__stdcall` when
+/// the file does not define them; they arrive as plain identifiers, and the
+/// vendored grammars reject a declaration that has two type-ish tokens in a
+/// row. MEASURED on riantr/LunaPack: 65 parse warnings across 11 C files,
+/// every one of them a `WINAPI` / `STDMETHODCALLTYPE` / `CALLBACK` position.
+///
+/// Each token is replaced by SPACES OF THE SAME LENGTH, so the line count,
+/// the column of every following token and every byte offset stay those of
+/// the file on disk -- the rule that says a finding points at the line the
+/// developer has to look at applies to columns too. Tokens inside strings,
+/// character literals and comments are left alone, and no macro name is
+/// expanded inside a comment.
+fn normalize_calling_conventions(text : String) -> String {
+  let out = StringBuilder()
+  let mut i = 0
+  while i < text.length() {
+    let (c, w) = char_step(text, i)
+    if c == '/' && i + 1 < text.length() {
+      let nxt = unit_char(text, i + 1)
+      if nxt == '*' {
+        out.write_string("/*")
+        let mut j = i + 2
+        let mut closed = false
+        while j < text.length() {
+          let (c2, w2) = char_step(text, j)
+          if c2 == '*' && j + 1 < text.length() && unit_char(text, j + 1) == '/' {
+            out.write_string("*/")
+            j = j + 2
+            closed = true
+            break
+          }
+          out.write_string(c2.to_string())
+          j = j + w2
+        }
+        i = j
+        if !closed {
+          // unterminated comment: the rest is copied, nothing to blank
+          return out.to_string()
+        }
+        continue
+      }
+      if nxt == '/' {
+        let mut j = i
+        while j < text.length() {
+          let (c2, w2) = char_step(text, j)
+          if c2 == '\n' {
+            break
+          }
+          out.write_string(c2.to_string())
+          j = j + w2
+        }
+        i = j
+        continue
+      }
+    }
+    if c == '"' || c == '\'' {
+      let (lit, next) = take_literal(text, i)
+      out.write_string(lit)
+      i = next
+      continue
+    }
+    if is_ident_start(c) {
+      let (name, next) = take_ident(text, i)
+      if is_calling_convention(name) {
+        let mut k = 0
+        while k < name.length() {
+          out.write_string(" ")
+          k = k + 1
+        }
+      } else {
+        out.write_string(name)
+      }
+      i = next
+      continue
+    }
+    out.write_string(c.to_string())
+    i = i + w
+  }
+  out.to_string()
+}
+
+///|
+/// Whether `name` is a calling-convention spelling that carries no analysable
+/// meaning of its own.
+fn is_calling_convention(name : String) -> Bool {
+  match name {
+    "__stdcall"
+    | "__cdecl"
+    | "__fastcall"
+    | "__thiscall"
+    | "__vectorcall"
+    | "WINAPI"
+    | "WINAPIV"
+    | "APIENTRY"
+    | "CALLBACK"
+    | "NTAPI"
+    | "PASCAL"
+    | "STDMETHODCALLTYPE"
+    | "STDMETHODVCALLTYPE"
+    | "STDAPICALLTYPE" => true
+    _ => false
+  }
 }
 
 ///|
@@ -502,6 +614,51 @@ fn expand_text(
   let mut i = 0
   while i < text.length() {
     let (c, w) = char_step(text, i)
+    // A COMMENT IS NOT CODE. An apostrophe in prose ("the runtime's own seam")
+    // used to open a character literal that ran to the next apostrophe or to
+    // the end of the file, so every macro after it was left unexpanded -- the
+    // text was copied verbatim instead of replaced by what it stands for.
+    // MEASURED on riantr/LunaPack `runtime/tests/com_host.c`: `LIBID_TEXT`
+    // was defined at line 54 and still arrived at line 80 as an identifier.
+    // Comments are therefore copied verbatim, without expanding inside them,
+    // and the newlines they carry are kept (the line count is the invariant).
+    if c == '/' && i + 1 < text.length() {
+      let nxt = unit_char(text, i + 1)
+      if nxt == '*' {
+        out.write_string("/*")
+        let mut j = i + 2
+        let mut closed = false
+        while j < text.length() {
+          let (c2, w2) = char_step(text, j)
+          if c2 == '*' && j + 1 < text.length() && unit_char(text, j + 1) == '/' {
+            out.write_string("*/")
+            j = j + 2
+            closed = true
+            break
+          }
+          out.write_string(c2.to_string())
+          j = j + w2
+        }
+        i = j
+        if !closed {
+          return out.to_string()
+        }
+        continue
+      }
+      if nxt == '/' {
+        let mut j = i
+        while j < text.length() {
+          let (c2, w2) = char_step(text, j)
+          if c2 == '\n' {
+            break
+          }
+          out.write_string(c2.to_string())
+          j = j + w2
+        }
+        i = j
+        continue
+      }
+    }
     if c == '"' || c == '\'' {
       let (lit, next) = take_literal(text, i)
       out.write_string(lit)

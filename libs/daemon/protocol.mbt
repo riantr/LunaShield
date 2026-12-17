@@ -176,9 +176,10 @@ pub fn parse_request(
     Some(f) => f
     None => @config.Threshold(@core.High)
   }
-  let taint = match @config.parse_taint_mode(str_field(obj, "taint", "off")) {
+  let taint = match
+    @config.parse_taint_mode(str_field(obj, "taint", "strict")) {
     Some(t) => t
-    None => @config.Off
+    None => @config.Strict
   }
   let min_confidence = match
     @core.confidence_from_string(str_field(obj, "fail_on_confidence", "low")) {
@@ -205,6 +206,8 @@ pub fn parse_request(
     cache_dir: str_field(obj, "cache_dir", cfg.cache_dir),
     fast_cache: bool_field(obj, "fast_cache", false),
     max_bytes: int_field(obj, "max_bytes", cfg.max_bytes),
+    include_tests: bool_field(obj, "include_tests", false),
+    taint_extra_path: str_field(obj, "taint_extra", ""),
   }
   let baseline = str_field(obj, "baseline", "")
   Some((id, cfg, formats, baseline))

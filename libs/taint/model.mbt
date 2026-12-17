@@ -141,6 +141,20 @@ pub const REASON_SANITIZED : String = "sanitized"
 pub const REASON_UNRESOLVED : String = "unresolved-input"
 
 ///|
+/// Neither confirmed nor refuted: a call that checks the sink's value inside
+/// the condition of an `if` whose body leaves the function (`if !guard(x) {
+/// return }`) sits between the source and the sink, and the manifest does not
+/// declare that call as a sanitizer. Kept by `--taint strict` (confidence
+/// `medium`), like `unresolved-input`, because the engine cannot tell a real
+/// validation from a check that does not clear the flow.
+///
+/// MEASURED on riantr/LunaPack: `launcher.mbt:638` starts `@process.run(
+/// program, ...)` after `if !program_matches(m, program) { ... exit_with(1);
+/// return }`, where `program_matches` reads the file back and compares its
+/// checksum with the package. The engine called the flow `confirmed`.
+pub const REASON_UNMODELLED_GUARD : String = "unmodelled-guard"
+
+///|
 /// Trust class when no source reached the sink at all.
 pub const TRUST_NONE : String = "none"
 

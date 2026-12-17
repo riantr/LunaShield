@@ -8,7 +8,7 @@
 pub const PRODUCT_NAME : String = "LunaShield"
 
 ///|
-pub const ANALYZER_VERSION : String = "0.4.16"
+pub const ANALYZER_VERSION : String = "0.4.17"
 
 ///|
 #derive(@json.ToJson)
@@ -35,6 +35,12 @@ pub(all) struct FindingDto {
   message : String
   snippet : String
   fingerprint : String
+  /// Stable taint reason code (`unmodelled-guard`, `unresolved-input`,
+  /// `confirmed`, `no-source`, ...; empty when the stage did not run).
+  taint_reason : String
+  /// Human-readable taint derivation, including the annotation hint that
+  /// clears an unmodelled guard.
+  taint_detail : String
 }
 
 ///|
@@ -70,6 +76,15 @@ pub(all) struct StatsDto {
   unverified : Int32
   refuted_pruned : Int32
   parse_warnings : Int32
+  /// Scanned files with NO parse error (tree-sitter `ERROR` / `MISSING` node,
+  /// grammar load failure, or an MCIL parse/conversion failure). Derived from
+  /// the warnings so the cache schema stays unchanged.
+  files_fully_parsed : Int32
+  /// Scanned files that produced at least one parse warning. A C file whose
+  /// MCIL front end failed names the IR rules it skipped in that warning
+  /// (`IR rules skipped: C009, C010`): the tree-sitter rules still run on the
+  /// partial tree, the IR rules do not run at all.
+  files_with_parse_errors : Int32
 }
 
 ///|
@@ -205,6 +220,8 @@ fn finding_dto(f : @core.Finding) -> FindingDto {
     message: f.message,
     snippet: f.snippet,
     fingerprint: f.fingerprint,
+    taint_reason: f.taint_reason,
+    taint_detail: f.taint_detail,
   }
 }
 
@@ -403,8 +420,40 @@ fn pruned_count(result : @core.ScanResult) -> Int32 {
 }
 
 ///|
+/// Whether a warning is a PARSE-level problem: the grammar failed, no tree
+/// was produced, the tree carries `ERROR` / `MISSING` nodes, or the C IR front
+/// end could not parse/convert the preprocessed source. Other warnings (an
+/// unknown rule id in a suppression directive, a query that failed to run)
+/// leave the parse intact and are not counted here.
+fn is_parse_warning_message(message : String) -> Bool {
+  message == "syntax error" ||
+  message.has_prefix("missing '") ||
+  message.has_prefix("failed to load grammar") ||
+  message.has_prefix("parser produced no tree") ||
+  message.has_prefix("MCIL parse failed") ||
+  message.has_prefix("MCIL conversion failed")
+}
+
+///|
+/// Number of distinct files with at least one parse warning.
+fn parse_error_file_count(result : @core.ScanResult) -> Int32 {
+  let seen : Array[String] = []
+  for w in result.warnings {
+    if is_parse_warning_message(w.message) && !seen.contains(w.path) {
+      seen.push(w.path)
+    }
+  }
+  seen.length()
+}
+
+///|
 fn stats_dto(result : @core.ScanResult) -> StatsDto {
   let findings = result.findings
+  let parse_bad = parse_error_file_count(result)
+  let mut fully = result.stats.files_scanned - parse_bad
+  if fully < 0 {
+    fully = 0
+  }
   {
     files_scanned: result.stats.files_scanned,
     files_skipped: result.stats.files_skipped,
@@ -423,6 +472,8 @@ fn stats_dto(result : @core.ScanResult) -> StatsDto {
     unverified: bucket_count(findings, 2),
     refuted_pruned: pruned_count(result),
     parse_warnings: result.warnings.length(),
+    files_fully_parsed: fully,
+    files_with_parse_errors: parse_bad,
   }
 }
 
@@ -589,6 +640,16 @@ pub fn render_console_with(
   lines.push(
     "files: \{result.stats.files_scanned} scanned, \{result.stats.files_skipped} skipped, \{result.stats.raw_hits} raw hits, \{result.stats.bytes_scanned} bytes",
   )
+  let parse_bad = parse_error_file_count(result)
+  if parse_bad > 0 {
+    let mut fully = result.stats.files_scanned - parse_bad
+    if fully < 0 {
+      fully = 0
+    }
+    lines.push(
+      "parsed: \{fully} fully parsed, \{parse_bad} with parse errors (warnings name the IR rules skipped)",
+    )
+  }
   if ctx.rule_count > 0 {
     lines.push("rules: \{ctx.rule_count} enabled")
   }
@@ -609,10 +670,15 @@ pub fn render_console_with(
   lines.push(
     "findings: \{result.findings.length()} (critical \{severity_count(result.findings, @core.Critical)}, high \{severity_count(result.findings, @core.High)}, medium \{severity_count(result.findings, @core.Medium)}, low \{severity_count(result.findings, @core.Low)}, info \{severity_count(result.findings, @core.Info)})",
   )
+  let pruned = pruned_count(result)
+  if pruned > 0 || result.stats.raw_hits != result.findings.length() {
+    lines.push(
+      "funnel: \{result.stats.raw_hits} raw hits -> \{pruned} refuted pruned -> \{result.findings.length()} findings",
+    )
+  }
   lines.push(
     "confidence: \{bucket_count(result.findings, 0)} confirmed, \{bucket_count(result.findings, 1)} refuted, \{bucket_count(result.findings, 2)} unverified",
   )
-  let pruned = pruned_count(result)
   if pruned > 0 {
     lines.push("refuted_pruned: \{pruned} (pass --show-refuted to list them)")
   }
@@ -635,12 +701,17 @@ pub fn render_console_with(
     // was.
     let confidence_note = if f.confidence == @core.High {
       ""
+    } else if f.taint_reason.length() > 0 {
+      " (confidence: \{@core.confidence_name(f.confidence)}; reason: \{f.taint_reason})"
     } else {
       " (confidence: \{@core.confidence_name(f.confidence)})"
     }
     lines.push(
       "\{f.primary.path}:\{f.primary.line}:\{f.primary.column} \{f.rule_id} [\{@core.severity_name(f.severity)}] \{f.message}\{confidence_note}",
     )
+    if f.taint_reason == "unmodelled-guard" && f.taint_detail.length() > 0 {
+      lines.push("  hint: \{f.taint_detail}")
+    }
   }
   let mut reported_refuted = 0
   for r in result.refuted_findings {

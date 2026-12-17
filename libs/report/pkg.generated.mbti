@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub const ANALYZER_VERSION : String = "0.4.16"
+pub const ANALYZER_VERSION : String = "0.4.17"
 
 pub const INLINE_PINNING : String = "inline sources; no version to pin"
 
@@ -64,6 +64,8 @@ pub fn sarif_level(@core-model.Severity) -> String
 
 pub fn supported_formats() -> Array[String]
 
+pub fn versioned_file_name(String) -> String
+
 // Errors
 
 // Types and methods
@@ -89,6 +91,8 @@ pub(all) struct FindingDto {
   message : String
   snippet : String
   fingerprint : String
+  taint_reason : String
+  taint_detail : String
 }
 
 #derive(@json.ToJson)
@@ -241,6 +245,8 @@ pub(all) struct StatsDto {
   unverified : Int32
   refuted_pruned : Int32
   parse_warnings : Int32
+  files_fully_parsed : Int32
+  files_with_parse_errors : Int32
 }
 
 #derive(@json.ToJson)

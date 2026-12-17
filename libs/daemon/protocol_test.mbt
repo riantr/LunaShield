@@ -11,7 +11,7 @@ test "daemon: parse_request defaults mirror the CLI" {
   assert_eq(formats, ["console", "markdown"])
   assert_eq(baseline, "")
   assert_eq(cfg.fail_on, @config.Threshold(@core.High))
-  assert_eq(cfg.taint_mode, @config.Off)
+  assert_eq(cfg.taint_mode, @config.Strict)
   assert_eq(cfg.shard_index, 0)
   assert_eq(cfg.shard_total, 1)
 }
@@ -59,7 +59,7 @@ test "daemon: malformed requests fall back to defaults" {
     return
   }
   assert_eq(cfg.fail_on, @config.Threshold(@core.High))
-  assert_eq(cfg.taint_mode, @config.Off)
+  assert_eq(cfg.taint_mode, @config.Strict)
   assert_eq(cfg.shard_total, 1)
   assert_eq(cfg.max_concurrency, 0)
   assert_eq(formats, ["console", "markdown"])
@@ -147,7 +147,10 @@ async test "daemon: handle_request scans, renders and gates" {
   assert_eq(response.reports[0].format, "console")
   assert_eq(response.reports[0].file_name, None)
   assert_eq(response.reports[1].format, "json")
-  assert_eq(response.reports[1].file_name, Some("findings.json"))
+  assert_eq(
+    response.reports[1].file_name,
+    Some(@report.versioned_file_name("findings.json")),
+  )
   assert_true(response.reports[0].text.contains("JS001"))
   let baseline = response.reports[1].text
   // Same finding supplied as a baseline is removed, matching the CLI gate.

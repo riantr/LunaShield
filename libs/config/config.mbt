@@ -8,10 +8,12 @@ pub(all) enum FailOn {
 }
 
 ///|
-/// Taint analysis mode. `Off` is the default: enabling taint is an explicit
-/// choice, so every existing invocation keeps its pre-S4b output byte for byte.
-/// `Report` annotates confidence from the verdict; `Strict` additionally drops
-/// refuted hits (Sanitized / NoSource).
+/// Taint analysis mode. `Strict` is the default: a hit the analysis refutes
+/// (Sanitized / NoSource) is pruned from the findings before the gate, so a
+/// default run does not report what the scanner itself refutes. `Report`
+/// annotates confidence from the verdict without dropping anything; `Off` is
+/// the read-only preview (findings and confidence unchanged), and remains an
+/// explicit opt-out.
 #derive(Debug, Eq)
 pub(all) enum TaintMode {
   Off
@@ -79,6 +81,19 @@ pub(all) struct ScanConfig {
   /// lost them from the scan and nothing on the command line could change
   /// that.
   max_bytes : Int32
+  /// Scan test code and fixture trees too. The default is `false`: a path
+  /// under a `tests` / `test` / `fixtures` / `__tests__` directory, or a file
+  /// named `*_test.*` / `*.test.*` / `*.spec.*`, is skipped as `test-file`
+  /// unless `--include-tests` is given. An explicit single-file target is
+  /// always scanned. Test probes often open a path taken from argv on purpose,
+  /// and a default run that gates on them turns every test suite into a false
+  /// alarm.
+  include_tests : Bool
+  /// An extra taint manifest (sources / sanitizers / sinks) merged over the
+  /// active one, so a repository can declare its own guard functions and
+  /// trust classes without forking the official `taint.json`. Empty means
+  /// none. The path is read by the CLI and its bytes are part of the cache key.
+  taint_extra_path : String
 }
 
 ///|
@@ -108,9 +123,11 @@ pub fn default_config(root : String) -> ScanConfig {
     incremental: false,
     rulepack_version: "",
     cache_dir: ".lunashield-cache",
-    taint_mode: Off,
+    taint_mode: Strict,
     fast_cache: false,
     max_bytes: DEFAULT_MAX_BYTES,
+    include_tests: false,
+    taint_extra_path: "",
   }
 }
 

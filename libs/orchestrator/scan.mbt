@@ -315,6 +315,83 @@ pub fn parse_taint_setup(
 }
 
 ///|
+/// Merge an EXTRA taint manifest (`--taint-extra`) onto a parsed setup.
+///
+/// `extra_text` is `None` or empty when no extra manifest was given, in which
+/// case the setup is returned as-is. The merged spec is validated against
+/// `rule_ids` like a normal manifest; an invalid extra file is a setup error
+/// in the active modes and ignored in the read-only `off` preview (the same
+/// tolerance the base manifest has there). The extra bytes are appended to
+/// the cache digest, so two runs with different extra manifests never replay
+/// each other's cached findings.
+pub fn add_taint_extra(
+  setup : TaintSetup,
+  rule_ids : Array[String],
+  mode : @config.TaintMode,
+  extra_text : String?,
+  extra_origin : String,
+) -> TaintSetup raise ScanError {
+  let body = match extra_text {
+    Some(text) => text
+    None => return setup
+  }
+  if body.length() == 0 {
+    return setup
+  }
+  let extra_sha = @source-file.sha256_hex(body)
+  let digest = setup.digest + "|extra:" + extra_sha
+  let base_spec : @taint.TaintSpec? = match setup.spec {
+    Some(s) => Some(s)
+    None => setup.preview_spec
+  }
+  if mode == @config.Off {
+    // Read-only preview: an extra manifest that does not parse is ignored,
+    // exactly like a base manifest that does not parse in this mode.
+    let base = match base_spec {
+      Some(s) => s
+      None => return setup
+    }
+    let parsed = @json.parse(body) catch { _ => return setup }
+    let extra = @taint.parse_spec(parsed) catch { _ => return setup }
+    let merged = @taint.merge_spec(base, extra)
+    @taint.validate_spec(merged, rule_ids) catch {
+      _ => return setup
+    }
+    return { spec: None, preview_spec: Some(merged), digest, }
+  }
+  let parsed = @json.parse(body) catch {
+    e =>
+      raise ScanError(
+        message="taint extra file is not valid JSON: \{extra_origin}: \{e}",
+      )
+  }
+  let extra = @taint.parse_spec(parsed) catch {
+    @taint.TaintSpecError(message~) =>
+      raise ScanError(
+        message="taint extra file failed schema checks: \{extra_origin}: \{message}",
+      )
+  }
+  @taint.validate_spec(extra, rule_ids) catch {
+    @taint.TaintSpecError(message~) =>
+      raise ScanError(
+        message="taint extra file failed validation: \{extra_origin}: \{message}",
+      )
+  }
+  let base = match base_spec {
+    Some(s) => s
+    None => @taint.TaintSpec::{ version: "1.0.0", languages: [], }
+  }
+  let merged = @taint.merge_spec(base, extra)
+  @taint.validate_spec(merged, rule_ids) catch {
+    @taint.TaintSpecError(message~) =>
+      raise ScanError(
+        message="merged taint manifest failed validation: \{extra_origin}: \{message}",
+      )
+  }
+  { spec: Some(merged), preview_spec: None, digest, }
+}
+
+///|
 /// Parse + query + taint verdict + suppress, without touching the cache.
 ///
 /// `Off` runs the analyzer only as a READ-ONLY PREVIEW when a manifest is
@@ -437,12 +514,16 @@ fn analyze(
       }
       None => ()
     }
+    let mut taint_reason = ""
+    let mut taint_detail = ""
     match taint_spec {
       Some(manifest) => {
         let result = @taint.analyze_with_spec_anchored(
           parsed, hit, manifest, anchored,
         )
         hit = { ..hit, taint: result.verdict, }
+        taint_reason = result.reason
+        taint_detail = result.detail
         if @scoring.is_weak_verdict(result.verdict) {
           refuted.push({
             rule_id: hit.rule_id,
@@ -464,7 +545,7 @@ fn analyze(
       }
       None => ()
     }
-    let f = @scoring.finding_from_hit(hit)
+    let f = { ..@scoring.finding_from_hit(hit), taint_reason, taint_detail, }
     if taint_mode == @config.Off {
       // Preview only: the default scan keeps its structural baseline.
       findings.push({ ..f, confidence: @core.High, })

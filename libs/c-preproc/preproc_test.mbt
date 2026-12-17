@@ -305,3 +305,95 @@ test "c-preproc: a non-BMP character in a comment or a string literal is kept" {
   assert_eq(line_count(out), 5)
   assert_eq(line_at(out, 2), "// a comment that mentions 🌍")
 }
+
+///|
+/// An apostrophe in a block comment does not swallow the macros after it.
+///
+/// MEASURED on riantr/LunaPack `runtime/tests/com_host.c`: the comment at
+/// line 72 says "the runtime's own seam", the apostrophe opened a character
+/// literal that ran to the end of the file, and `LIBID_TEXT` (defined at
+/// line 54) arrived at line 80 unexpanded -- the MCIL front end failed the
+/// whole file on it.
+test "c-preproc: an apostrophe in a block comment does not swallow macros" {
+  let source = "#define LIBID_TEXT L\"{ID}\"\n/* the runtime's own seam */\nconst wchar_t *s = L\"TypeLib\\\\\" LIBID_TEXT;\n"
+  let out = pp(source)
+  assert_true(out.contains("L\"{ID}\""))
+  assert_false(out.contains("LIBID_TEXT"))
+  assert_eq(line_count(out), line_count(source))
+}
+
+///|
+/// The same for a `//` comment.
+test "c-preproc: an apostrophe in a line comment does not swallow macros" {
+  let source = "#define N 4\n// don't touch\nint a = N;\n"
+  let out = pp(source)
+  assert_true(out.contains("int a = 4;"))
+  assert_eq(line_count(out), line_count(source))
+}
+
+///|
+/// A macro name inside a comment is comment text, not an invocation.
+test "c-preproc: a macro name inside a comment is not expanded" {
+  let source = "#define F(x) (x)\n/* F(1) */\nint a = F(2);\n"
+  let out = pp(source)
+  assert_true(out.contains("/* F(1) */"))
+  assert_true(out.contains("int a = (2);"))
+}
+
+///|
+/// MSVC calling-convention tokens are blanked so the C front ends can read the
+/// declaration, and the declaration beneath them keeps its shape.
+test "c-preproc: a calling-convention token is blanked in a declaration" {
+  let source = "typedef BOOL(WINAPI *dll_main_fn)(HINSTANCE, DWORD, LPVOID);\nBOOL WINAPI DllMain(HINSTANCE module, DWORD reason, LPVOID reserved) {\n  return TRUE;\n}\n"
+  let out = pp(source)
+  assert_false(out.contains("WINAPI"))
+  assert_true(out.contains("dll_main_fn"))
+  assert_true(out.contains("DllMain"))
+  assert_eq(line_count(out), line_count(source))
+  // the columns after the token do not move: it is replaced by spaces
+  assert_eq(line_at(out, 1).length(), line_at(source, 1).length())
+}
+
+///|
+/// The COM spelling `STDMETHODCALLTYPE` in an interface table and a
+/// declaration is blanked too.
+test "c-preproc: STDMETHODCALLTYPE is blanked" {
+  let source = "typedef struct IVtbl {\n  HRESULT(STDMETHODCALLTYPE *QueryInterface)(IV *, const IID *, void **);\n} IVtbl;\nstatic HRESULT STDMETHODCALLTYPE obj_query(IV *self, const IID *riid, void **out) {\n  return S_OK;\n}\n"
+  let out = pp(source)
+  assert_false(out.contains("STDMETHODCALLTYPE"))
+  assert_true(out.contains("QueryInterface"))
+  assert_true(out.contains("obj_query"))
+  assert_eq(line_count(out), line_count(source))
+}
+
+///|
+/// A calling convention that a macro expands to is blanked as well.
+test "c-preproc: a calling convention expanded from a macro is blanked" {
+  let source = "#define WINAPI __stdcall\nstatic BOOL WINAPI hooked(int x) {\n  return x;\n}\n"
+  let out = pp(source)
+  assert_false(out.contains("__stdcall"))
+  assert_true(out.contains("hooked"))
+}
+
+///|
+/// A calling-convention word inside a string or a comment is text, not a
+/// declaration keyword, and stays where it is.
+test "c-preproc: a calling-convention word in a string or comment is kept" {
+  let source = "/* WINAPI */\nconst char *s = \"WINAPI\";\nBOOL APIENTRY DllMain(void) {\n  return 1;\n}\n"
+  let out = pp(source)
+  assert_true(out.contains("\"WINAPI\""))
+  assert_true(out.contains("/* WINAPI */"))
+  assert_false(line_at(out, 3).contains("APIENTRY"))
+  assert_eq(line_count(out), line_count(source))
+}
+
+///|
+/// A C character literal is still a literal, and a calling-convention token
+/// next to it is still blanked.
+test "c-preproc: a character literal stays a literal" {
+  let source = "static char c = 'a';\nBOOL CALLBACK cb(void) {\n  return c;\n}\n"
+  let out = pp(source)
+  assert_true(out.contains("'a'"))
+  assert_false(out.contains("CALLBACK"))
+  assert_true(out.contains("cb"))
+}

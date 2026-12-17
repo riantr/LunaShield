@@ -54,6 +54,8 @@ test "SourceLoc and Finding fields" {
     fingerprint: "abc",
     baseline_state: @core-model.NotCompared,
     taint_verdict: @core-model.NotApplicable,
+    taint_reason: "",
+    taint_detail: "",
   }
   assert_eq(finding.rule_id, "JS001")
   assert_eq(finding.severity, @core-model.High)

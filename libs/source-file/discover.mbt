@@ -13,6 +13,11 @@ pub(all) enum SkipReason {
   InvalidUtf8
   TooLarge
   Unreadable
+  /// Test code or a fixture tree, skipped by default. A test probe very
+  /// often opens a path taken from argv on purpose, and a default gate that
+  /// counts it turns every test suite into a false alarm. `--include-tests`
+  /// scans these files instead.
+  TestFile
 }
 
 ///|
@@ -26,6 +31,7 @@ pub fn skip_reason_name(r : SkipReason) -> String {
     InvalidUtf8 => "invalid-utf8"
     TooLarge => "too-large"
     Unreadable => "unreadable"
+    TestFile => "test-file"
   }
 }
 
@@ -121,6 +127,59 @@ fn has_extension(extensions : Array[String], ext : String) -> Bool {
 }
 
 ///|
+/// A directory name that marks test code or fixtures.
+fn is_test_segment(name : String) -> Bool {
+  let lower = name.to_lower()
+  lower == "test" ||
+  lower == "tests" ||
+  lower == "fixtures" ||
+  lower == "__tests__" ||
+  lower == "testdata"
+}
+
+///|
+/// A file name that marks test code: `foo_test.ext`, `foo.test.ext`,
+/// `foo.spec.ext`, or `test_foo.ext`.
+fn is_test_basename(base : String) -> Bool {
+  let lower = base.to_lower()
+  let stem = match lower.rev_find(".") {
+    Some(0) => ""
+    Some(i) => lower[:i].to_owned()
+    None => lower
+  }
+  stem.has_suffix("_test") ||
+  stem.has_suffix(".test") ||
+  stem.has_suffix(".spec") ||
+  stem.has_prefix("test_")
+}
+
+///|
+/// Whether a root-relative path is test code or fixture material: any
+/// directory segment named `test` / `tests` / `fixtures` / `__tests__` /
+/// `testdata`, or a basename that names a test. The scan root itself is not
+/// a segment, so scanning `tests/fixtures` as the root still scans its files.
+fn is_test_path(rel : String) -> Bool {
+  let p = to_posix(rel)
+  let segs : Array[String] = []
+  for seg in p.split("/") {
+    segs.push(seg.to_owned())
+  }
+  if segs.length() == 0 {
+    return false
+  }
+  for i in 0..<segs.length() {
+    if i == segs.length() - 1 {
+      if is_test_basename(segs[i]) {
+        return true
+      }
+    } else if is_test_segment(segs[i]) {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// Lowercase extension of a path without the dot. Implemented locally so
 /// `source-file` stays free of grammar dependencies.
 fn extension_of(path : String) -> String? {
@@ -143,6 +202,7 @@ priv struct Collector {
   /// get different skip reasons.
   operator : @bitignore.Matcher
   extensions : Array[String]
+  include_tests : Bool
 }
 
 ///|
@@ -169,6 +229,10 @@ fn Collector::consider_file(self : Collector, rel : String) -> Unit {
   }
   if self.matcher.is_ignored(rel, false) {
     self.skipped.push({ path: rel, reason: Ignored, })
+    return
+  }
+  if !self.include_tests && is_test_path(rel) {
+    self.skipped.push({ path: rel, reason: TestFile, })
     return
   }
   if has_compound_extension(rel, self.extensions) {
@@ -259,6 +323,7 @@ pub async fn discover(
   extensions : Array[String],
   ignore_files : Array[String],
   extra_patterns? : Array[String],
+  include_tests? : Bool,
 ) -> DiscoverResult {
   let scan_root = normalize_root(root)
   let matcher = build_matcher(scan_root, ignore_files)
@@ -270,12 +335,17 @@ pub async fn discover(
       }
     None => ()
   }
+  let collect_tests = match include_tests {
+    Some(flag) => flag
+    None => false
+  }
   let collector : Collector = {
     files: [],
     skipped: [],
     matcher,
     operator,
     extensions,
+    include_tests: collect_tests,
   }
   collector.walk_dir(scan_root, "")
   {

@@ -37,7 +37,11 @@ test "fail-on parsing and threshold gate" {
 
 ///|
 test "taint mode: parsing, stable names and default off" {
-  assert_eq(@config.default_config("x").taint_mode, @config.Off)
+  // Strict is the default since the QA round: a default run prunes what the
+  // analysis itself refutes; `off` stays available as the read-only preview.
+  assert_eq(@config.default_config("x").taint_mode, @config.Strict)
+  assert_false(@config.default_config("x").include_tests)
+  assert_eq(@config.default_config("x").taint_extra_path, "")
   assert_eq(@config.parse_taint_mode("off"), Some(@config.Off))
   assert_eq(@config.parse_taint_mode("report"), Some(@config.Report))
   assert_eq(@config.parse_taint_mode("strict"), Some(@config.Strict))
@@ -86,7 +90,7 @@ test "defaults: fast cache is off so content is always hashed" {
   let cfg = @config.default_config(".")
   assert_true(!cfg.fast_cache)
   assert_true(!cfg.incremental)
-  assert_eq(@config.taint_mode_name(cfg.taint_mode), "off")
+  assert_eq(@config.taint_mode_name(cfg.taint_mode), "strict")
 }
 
 ///|

@@ -11,7 +11,7 @@ pub const DEFAULT_MAX_BYTES : Int32 = 8388608
 
 pub fn byte_len(String) -> Int32
 
-pub async fn discover(String, Array[String], Array[String], extra_patterns? : Array[String]) -> DiscoverResult
+pub async fn discover(String, Array[String], Array[String], extra_patterns? : Array[String], include_tests? : Bool) -> DiscoverResult
 
 pub fn line_starts(Bytes) -> Array[Int32]
 
@@ -48,6 +48,7 @@ pub(all) enum SkipReason {
   InvalidUtf8
   TooLarge
   Unreadable
+  TestFile
 }
 
 #derive(Eq, @debug.Debug)

@@ -86,7 +86,7 @@ echo "==> [8/14] cram end-to-end (must pass the tests directory explicitly)"
 moon build --target native apps/scan
 moon cram test tests/cram/
 
-echo "==> [9/14] golden rulepack check (87 rules, detection/FP thresholds)"
+echo "==> [9/14] golden rulepack check (88 rules, detection/FP thresholds)"
 $PY scripts/gen_rulepack.py --check
 $PY scripts/check_golden.py
 
@@ -97,7 +97,8 @@ REPORT_DIR="_build/qa/report"
 rm -rf "$REPORT_DIR"
 _build/native/debug/build/apps/scan/scan.exe tests/fixtures --rules rulepacks/official --format markdown --out "$REPORT_DIR" --fail-on never
 if [ -n "$MERMAID_PARSER" ]; then
-  node scripts/qa/check_mermaid.mjs --parser "$MERMAID_PARSER" "$REPORT_DIR/findings.md"
+  REPORT_FILE="$(echo "$REPORT_DIR"/LunaShield-*-findings.md)"
+  node scripts/qa/check_mermaid.mjs --parser "$MERMAID_PARSER" "$REPORT_FILE"
 else
   echo "NOTE: the mermaid parser is not installed;"
   echo "      the REPORT diagram check is SKIPPED."

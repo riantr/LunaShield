@@ -284,6 +284,8 @@ pub fn finding_from_hit(h : @core.RawHit) -> @core.Finding {
     fingerprint: make_fingerprint(h.rule_id, h.snippet),
     baseline_state: NotCompared,
     taint_verdict: h.taint,
+    taint_reason: "",
+    taint_detail: "",
   }
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge per-language shard reports into one byte-stable findings.json.
+"""Merge per-language shard reports into one byte-stable JSON report.
 
 The sharded scan (`scan_by_lang.py`) runs `scan --lang <id> --list-skipped` once
 per language. Each shard discovers the whole tree, so ignored/unregistered-
@@ -26,8 +26,9 @@ single-process report:
                   merged findings
 
 Usage:
-  python3 scripts/merge_reports.py out/js/findings.json out/py/findings.json \
-      -o merged/findings.json [--include-skipped]
+  python3 scripts/merge_reports.py out/js/LunaShield-<ver>-findings.json \
+      out/py/LunaShield-<ver>-findings.json \
+      -o merged/LunaShield-<ver>-findings.json [--include-skipped]
 """
 import argparse
 import json
@@ -35,9 +36,27 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+PRODUCT_NAME = "LunaShield"
 WEAK_VERDICTS = {"sanitized", "no-source"}
 SEVERITY_RANK = {"critical": 5, "high": 4, "medium": 3, "low": 2, "info": 1}
 CONFIDENCE_RANK = {"high": 3, "medium": 2, "low": 1}
+
+
+def json_artifact_name(version: str) -> str:
+    """The JSON report file name `scan --out <dir>` writes for `version`."""
+    return f"{PRODUCT_NAME}-{version}-findings.json"
+
+
+def find_json_artifact(out_dir) -> Path:
+    """The single versioned JSON report `scan --out <dir>` wrote in `out_dir`."""
+    dir_path = Path(out_dir)
+    found = sorted(dir_path.glob(f"{PRODUCT_NAME}-*-findings.json"))
+    if len(found) != 1:
+        raise SystemExit(
+            f"expected one {PRODUCT_NAME}-*-findings.json under {dir_path}, "
+            f"found {len(found)}"
+        )
+    return found[0]
 
 
 def gate_met(finding: dict, fail_on: str, min_confidence: str) -> bool:
@@ -121,6 +140,24 @@ def verdict_bucket(f: dict) -> str:
     if v in WEAK_VERDICTS:
         return "refuted"
     return "unverified"
+
+
+def is_parse_warning_message(msg: str) -> bool:
+    """Mirror `is_parse_warning_message` in libs/report/render.mbt.
+
+    Parse-level problems only: grammar load/tree failure, tree-sitter
+    ERROR/MISSING nodes, or the C IR front end failing parse/conversion.
+    Other warnings (unknown rule id in a directive, a failed query) leave the
+    parse intact and are not counted as parse errors.
+    """
+    return (
+        msg == "syntax error"
+        or msg.startswith("missing '")
+        or msg.startswith("failed to load grammar")
+        or msg.startswith("parser produced no tree")
+        or msg.startswith("MCIL parse failed")
+        or msg.startswith("MCIL conversion failed")
+    )
 
 
 def merge(reports: list[dict], include_skipped: bool = False) -> dict:
@@ -244,6 +281,18 @@ def merge(reports: list[dict], include_skipped: bool = False) -> dict:
         "unverified": buckets.get("unverified", 0),
         "refuted_pruned": sum(1 for r in unique_refuted if r.get("pruned")),
         "parse_warnings": len(warnings),
+        "files_fully_parsed": max(
+            0,
+            files_scanned
+            - len({
+                w["path"] for w in warnings
+                if is_parse_warning_message(w.get("message", ""))
+            }),
+        ),
+        "files_with_parse_errors": len({
+            w["path"] for w in warnings
+            if is_parse_warning_message(w.get("message", ""))
+        }),
     }
 
     first = reports[0]
@@ -267,7 +316,7 @@ def merge(reports: list[dict], include_skipped: bool = False) -> dict:
 
     merged: dict = {
         "version": first["version"],
-        "taint_mode": first.get("taint_mode", "off"),
+        "taint_mode": first.get("taint_mode", "strict"),
         "rules_sha256": first.get("rules_sha256", ""),
         "rules_count": first.get("rules_count", 0),
         "target_version": first.get("target_version", ""),
@@ -303,7 +352,7 @@ def write_report(merged: dict, out: str | None) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("inputs", nargs="+", help="per-shard findings.json files")
+    ap.add_argument("inputs", nargs="+", help="per-shard JSON report files")
     ap.add_argument("-o", "--out", help="write here instead of stdout")
     ap.add_argument(
         "--include-skipped", action="store_true",
