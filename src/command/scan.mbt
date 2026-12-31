@@ -216,6 +216,9 @@ pub(all) struct Opts {
   self_check : Bool
   /// `--write-baseline <path>`: write this run's JSON report to `<path>`.
   write_baseline_path : String
+  /// The raw argv this process received (with `--source` payloads masked when
+  /// rendered), recorded for the report's invocation section.
+  raw_args : Array[String]
 }
 
 ///|
@@ -472,6 +475,7 @@ fn parse_args(raw : Array[String]) -> Opts {
       show_refuted,
       self_check,
       write_baseline_path,
+      raw_args: raw,
     }
   }
   // The target slot has TWO spellings and exactly one value. Two of them
@@ -505,6 +509,7 @@ fn parse_args(raw : Array[String]) -> Opts {
     show_refuted,
     self_check,
     write_baseline_path,
+    raw_args: raw,
   }
 }
 
@@ -717,38 +722,108 @@ fn same_langs(a : Array[String], b : Array[String]) -> Bool {
 }
 
 ///|
+/// Quote one command-line argument for the report's invocation / reproduction
+/// lines when it carries whitespace or shell metacharacters.
+fn shell_quote(arg : String) -> String {
+  let mut needs = false
+  for c in arg {
+    if c == ' ' ||
+      c == '\t' ||
+      c == '\n' ||
+      c == '"' ||
+      c == '\'' ||
+      c == ';' ||
+      c == '&' ||
+      c == '|' ||
+      c == '<' ||
+      c == '>' ||
+      c == '(' ||
+      c == ')' ||
+      c == '$' ||
+      c == '`' {
+      needs = true
+    }
+  }
+  if !needs && arg.length() > 0 {
+    return arg
+  }
+  let parts : Array[String] = []
+  for c in arg {
+    if c == '"' {
+      parts.push("\\\"")
+    } else {
+      parts.push("\{c}")
+    }
+  }
+  "\"" + parts.join("") + "\""
+}
+
+///|
+/// Mask the payload of `--source <path>=<content>`: the report keeps the path
+/// and replaces the inline source text with `<source>`.
+fn mask_source_arg(value : String) -> String {
+  match value.find("=") {
+    Some(i) => value[:i].to_owned() + "=<source>"
+    None => "<source>"
+  }
+}
+
+///|
+/// The argv the scanner received, shell-quoted, with `--source` payloads
+/// masked so the report stays bounded and deterministic.
+fn invocation_string(raw : Array[String], cwd : String) -> String {
+  let parts : Array[String] = []
+  let mut i = 0
+  while i < raw.length() {
+    let arg = raw[i]
+    if arg == "--source" {
+      parts.push(arg)
+      if i + 1 < raw.length() {
+        parts.push(
+          shell_quote(@report.relativize_path(mask_source_arg(raw[i + 1]), cwd)),
+        )
+        i += 2
+        continue
+      }
+      i += 1
+      continue
+    }
+    parts.push(shell_quote(@report.relativize_path(arg, cwd)))
+    i += 1
+  }
+  parts.join(" ")
+}
+
+///|
 /// The analysis parameters that were in effect, as command-line flags.
 ///
-/// ONLY THE ONES THAT DEVIATE FROM THE DEFAULT appear. A reproduce command
-/// that repeats the defaults is noise, and a command that carries the flags
-/// which changed the result is the one that reproduces it -- the same rule
-/// LunaFlow uses for its own `--funnel`.
+/// The gate and taint mode are ALWAYS spelled out, because those defaults are
+/// part of what the command reproduced (`--taint strict --fail-on high
+/// --fail-on-confidence low`). The rest appear only when they deviate from
+/// the default: a command that carries the flags which changed the result is
+/// the one that reproduces it.
 ///
 /// The paths are relativized against the working directory, because the
 /// report must not carry an absolute path: the same scan on two machines has
 /// to produce the same bytes.
 fn effective_params(opts : Opts, cwd : String) -> String {
   let parts : Array[String] = []
+  parts.push("--taint " + @config.taint_mode_name(opts.config.taint_mode))
+  parts.push("--fail-on " + fail_on_name(opts))
+  parts.push(
+    "--fail-on-confidence " + @core.confidence_name(opts.config.min_confidence),
+  )
   if !same_langs(opts.config.langs, @config.all_languages()) {
     parts.push("--lang " + opts.config.langs.join(","))
-  }
-  if opts.config.taint_mode != @config.Strict {
-    parts.push("--taint " + @config.taint_mode_name(opts.config.taint_mode))
   }
   if opts.config.taint_extra_path.length() > 0 {
     parts.push(
       "--taint-extra " +
-      @report.relativize_path(opts.config.taint_extra_path, cwd),
+      shell_quote(@report.relativize_path(opts.config.taint_extra_path, cwd)),
     )
   }
   if opts.config.include_tests {
     parts.push("--include-tests")
-  }
-  if opts.config.min_confidence != @core.Low {
-    parts.push(
-      "--fail-on-confidence " +
-      @core.confidence_name(opts.config.min_confidence),
-    )
   }
   if opts.list_skipped {
     parts.push("--list-skipped")
@@ -765,13 +840,21 @@ fn effective_params(opts : Opts, cwd : String) -> String {
     )
   }
   if opts.rules_path.length() > 0 {
-    parts.push("--rules " + @report.relativize_path(opts.rules_path, cwd))
+    parts.push(
+      "--rules " + shell_quote(@report.relativize_path(opts.rules_path, cwd)),
+    )
   }
   if opts.baseline_path.length() > 0 {
-    parts.push("--baseline " + @report.relativize_path(opts.baseline_path, cwd))
+    parts.push(
+      "--baseline " +
+      shell_quote(@report.relativize_path(opts.baseline_path, cwd)),
+    )
   }
-  if parts.length() == 0 {
-    return ""
+  for pattern in opts.config.ignore_patterns {
+    parts.push("--ignore " + shell_quote(pattern))
+  }
+  if opts.config.max_bytes != @config.DEFAULT_MAX_BYTES {
+    parts.push("--max-bytes " + opts.config.max_bytes.to_string())
   }
   " " + parts.join(" ")
 }
@@ -800,17 +883,30 @@ fn report_context(
     "embedded in the artifact"
   }
   let params = effective_params(opts, cwd)
+  // `--out` is part of the command only when the run named one; without it
+  // the report's §10 note states where the Markdown file lands by default.
+  let out_part = if opts.out_dir.length() > 0 {
+    " --out " + shell_quote(@report.relativize_path(opts.out_dir, cwd))
+  } else {
+    ""
+  }
   // A coordinate is fetched by the scanner itself, so the command that
   // reproduces the run is the published one; a directory is reproduced by the
   // CLI directly.
   let reproduce = if resolution.fetched {
     "moonx riantr/LunaShield@\{@report.ANALYZER_VERSION} " +
-    opts.config.root +
+    shell_quote(opts.config.root) +
+    " --format markdown" +
+    out_part +
     params
   } else if opts.config.root.length() > 0 {
-    "scan " + opts.config.root + params + " --format markdown --out <dir>"
+    "scan " +
+    shell_quote(@report.relativize_path(opts.config.root, cwd)) +
+    " --format markdown" +
+    out_part +
+    params
   } else {
-    "scan --source <path>=<source>" + params + " --format markdown --out <dir>"
+    "scan --source <path>=<source> --format markdown" + out_part + params
   }
   {
     target,
@@ -829,6 +925,7 @@ fn report_context(
     gate_findings,
     gate_fired,
     reproduce,
+    invocation: invocation_string(opts.raw_args, cwd),
     list_skipped: opts.list_skipped,
     show_refuted: opts.show_refuted,
   }
@@ -884,9 +981,17 @@ fn gate_message(opts : Opts, result : @core.ScanResult) -> String {
   let mut confirmed = 0
   let mut refuted_gated = 0
   let mut unverified = 0
+  // A finding whose verdict is `not-applicable` (the rule is not a taint
+  // sink, or taint did not run) is counted in `unverified` above, but its
+  // CONFIDENCE is still `high` -- so `--profile ci` would NOT clear it. The
+  // hint below therefore reads the confidence, not the verdict bucket.
+  let mut high_confidence = 0
   for f in result.findings {
     if @config.meets_fail_on(opts.config, f.severity) &&
       @config.meets_min_confidence(opts.config, f.confidence) {
+      if f.confidence == @core.High {
+        high_confidence += 1
+      }
       match f.taint_verdict {
         @core.Confirmed => confirmed += 1
         @core.Sanitized => refuted_gated += 1
@@ -917,33 +1022,49 @@ fn gate_message(opts : Opts, result : @core.ScanResult) -> String {
   } else {
     ""
   }
-  if opts.config.min_confidence == @core.Low {
-    return "gate: " +
-      n.to_string() +
-      " " +
-      noun +
-      " >= " +
-      threshold +
-      " (--fail-on " +
-      threshold +
-      breakdown +
-      refuted_note +
-      ") -> exit 1"
+  let base = if opts.config.min_confidence == @core.Low {
+    "gate: " +
+    n.to_string() +
+    " " +
+    noun +
+    " >= " +
+    threshold +
+    " (--fail-on " +
+    threshold +
+    breakdown +
+    refuted_note +
+    ") -> exit 1"
+  } else {
+    let confidence = @core.confidence_name(opts.config.min_confidence)
+    "gate: " +
+    n.to_string() +
+    " " +
+    noun +
+    " >= " +
+    threshold +
+    " with confidence >= " +
+    confidence +
+    " (--fail-on " +
+    threshold +
+    " --fail-on-confidence " +
+    confidence +
+    breakdown +
+    refuted_note +
+    ") -> exit 1"
   }
-  let confidence = @core.confidence_name(opts.config.min_confidence)
-  "gate: " +
-  n.to_string() +
-  " " +
-  noun +
-  " >= " +
-  threshold +
-  " with confidence >= " +
-  confidence +
-  " (--fail-on " +
-  threshold +
-  " --fail-on-confidence " +
-  confidence +
-  breakdown +
-  refuted_note +
-  ") -> exit 1"
+  // Only claim `--profile ci` clears the gate when it actually would: every
+  // gated finding is below high confidence, so requiring high confidence
+  // leaves zero findings to gate on.
+  if n > 0 && high_confidence == 0 {
+    let verb = if n == 1 { "is" } else { "are" }
+    return base +
+      "\nhint: 0 of " +
+      n.to_string() +
+      " gated " +
+      noun +
+      " " +
+      verb +
+      " high confidence; rerun with --profile ci (--fail-on-confidence high) to gate on high-confidence findings only"
+  }
+  base
 }

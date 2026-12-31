@@ -100,6 +100,17 @@ pub(all) struct LanguageTaint {
   sources : Array[TaintSourceRule]
   sanitizers : Array[SanitizerRule]
   sinks : Array[SinkRule]
+  /// What the PARAMETER of an exported function is worth: `unknown` (the
+  /// default), `operator`, or `untrusted`.
+  ///
+  /// The engine cannot see a caller in another file, so the safe default is
+  /// `unknown`: an exported function's parameter at an untrusted-only sink is
+  /// `unresolved` rather than refuted. A repository whose exported helpers are
+  /// local-tool entry points (every caller passes a configuration path) can
+  /// declare `operator` in `taint.json` or `--taint-extra` to say the trust
+  /// boundary is the process itself; `untrusted` says the exported functions
+  /// are the attacker-facing boundary.
+  exported_param_trust : String?
 }
 
 ///|

@@ -146,6 +146,10 @@ pub fn merge_spec(base : TaintSpec, extra : TaintSpec) -> TaintSpec {
           sources: merge_sources(bl.sources, el.sources),
           sanitizers: merge_sanitizers(bl.sanitizers, el.sanitizers),
           sinks: merge_sinks(bl.sinks, el.sinks),
+          exported_param_trust: match el.exported_param_trust {
+            Some(v) => Some(v)
+            None => bl.exported_param_trust
+          },
         })
       None => out.push(bl)
     }
@@ -220,6 +224,18 @@ pub fn validate_spec(
         )
       }
       seen_sources.push(s.name)
+    }
+    match lang.exported_param_trust {
+      None => ()
+      Some(value) =>
+        if !contains_string(
+            [TRUST_UNKNOWN, TRUST_OPERATOR, TRUST_UNTRUSTED],
+            value,
+          ) {
+          raise TaintSpecError(
+            message="taint.json: \{label}: unknown exported_param_trust '\{value}'",
+          )
+        }
     }
     let seen_sanitizers : Array[String] = []
     for t in lang.sanitizers {

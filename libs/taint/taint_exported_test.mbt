@@ -60,6 +60,19 @@ fn exported_spec() -> @taint.TaintSpec {
 }
 
 ///|
+fn exported_spec_with(trust : String) -> @taint.TaintSpec {
+  let base = exported_spec()
+  let languages = base.languages.map(fn(l) {
+    if l.language == "moonbit" {
+      { ..l, exported_param_trust: Some(trust), }
+    } else {
+      l
+    }
+  })
+  { ..base, languages, }
+}
+
+///|
 test "exported: a MoonBit pub fn parameter at an untrusted sink is unresolved" {
   let text = "pub fn scan(root : String) {\n  @fs.read_file(root)\n}\n"
   let result = @taint.analyze_with_spec(
@@ -172,4 +185,56 @@ test "exported: a nested helper inside an exported function stays private" {
   )
   assert_eq(result.verdict, @core.NoSource)
   assert_eq(result.reason, @taint.REASON_OPERATOR_TRUST)
+}
+
+///|
+test "exported: a manifest may declare the exported API operator-trusted" {
+  let text = "pub fn scan(root : String) {\n  @fs.read_file(root)\n}\n"
+  let result = @taint.analyze_with_spec(
+    exported_parsed("moonbit", text, "a.mbt"),
+    exported_hit(
+      "MB002",
+      "moonbit",
+      exported_offset(text, "@fs.read_file"),
+      "root",
+    ),
+    exported_spec_with("operator"),
+  )
+  assert_eq(result.verdict, @core.NoSource)
+  assert_eq(result.reason, @taint.REASON_OPERATOR_TRUST)
+  assert_eq(result.trust, @taint.TRUST_OPERATOR)
+}
+
+///|
+test "exported: a manifest may declare the exported API untrusted" {
+  let text = "pub fn scan(root : String) {\n  @fs.read_file(root)\n}\n"
+  let result = @taint.analyze_with_spec(
+    exported_parsed("moonbit", text, "a.mbt"),
+    exported_hit(
+      "MB002",
+      "moonbit",
+      exported_offset(text, "@fs.read_file"),
+      "root",
+    ),
+    exported_spec_with("untrusted"),
+  )
+  assert_eq(result.verdict, @core.Confirmed)
+  assert_eq(result.trust, @taint.TRUST_UNTRUSTED)
+}
+
+///|
+test "exported: an explicit unknown keeps the unresolved default" {
+  let text = "pub fn scan(root : String) {\n  @fs.read_file(root)\n}\n"
+  let result = @taint.analyze_with_spec(
+    exported_parsed("moonbit", text, "a.mbt"),
+    exported_hit(
+      "MB002",
+      "moonbit",
+      exported_offset(text, "@fs.read_file"),
+      "root",
+    ),
+    exported_spec_with("unknown"),
+  )
+  assert_eq(result.verdict, @core.Unresolved)
+  assert_eq(result.reason, @taint.REASON_UNRESOLVED)
 }

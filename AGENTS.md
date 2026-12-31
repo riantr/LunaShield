@@ -6,7 +6,7 @@ reporting, plus a resident daemon and a sharded scan mode.
 
 ## Module shape
 
-- **ONE module**, `riantr/LunaShield`, and its version is `0.4.17`, and its license is **MIT** (the
+- **ONE module**, `riantr/LunaShield`, and its version is `0.4.18`, and its license is **MIT** (the
   `LICENSE` file, and `license = "MIT"` in `moon.mod` — the registry shows that field next to the
   package, so the two have to agree). The registry requires the
   namespace to equal the authenticated username, so the historical `sast/*` coordinates could never
@@ -206,18 +206,39 @@ Every script under `scripts/` and both workflows refer to those paths. A path th
   M skipped, K raw hits, B bytes`, `rules: N enabled` (when the run context knows the
   rule count), `skipped_by_reason`, `parsed: N fully parsed, M with parse errors`,
   `funnel: K raw hits -> P refuted pruned -> F findings`, `confidence: N confirmed,
-  R refuted, U unverified`, and `refuted_pruned`. The default `--taint` is `strict`:
-  refuted hits are pruned before the gate and still listed in JSON `refuted_findings`
-  (and on the console with `--show-refuted`); an unmodelled guard between source and
+  R refuted, U unverified`, and `refuted_pruned: N` followed by up to five compact
+  `refuted_hit: path:line:col RULE [severity] (pruned; reason: <reason>)` lines (and
+  `refuted_hit: ... and N more (pass --show-refuted to list them)` when there are more).
+  `--show-refuted` prints the full detailed `refuted:` lines and suppresses the compact
+  summary. The default `--taint` is `strict`: refuted hits are pruned before the gate
+  and still listed in JSON `refuted_findings`; an unmodelled guard between source and
   sink is `unresolved` / `unmodelled-guard` (medium, kept), and `--taint-extra <path>`
-  merges a repository's own sources/sanitizers/sinks over the active manifest. Test
-  code is skipped by default with reason `test-file` unless `--include-tests` is given
-  (an explicit single-file target is always scanned). Operator exclusions (`--ignore` /
-  `--exclude`) are `excluded-by-operator`
+  merges a repository's own sources/sanitizers/sinks and per-language
+  `exported_param_trust` (`unknown` default / `operator` / `untrusted`) over the active
+  manifest (extra's value wins). A call's **callee** counts as a source only when its
+  name ends with the source word (a getter such as `get_user_path()`), so a handler
+  named `cmd_learn(...)` is not attacker input. The console prints `(pass --list-skipped
+  to list them)` after `unregistered_by_extension`, and when `test-file` is in
+  `skipped_by_reason` that line ends with `(pass --include-tests to scan test paths)`
+  (Markdown §8 adds the same hint). When test paths are scanned a `test_paths:` line
+  (and Markdown §6 / §6.1 notes) separates test findings/refuted hits as background.
+  The Markdown findings table (§6) has a **Verdict** column (`confirmed` / `unresolved` /
+  `sanitized` / `no-source` / `not-applicable`) beside Confidence, so an unresolved flow
+  is read as `unresolved` instead of a medium severity.
+  MoonBit manifests (`moon.mod` / `moon.pkg` / `moon.work`) are skipped as
+  `project-metadata`, not `unregistered-language`. When the gate fires with zero
+  high-confidence gated findings, a second `hint:` line points at `--profile ci`.
+  Test code is skipped by default with reason `test-file` unless `--include-tests` is
+  given (an explicit single-file target is always scanned; the predicate is
+  `@core.is_test_path` in `libs/core-model/testpath.mbt`). Operator exclusions
+  (`--ignore` / `--exclude`) are `excluded-by-operator`
   and distinct from `.gitignore` / `.sastignore` matches (`ignored`); `--exclude <dir>`
   prunes the walk and records the directory itself as one audit entry. Dependency/build
   directories (including `.repos`) are excluded by name and contribute no skip.
-  `--write-baseline <path>` writes the run's JSON report for a later `--baseline`.
+  `--baseline` matches on `(primary.path, fingerprint)`: the same snippet in two
+  different files is not suppressed by one entry; a minimal baseline entry without a
+  path keeps the fingerprint-only meaning. `--write-baseline <path>` writes the run's
+  JSON report for a later `--baseline`.
 - A **single-file target** is scanned directly (`io_root` is its parent, report path is
   the basename). If no registered language claims it, `--lang` excludes it, or the file
   itself is skipped (binary/invalid-UTF-8/too-large/unreadable), the scan raises
@@ -260,13 +281,21 @@ that breaks the other side is a change that needs saying out loud.
   follows it, and a following OPTION is not a target. So `scan analyze --format json` still
   scans a directory named `analyze`, and a target that is really named `analyze` is written
   `./analyze`. The rule is lexical because two of the four backends have no filesystem to ask.
-- The report's §1 states the version that was scanned and HOW it was pinned, and the pinning
-  sentence is rendered from a FACT (`Pinning` in `libs/report/context.mbt`), not from a
-  sentence the CLI composed: the version is user-supplied text and it goes through the table
-  cell escaping, while the words around it are the report's own.
+- The report's §1 is split: **1.1 Analyzer and invocation** (analyzer version, the argv this
+  process received with `--source` payloads masked as `<path>=<source>` and under-cwd paths
+  relativized, rule pack/digest/taint mode) and **1.2 Target** (requested target, resolved
+  version, tree manifest version, pinning strategy, source root). The pinning sentence is
+  rendered from a FACT (`Pinning` in `libs/report/context.mbt`), not from a sentence the CLI
+  composed: the version is user-supplied text and it goes through the table cell escaping,
+  while the words around it are the report's own. The 1.1 note says a launcher such as
+  `moonx` resolves the analyzer coordinate (`@latest`) before this process starts, so the
+  target's "(none)" is not the analyzer's version.
 - The report's §9 is a TABLE of `Capability | Engine | Precision statement`, and every row
   states where its claim STOPS. §10 is a ```text block carrying the command that reproduces the
-  run, with the analysis parameters that were in effect.
+  run: it always spells out the effective `--taint <mode>`, `--fail-on <threshold>`,
+  `--fail-on-confidence <level>` and non-default flags, includes the actual relative `--out
+  <dir>` when one was named, and never uses an unexecutable `--out <dir>` placeholder; a
+  following note explains the default Markdown location when `--out` was omitted.
 - The differences are DELIBERATE and each one is a place where this tool is strictly better or
   the two measure different things: the target slot is REQUIRED here (an empty target is an
   argument error, not a scan of the current directory), the exit code is MEANINGFUL here, the
@@ -386,7 +415,7 @@ that breaks the other side is a change that needs saying out loud.
   `Server status: 202 Accepted`, and the registry index still held **16** versions afterwards with no
   0.4.9 among them, so the dry run does NOT create a release
 - The registry requires the module namespace to equal the authenticated mooncakes.io username
-  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.17`
+  (`riantr`), and it refuses a major version greater than 0 for this account — hence `riantr/LunaShield@0.4.18`
 
 ## PR & commit conventions
 

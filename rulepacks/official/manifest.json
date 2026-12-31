@@ -1,7 +1,7 @@
 {
   "name": "official",
-  "version": "0.4.17",
-  "analyzer_min_version": "0.4.17",
+  "version": "0.4.18",
+  "analyzer_min_version": "0.4.18",
   "rules_file": "rules.json",
   "rules_sha256": "48d77bcbecd965bb2d3fc28cfc8390449d56242bfa81a38e9d9e7a3e1eed0464",
   "taint_file": "taint.json",

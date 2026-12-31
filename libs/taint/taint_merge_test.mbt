@@ -24,6 +24,7 @@ test "merge: extra entries are appended and duplicates are replaced" {
         sinks: [
           @taint.SinkRule::{ rule_id: "JS001", capture: "arg", trust: None, },
         ],
+        exported_param_trust: None,
       },
     ],
   }
@@ -57,6 +58,7 @@ test "merge: extra entries are appended and duplicates are replaced" {
             trust: Some("untrusted"),
           },
         ],
+        exported_param_trust: Some("operator"),
       },
       @taint.LanguageTaint::{
         language: "moonbit",
@@ -68,6 +70,7 @@ test "merge: extra entries are appended and duplicates are replaced" {
           },
         ],
         sinks: [],
+        exported_param_trust: None,
       },
     ],
   }
@@ -87,6 +90,8 @@ test "merge: extra entries are appended and duplicates are replaced" {
   }
   assert_eq(esc_callee, "escapeHtmlStrict")
   assert_eq(js.sinks[0].trust, Some("untrusted"))
+  // An extra block may override the exported-parameter trust boundary.
+  assert_eq(js.exported_param_trust, Some("operator"))
   let mb = @taint.for_language(merged, "moonbit").unwrap()
   assert_eq(mb.sanitizers.length(), 1)
   assert_eq(mb.sanitizers[0].callee_contains, "program_matches")
@@ -94,4 +99,28 @@ test "merge: extra entries are appended and duplicates are replaced" {
     @taint.TaintSpecError(message~) =>
       abort("merged spec must validate: " + message)
   }
+}
+
+///|
+test "merge: an unknown exported_param_trust is rejected" {
+  let spec = @taint.TaintSpec::{
+    version: "1.0.0",
+    languages: [
+      @taint.LanguageTaint::{
+        language: "moonbit",
+        sources: [],
+        sanitizers: [],
+        sinks: [],
+        exported_param_trust: Some("bogus"),
+      },
+    ],
+  }
+  let mut rejected = false
+  @taint.validate_spec(spec, []) catch {
+    @taint.TaintSpecError(message~) =>
+      if message.contains("exported_param_trust") {
+        rejected = true
+      }
+  }
+  assert_true(rejected)
 }

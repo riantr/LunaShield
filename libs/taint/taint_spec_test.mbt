@@ -10,7 +10,7 @@ fn lang(
   sanitizers : Array[@taint.SanitizerRule],
   sinks : Array[@taint.SinkRule],
 ) -> @taint.LanguageTaint {
-  { language, sources, sanitizers, sinks, }
+  { language, sources, sanitizers, sinks, exported_param_trust: None, }
 }
 
 ///|

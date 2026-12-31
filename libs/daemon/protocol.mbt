@@ -323,7 +323,15 @@ pub async fn handle_request(text : String) -> DaemonResponse {
     gate_min_confidence: @core.confidence_name(cfg.min_confidence),
     gate_findings,
     gate_fired: gated,
-    reproduce: "scan " + cfg.root + " --format markdown --out <dir>",
+    reproduce: "scan " +
+    cfg.root +
+    " --format markdown --taint " +
+    @config.taint_mode_name(cfg.taint_mode) +
+    " --fail-on " +
+    fail_on +
+    " --fail-on-confidence " +
+    @core.confidence_name(cfg.min_confidence),
+    invocation: "",
     list_skipped: false,
     show_refuted: false,
   }

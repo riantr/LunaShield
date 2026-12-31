@@ -360,14 +360,14 @@ fn method_rows() -> Array[Array[String]] {
     ],
     [
       "Taint", "intra-function confirmation, selected by --taint (default: strict)",
-      "`strict` is the default and prunes a refuted flow (`sanitized` / `no-source` / `operator-trust`); a source-to-sink path is looked for inside ONE function, by variable name, in source order -- no CFG, no path sensitivity, no inter-procedural reasoning; function parameters are treated as taint sources (conservative: eval(x) with a parameter stays high unless a sanitizer neutralizes it); an exported function's parameter at a sink that demands an untrusted source, in a file with no untrusted source, is `unresolved` (confidence medium, kept by strict) rather than refuted; a guard between source and sink whose function is not declared as a sanitizer is `unresolved` with reason `unmodelled-guard` (confidence medium, kept by strict) and the sink demands a declared sanitizer (`--taint-extra`) to be refuted; the untrusted-vs-operator split in taint.json is a policy, not a fact; `--taint report` lowers confidence only and does NOT lower severity, so the --fail-on gate still reads severity; `--taint off` is the read-only preview; a rule that is not a sink is never pruned",
+      "`strict` is the default and prunes a refuted flow (`sanitized` / `no-source` / `operator-trust`); a source-to-sink path is looked for inside ONE function, by variable name, in source order -- no CFG, no path sensitivity, no inter-procedural reasoning; function parameters are treated as taint sources (conservative: eval(x) with a parameter stays high unless a sanitizer neutralizes it); an exported function's parameter at a sink that demands an untrusted source, in a file with no untrusted source, is `unresolved` (confidence medium, kept by strict) rather than refuted, unless the language block declares `exported_param_trust` (`unknown` default, `operator` to treat exported parameters as operator-trusted, or `untrusted`); a guard between source and sink whose function is not declared as a sanitizer is `unresolved` with reason `unmodelled-guard` (confidence medium, kept by strict) and the sink demands a declared sanitizer (`--taint-extra`) to be refuted; the untrusted-vs-operator split in taint.json is a policy, not a fact; `--taint report` lowers confidence only and does NOT lower severity, so the --fail-on gate still reads severity; `--taint off` is the read-only preview; a rule that is not a sink is never pruned",
     ],
     [
       "Scoring and suppression", "severity, confidence and the CWE/OWASP mapping from the pack",
-      "a severity and its CWE/OWASP mapping are the PACK's claims, not a measured risk; in the default run (`--taint strict`) the Confidence column IS the taint verdict: `high` confirmed (or not a sink), `medium` unresolved (kept), `low` refuted (refuted flows are pruned from findings); in a `--taint off` run the column is the analyzer's structural baseline and is NOT a taint confirmation -- with `--taint report` a refuted flow is downgraded to low, an unresolved flow is medium, and high then means 'not refuted', not 'confirmed'; an inline `sast-ignore` / `sast-ignore-next-line [ids] [-- reason]` directive suppresses matching hits, the suppressed hits are counted and listed in section 6.2, and a directive that names an unknown rule id raises a warning and is ignored",
+      "a severity and its CWE/OWASP mapping are the PACK's claims, not a measured risk; the Confidence column is the numeric confidence (`high` / `medium` / `low`) and the Verdict column is the taint verdict (`confirmed` / `unresolved` / `sanitized` / `no-source` / `not-applicable`), so an unresolved flow reads as `unresolved` even when its severity and its confidence are both `medium`; in the default run (`--taint strict`) `high` confidence is confirmed (or not a sink), `medium` is unresolved (kept), `low` is refuted (refuted flows are pruned from findings); in a `--taint off` run the confidence column is the analyzer's structural baseline and is NOT a taint confirmation -- with `--taint report` a refuted flow is downgraded to low, an unresolved flow is medium, and high then means 'not refuted', not 'confirmed'; an inline `sast-ignore` / `sast-ignore-next-line [ids] [-- reason]` directive suppresses matching hits, the suppressed hits are counted and listed in section 6.2, and a directive that names an unknown rule id raises a warning and is ignored",
     ],
     [
-      "Fingerprints", "SHA-256 over the rule id and the normalized snippet", "the same rule on the same normalized snippet has the same fingerprint in every run and on every machine; a formatting-only edit does not change it, and a baseline report matches on it",
+      "Fingerprints", "SHA-256 over the rule id and the normalized snippet", "the same rule on the same normalized snippet has the same fingerprint in every run and on every machine; a formatting-only edit does not change it, and a baseline report matches on `(path, fingerprint)`, so the same snippet in two different files cannot suppress the other (a minimal baseline entry with no `primary.path` keeps the fingerprint-only meaning)",
     ],
   ]
 }
@@ -385,9 +385,9 @@ fn method_rows() -> Array[Array[String]] {
 /// baseline -- no taint analysis ran, so `high` is NOT a taint confirmation.
 fn confidence_note(ctx : ReportContext) -> String {
   if ctx.taint_mode == "off" {
-    "_Confidence is the analyzer's structural baseline. Taint analysis did not run (`Taint mode: off`); the taint verdict is previewed read-only (when a manifest is available) for the confidence summary and the refuted audit list, but it does not downgrade this column: `high` means the rule matched and nothing refuted it -- not that a taint flow was traced. Pass `--taint report` to have the taint verdict annotate this column (`confirmed` high, `unresolved` medium, refuted low), or `--taint strict` (the default) to drop the flows it refutes (`sanitized` / `no source` / `operator-trust`; `unresolved` is kept)._"
+    "_Confidence is the analyzer's structural baseline. Taint analysis did not run (`Taint mode: off`); the taint verdict is previewed read-only (when a manifest is available) for the confidence summary, the Verdict column and the refuted audit list, but it does not downgrade this column: `high` means the rule matched and nothing refuted it -- not that a taint flow was traced. Pass `--taint report` to have the taint verdict annotate this column (`confirmed` high, `unresolved` medium, refuted low), or `--taint strict` (the default) to drop the flows it refutes (`sanitized` / `no source` / `operator-trust`; `unresolved` is kept)._"
   } else {
-    "_Confidence is the taint verdict: `low` means the analysis refuted the flow (`sanitized` / `no source` / `operator-trust`); `medium` means `unresolved` -- an exported function's parameter reaches an untrusted-only sink and the file has no untrusted source, or a guard between source and sink is not declared as a sanitizer (`unmodelled-guard`), kept by `--taint strict`; `high` means confirmed, or a rule the analysis has no opinion about. Function parameters are treated as taint sources (conservative): a sink receiving a parameter (`eval(x)`) stays high unless a sanitizer neutralizes it, and a declared sanitizer (`--taint-extra`) refutes it. `--taint report` lowers confidence only and does NOT lower severity, so the `--fail-on` gate still reads severity; `--taint strict` prunes refuted hits (it keeps unresolved ones)._"
+    "_Confidence is the taint verdict: `low` means the analysis refuted the flow (`sanitized` / `no source` / `operator-trust`); `medium` means `unresolved` -- an exported function's parameter reaches an untrusted-only sink and the file has no untrusted source, or a guard between source and sink is not declared as a sanitizer (`unmodelled-guard`), kept by `--taint strict`; `high` means confirmed, or a rule the analysis has no opinion about. The Verdict column spells the same verdict as a word (`confirmed`, `unresolved`, `sanitized`, `no-source`, `not-applicable`), so an unresolved flow is not read as a medium severity. Function parameters are treated as taint sources (conservative): a sink receiving a parameter (`eval(x)`) stays high unless a sanitizer neutralizes it, and a declared sanitizer (`--taint-extra`) refutes it. A language block may set `exported_param_trust` (`unknown` default, `operator`, or `untrusted`) to declare what an exported function's caller may pass; `--taint report` lowers confidence only and does NOT lower severity, so the `--fail-on` gate still reads severity; `--taint strict` prunes refuted hits (it keeps unresolved ones)._"
   }
 }
 
@@ -421,6 +421,46 @@ pub fn render_markdown(
 
   // ---- 1. acquisition ----------------------------------------------------
   out.push("## 1. Acquisition and version pinning")
+  out.push("")
+  // The ANALYZER and the TARGET are two different things and pin differently:
+  // `moonx riantr/LunaShield@latest .` resolves the analyzer before this
+  // process starts, while the target `.` is a local path with no version.
+  // Two tables say which is which; a single table made the target's
+  // "(none)" read like the analyzer's version was unknown.
+  out.push("### 1.1 Analyzer and invocation")
+  out.push("")
+  out.push(md_row(["Item", "Value"]))
+  out.push(md_row(["---", "---"]))
+  out.push(md_row(["Analyzer", PRODUCT_NAME + " " + ANALYZER_VERSION]))
+  out.push(
+    md_row([
+      "Invocation",
+      if ctx.invocation.length() > 0 {
+        "`" + md_cell(ctx.invocation) + "`"
+      } else {
+        "(not recorded)"
+      },
+    ]),
+  )
+  out.push(md_row(["Rule pack", md_cell(ctx.rule_pack)]))
+  out.push(
+    md_row([
+      "Rule pack SHA-256",
+      if ctx.rules_sha256.length() > 0 {
+        "`" + md_cell(ctx.rules_sha256) + "`"
+      } else {
+        "(unknown)"
+      },
+    ]),
+  )
+  out.push(md_row(["Rules enabled", ctx.rule_count.to_string()]))
+  out.push(md_row(["Taint mode", md_cell(ctx.taint_mode)]))
+  out.push("")
+  out.push(
+    "_A launcher such as `moonx` resolves the analyzer coordinate (`riantr/LunaShield@latest`) before the scanner process starts; this table records the analyzer version that actually ran and the argv the scanner received. `--source` payloads are masked as `<path>=<source>`._",
+  )
+  out.push("")
+  out.push("### 1.2 Target")
   out.push("")
   out.push(md_row(["Item", "Value"]))
   out.push(md_row(["---", "---"]))
@@ -456,20 +496,6 @@ pub fn render_markdown(
       },
     ]),
   )
-  out.push(md_row(["Rule pack", md_cell(ctx.rule_pack)]))
-  out.push(
-    md_row([
-      "Rule pack SHA-256",
-      if ctx.rules_sha256.length() > 0 {
-        "`" + md_cell(ctx.rules_sha256) + "`"
-      } else {
-        "(unknown)"
-      },
-    ]),
-  )
-  out.push(md_row(["Rules enabled", ctx.rule_count.to_string()]))
-  out.push(md_row(["Taint mode", md_cell(ctx.taint_mode)]))
-  out.push(md_row(["Analyzer", PRODUCT_NAME + " " + ANALYZER_VERSION]))
   out.push("")
 
   // ---- 2. ingestion ------------------------------------------------------
@@ -600,17 +626,20 @@ pub fn render_markdown(
   } else {
     out.push(
       md_row([
-        "Rule", "Severity", "Confidence", "CWE", "OWASP", "Location", "Message",
-        "Snippet",
+        "Rule", "Severity", "Confidence", "Verdict", "CWE", "OWASP", "Location",
+        "Message", "Snippet",
       ]),
     )
-    out.push(md_row(["---", "---", "---", "---", "---", "---", "---", "---"]))
+    out.push(
+      md_row(["---", "---", "---", "---", "---", "---", "---", "---", "---"]),
+    )
     for f in result.findings {
       out.push(
         md_row([
           "`" + md_cell(f.rule_id) + "`",
           md_cell(@core.severity_name(f.severity)),
           md_cell(confidence_name(f.confidence)),
+          md_cell(@core.verdict_name(f.taint_verdict)),
           md_cell(cwe_list(f.cwe)),
           md_cell(owasp_list(f.owasp)),
           "`" +
@@ -628,12 +657,40 @@ pub fn render_markdown(
       )
     }
     out.push("")
+    let mut test_findings = 0
+    for f in result.findings {
+      if @core.is_test_path(f.primary.path) {
+        test_findings += 1
+      }
+    }
+    if test_findings > 0 {
+      out.push(
+        "_" +
+        test_findings.to_string() +
+        " of these findings are in test paths (test code or fixtures)._",
+      )
+      out.push("")
+    }
     out.push(confidence_note(ctx))
     out.push("")
   }
   // ---- 6.1 the refuted audit list ---------------------------------------
   out.push("### 6.1 Refuted findings")
   out.push("")
+  let mut test_refuted = 0
+  for r in result.refuted_findings {
+    if @core.is_test_path(r.primary.path) {
+      test_refuted += 1
+    }
+  }
+  if test_refuted > 0 {
+    out.push(
+      "_" +
+      test_refuted.to_string() +
+      " of the refuted hit(s) are in test paths (test code or fixtures); they are background, not production evidence._",
+    )
+    out.push("")
+  }
   if result.refuted_findings.length() == 0 {
     out.push("_No findings were refuted._")
     out.push("")
@@ -763,7 +820,11 @@ pub fn render_markdown(
         None => ()
       }
     }
+    let mut has_test_file = false
     for reason in reasons {
+      if reason == "test-file" {
+        has_test_file = true
+      }
       let list = match examples.get(reason) {
         Some(l) => l
         None => []
@@ -778,6 +839,12 @@ pub fn render_markdown(
             "-"
           },
         ]),
+      )
+    }
+    if has_test_file {
+      out.push("")
+      out.push(
+        "_Test paths were skipped as `test-file`; pass `--include-tests` to scan them._",
       )
     }
     // The reason table says HOW MANY files were skipped. This one says WHAT
@@ -830,6 +897,10 @@ pub fn render_markdown(
   out.push("```text")
   out.push(ctx.reproduce)
   out.push("```")
+  out.push("")
+  out.push(
+    "_The command carries the analysis parameters that were in effect and the actual output directory when the run named one. Without `--out`, the Markdown report is written to the current directory when that directory is outside the scanned tree, otherwise to the system temporary directory (a backend with no filesystem writes it to stdout)._",
+  )
   out.push("")
   out.join("\n")
 }

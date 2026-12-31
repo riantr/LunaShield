@@ -69,6 +69,59 @@ test "decl: a function name matching an identifier source does not anchor the fi
 }
 
 ///|
+/// A CALL to a function whose name matches an identifier source is not a
+/// source either: the callee is a function the program calls, not a value
+/// that enters it.
+///
+/// MEASURED on riantr/moonbit_causalnex (2026-12-15): `dispatch` calls
+/// `cmd_learn(selected.1)` / `cmd_infer(selected.1)`; the `cmd_learn` callee
+/// matched the MoonBit `var_cmd` source, anchored the file, and the private
+/// `emit(text, path)` parameter was promoted to untrusted -- confirming
+/// `@fs.write_string_to_file(target, text)` at run.mbt:220. The same shape
+/// with the helper named `learn` is refuted as operator-trust.
+test "decl: a call to a cmd-named function does not anchor the file" {
+  let text = "fn cmd_learn(n : Int) -> Int {\n  n\n}\n\nfn emit(path : String) -> Unit {\n  @fs.read_file_to_string(path)\n}\n\nfn dispatch(n : Int) -> Int {\n  cmd_learn(n)\n}\n"
+  let parsed = trust_parsed("moonbit", text, "a.mbt")
+  let result = @taint.analyze_with_spec(
+    parsed,
+    decl_hit(decl_offset_of(text, "@fs"), "path"),
+    decl_spec(),
+  )
+  assert_eq(result.verdict, @core.NoSource)
+  assert_eq(result.reason, @taint.REASON_OPERATOR_TRUST)
+}
+
+///|
+/// Skipping the callee does not skip an ARGUMENT that is a real source: a
+/// local binding named `cmd` passed to a `cmd_learn(cmd)` call still reaches
+/// the sink and still confirms it.
+test "decl: a callee named like a source does not hide an argument source" {
+  let text = "fn cmd_learn(n : String) -> String {\n  n\n}\n\nfn main {\n  let cmd = \"x\"\n  @fs.read_file_to_string(cmd_learn(cmd))\n}\n"
+  let parsed = trust_parsed("moonbit", text, "a.mbt")
+  let result = @taint.analyze_with_spec(
+    parsed,
+    decl_hit(decl_offset_of(text, "@fs"), "cmd_learn(cmd)"),
+    decl_spec(),
+  )
+  assert_eq(result.verdict, @core.Confirmed)
+}
+
+///|
+/// A getter whose callee name ENDS with the source needle still counts: the
+/// `var_user_path` rule is for `get_user_path()` accessors, and the probe
+/// corpus has C/Python getter cases that must stay confirmed.
+test "decl: a getter callee ending with the source needle is still a source" {
+  let text = "fn get_user_path() -> String {\n  \"x\"\n}\n\nfn main {\n  let p = get_user_path()\n  @fs.read_file_to_string(p)\n}\n"
+  let parsed = trust_parsed("moonbit", text, "a.mbt")
+  let result = @taint.analyze_with_spec(
+    parsed,
+    decl_hit(decl_offset_of(text, "@fs"), "p"),
+    decl_spec(),
+  )
+  assert_eq(result.verdict, @core.Confirmed)
+}
+
+///|
 /// The other half: a real value named `user_path` in the same shape still
 /// anchors the file and still confirms the sink -- the filter skips the
 /// declaration's name and nothing else.

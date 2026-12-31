@@ -42,7 +42,7 @@ fn sample_result() -> @core.ScanResult {
 ///|
 test "console: summary and finding lines are stable" {
   let text = @report.render_console(sample_result())
-  assert_true(text.has_prefix("LunaShield 0.4.17\n"))
+  assert_true(text.has_prefix("LunaShield 0.4.18\n"))
   assert_true(
     text.contains("files: 2 scanned, 1 skipped, 3 raw hits, 42 bytes\n"),
   )
@@ -69,7 +69,7 @@ test "json: fixed key order, lowercase severity, no timestamps" {
   let text = @report.render_json(sample_result())
   assert_true(
     text.has_prefix(
-      "{\"version\":\"0.4.17\",\"taint_mode\":\"off\",\"rules_sha256\":\"\",\"rules_count\":0,\"target_version\":\"\",\"gate\":{",
+      "{\"version\":\"0.4.18\",\"taint_mode\":\"off\",\"rules_sha256\":\"\",\"rules_count\":0,\"target_version\":\"\",\"gate\":{",
     ),
   )
   assert_true(
@@ -226,7 +226,7 @@ test "console: skipped reasons and unregistered extensions are grouped and sorte
   // extensionless file both become (none); case is lowered.
   assert_true(
     text.contains(
-      "unregistered_by_extension: (none) 2, js 2, ps1 2, md 1, pkg 1\n",
+      "unregistered_by_extension: (none) 2, js 2, ps1 2, md 1, pkg 1 (pass --list-skipped to list them)\n",
     ),
   )
   // Default console does NOT list the skipped paths.
@@ -381,9 +381,7 @@ test "console: confidence buckets, pruned count, baseline suppressed and refuted
   assert_true(
     text.contains("confidence: 1 confirmed, 1 refuted, 0 unverified\n"),
   )
-  assert_true(
-    text.contains("refuted_pruned: 1 (pass --show-refuted to list them)\n"),
-  )
+  assert_true(text.contains("refuted_pruned: 1\n"))
   assert_true(text.contains("baseline_suppressed: 3\n"))
   // Non-default confidence is spelled out; high confidence is not.
   assert_true(
@@ -407,10 +405,16 @@ test "console: confidence buckets, pruned count, baseline suppressed and refuted
       "note: 1 finding(s) are refuted by --taint strict (confidence: low); rerun with --taint strict to see the confirmed set",
     ),
   )
-  // Without --show-refuted the detail lines are absent but the note remains.
+  // Without --show-refuted the detail lines are absent, a compact pruned
+  // summary is shown by default, and the note remains.
   let plain = @report.render_console(result)
   assert_true(!plain.contains("refuted: c.py"))
   assert_true(plain.contains("refuted_pruned: 1"))
+  assert_true(
+    plain.contains(
+      "refuted_hit: c.py:3:1 PY003 [high] (pruned; reason: no-source)",
+    ),
+  )
   assert_true(plain.contains("note: 1 finding(s) are refuted"))
   // JSON stats layer the same buckets and the audit list.
   let json = @report.render_json(result)
@@ -603,4 +607,168 @@ test "suppressed: console, JSON and Markdown carry the audit record" {
   assert_true(md.contains("| Suppressed by directive | 1 |"))
   assert_true(md.contains("### 6.2 Suppressed findings"))
   assert_true(md.contains("| `JS001` | high | `a.js:2:1` |"))
+}
+
+///|
+/// Hits that sit in test code or fixtures are summarised separately in the
+/// console and in Markdown, so a scan made with `--include-tests` cannot be
+/// read as "the test helper is a production sink".
+test "test paths: console and Markdown summarise test-path findings and refuted hits" {
+  let prod : @core.Finding = {
+    rule_id: "MB012",
+    severity: @core.High,
+    confidence: @core.High,
+    cwe: [],
+    owasp: [],
+    primary: { path: "src/cli.mbt", line: 1, column: 1, byte_offset: 0, },
+    related: [],
+    message: "prod sink",
+    snippet: "write",
+    fingerprint: "f1",
+    baseline_state: @core.NotCompared,
+    taint_verdict: @core.Confirmed,
+    taint_reason: "confirmed",
+    taint_detail: "",
+  }
+  let in_test : @core.Finding = {
+    ..prod,
+    primary: { path: "src/cli_test.mbt", line: 2, column: 1, byte_offset: 0, },
+    fingerprint: "f2",
+  }
+  let refuted_test : @core.RefutedFinding = {
+    rule_id: "MB002",
+    severity: @core.Medium,
+    confidence: @core.Low,
+    trust: "operator",
+    reason: "operator-trust",
+    primary: { path: "tests/helper.mbt", line: 3, column: 1, byte_offset: 0, },
+    message: "test helper sink",
+    snippet: "read",
+    fingerprint: "f3",
+    detail: "only the operator's value reaches the sink",
+    pruned: true,
+  }
+  let refuted_prod : @core.RefutedFinding = {
+    ..refuted_test,
+    primary: { path: "src/cli.mbt", line: 4, column: 1, byte_offset: 0, },
+    fingerprint: "f4",
+  }
+  let result : @core.ScanResult = {
+    findings: [prod, in_test],
+    warnings: [],
+    skipped_files: [],
+    stats: {
+      files_scanned: 2,
+      files_skipped: 0,
+      bytes_scanned: 10,
+      raw_hits: 4,
+      duration_ms: 0,
+    },
+    refuted_findings: [refuted_test, refuted_prod],
+    suppressed_findings: [],
+    baseline_suppressed: 0,
+  }
+  let console = @report.render_console(result)
+  assert_true(
+    console.contains(
+      "test_paths: 1 findings, 1 refuted (hits in test code or fixtures; refuted test hits are background only)\n",
+    ),
+  )
+  // A production-only result carries no test_paths line.
+  let prod_only : @core.ScanResult = {
+    ..result,
+    findings: [prod],
+    refuted_findings: [refuted_prod],
+  }
+  assert_true(!@report.render_console(prod_only).contains("test_paths:"))
+  let md = @report.render_markdown(result, @report.empty_context())
+  assert_true(md.contains("1 of these findings are in test paths"))
+  assert_true(md.contains("1 of the refuted hit(s) are in test paths"))
+  let md_prod = @report.render_markdown(prod_only, @report.empty_context())
+  assert_true(!md_prod.contains("in test paths"))
+}
+
+///|
+test "console: skipped test paths point at --include-tests" {
+  let result : @core.ScanResult = {
+    findings: [],
+    warnings: [],
+    skipped_files: ["tests/a_test.js (test-file)", "src/b.js (test-file)"],
+    stats: {
+      files_scanned: 0,
+      files_skipped: 2,
+      bytes_scanned: 0,
+      raw_hits: 0,
+      duration_ms: 0,
+    },
+    refuted_findings: [],
+    suppressed_findings: [],
+    baseline_suppressed: 0,
+  }
+  let text = @report.render_console(result)
+  assert_true(
+    text.contains(
+      "skipped_by_reason: test-file 2 (pass --include-tests to scan test paths)\n",
+    ),
+  )
+}
+
+///|
+test "console: default refuted summary is capped and keeps the detail opt-in" {
+  let base : @core.RefutedFinding = {
+    rule_id: "JS001",
+    severity: @core.High,
+    confidence: @core.Low,
+    trust: "none",
+    reason: "no-source",
+    primary: { path: "x0.js", line: 1, column: 1, byte_offset: 0, },
+    message: "m",
+    snippet: "eval",
+    fingerprint: "f0",
+    detail: "no source reaches the sink",
+    pruned: true,
+  }
+  let refuted : Array[@core.RefutedFinding] = []
+  for i in 0..<6 {
+    refuted.push({
+      ..base,
+      primary: {
+        path: "x" + i.to_string() + ".js",
+        line: 1,
+        column: 1,
+        byte_offset: 0,
+      },
+      fingerprint: "f" + i.to_string(),
+    })
+  }
+  let result : @core.ScanResult = {
+    findings: [],
+    warnings: [],
+    skipped_files: [],
+    stats: {
+      files_scanned: 1,
+      files_skipped: 0,
+      bytes_scanned: 10,
+      raw_hits: 6,
+      duration_ms: 0,
+    },
+    refuted_findings: refuted,
+    suppressed_findings: [],
+    baseline_suppressed: 0,
+  }
+  let text = @report.render_console(result)
+  assert_true(text.contains("refuted_pruned: 6\n"))
+  assert_true(text.contains("refuted_hit: x0.js:1:1 JS001 [high]"))
+  assert_true(!text.contains("refuted_hit: x5.js"))
+  assert_true(
+    text.contains(
+      "refuted_hit: ... and 1 more (pass --show-refuted to list them)\n",
+    ),
+  )
+  let detailed = @report.render_console_with(result, {
+    ..@report.empty_context(),
+    show_refuted: true,
+  })
+  assert_true(!detailed.contains("refuted_hit:"))
+  assert_true(detailed.contains("refuted: x5.js:1:1 JS001"))
 }

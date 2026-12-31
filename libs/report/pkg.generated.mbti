@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub const ANALYZER_VERSION : String = "0.4.17"
+pub const ANALYZER_VERSION : String = "0.4.18"
 
 pub const INLINE_PINNING : String = "inline sources; no version to pin"
 
@@ -181,6 +181,7 @@ pub(all) struct ReportContext {
   gate_findings : Int32
   gate_fired : Bool
   reproduce : String
+  invocation : String
   list_skipped : Bool
   show_refuted : Bool
 }

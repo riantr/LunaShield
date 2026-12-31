@@ -1,10 +1,11 @@
 // P2-S5: baseline comparison.
 //
 // A baseline is the JSON report emitted by an earlier `--format json` scan.
-// Comparison is by finding fingerprint (rule id + normalized snippet), not by
-// line number, so pure code movement does not show up as a new finding. The
-// report DTO is unchanged: baseline state only exists in the in-memory model
-// and in SARIF results.
+// Comparison is by finding location key `(primary.path, fingerprint)`: the
+// fingerprint is rule id + normalized snippet (so line movement does not make
+// a finding new), and the path keeps two identical snippets in two different
+// files from suppressing each other. The report DTO is unchanged: baseline
+// state only exists in the in-memory model and in SARIF results.
 
 ///|
 pub fn baseline_state_name(state : BaselineState) -> String {
@@ -16,8 +17,21 @@ pub fn baseline_state_name(state : BaselineState) -> String {
 }
 
 ///|
-/// Read the fingerprints from a JSON report. `None` means the input is not a
-/// report (or is malformed), which the CLI turns into an argument error.
+/// The baseline key: the file path and the fingerprint, joined with NUL (a
+/// byte that cannot occur in a path). A finding in `a.mbt` and the SAME
+/// snippet in `b.mbt` are two different findings, and one must not suppress
+/// the other.
+fn baseline_key(path : String, fingerprint : String) -> String {
+  path + "\u{0}" + fingerprint
+}
+
+///|
+/// Read the keys from a JSON report. `None` means the input is not a report
+/// (or is malformed), which the CLI turns into an argument error.
+///
+/// An entry WITH `primary.path` is keyed by `(path, fingerprint)`. A minimal
+/// entry without a path keeps the old fingerprint-only meaning and is stored
+/// under the wildcard path `*`, so a hand-written baseline still works.
 pub fn parse_baseline_fingerprints(text : String) -> Map[String, Bool]? {
   let json = @json.parse(text) catch { _ => return None }
   guard json is @json.Object(obj) else { return None }
@@ -28,8 +42,17 @@ pub fn parse_baseline_fingerprints(text : String) -> Map[String, Bool]? {
   let known : Map[String, Bool] = Map([])
   for entry in findings {
     guard entry is @json.Object(finding) else { continue }
+    let mut path = "*"
+    match finding.get("primary") {
+      Some(@json.Object(primary)) =>
+        match primary.get("path") {
+          Some(@json.String(p)) => path = p
+          _ => ()
+        }
+      _ => ()
+    }
     match finding.get("fingerprint") {
-      Some(@json.String(fp)) => known.set(fp, true)
+      Some(@json.String(fp)) => known.set(baseline_key(path, fp), true)
       _ => ()
     }
   }
@@ -45,9 +68,13 @@ pub fn mark_baseline(
 ) -> ScanResult {
   let findings : Array[Finding] = []
   for f in result.findings {
-    let state = match known.get(f.fingerprint) {
+    let state = match known.get(baseline_key(f.primary.path, f.fingerprint)) {
       Some(_) => Unchanged
-      None => New
+      None =>
+        match known.get(baseline_key("*", f.fingerprint)) {
+          Some(_) => Unchanged
+          None => New
+        }
     }
     findings.push({ ..f, baseline_state: state, })
   }

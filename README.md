@@ -82,10 +82,10 @@ that says whether the build should be blocked.
 
   | Backend | `moon check` | `moon test` | What it can do |
   |---|---|---|---|
-  | `native` | 329 warnings / **0 errors** | **461 / 461** | everything: directory scans, `moon fetch`, report files |
-  | `wasm` | 329 warnings / **0 errors** | **461 / 461** | everything, and this is the artifact the registry serves |
-  | `js` | 11 warnings / **0 errors** | **375 / 375** | inline sources only (`--source`) |
-  | `wasm-gc` | 10 warnings / **0 errors** | **374 / 374** | inline sources only (`--source`) |
+  | `native` | 329 warnings / **0 errors** | **479 / 479** | everything: directory scans, `moon fetch`, report files |
+  | `wasm` | 329 warnings / **0 errors** | **479 / 479** | everything, and this is the artifact the registry serves |
+  | `js` | 11 warnings / **0 errors** | **392 / 392** | inline sources only (`--source`) |
+  | `wasm-gc` | 10 warnings / **0 errors** | **391 / 391** | inline sources only (`--source`) |
 
   The difference comes from **upstream**: `moonbitlang/core/async/fs` and
   `.../process` exist on `native` and `wasm` only (the toolchain declares
@@ -306,11 +306,11 @@ that says whether the build should be blocked.
   | Format | Artifact | What it is for |
   |---|---|---|
   | `console` | stdout | human reading, with `file:line:col` |
-  | `json` | `LunaShield-0.4.17-findings.json` | machines, with fingerprints |
-  | `junit` | `LunaShield-0.4.17-junit.xml` | CI test reports |
-  | `sarif` | `LunaShield-0.4.17-findings.sarif` | SARIF 2.1.0, with `partialFingerprints` |
-  | `html` | `LunaShield-0.4.17-findings.html` | a single-file page |
-  | `markdown` | `LunaShield-0.4.17-findings.md` | **one Markdown report with Mermaid diagrams**: numbered sections, tables, diagrams |
+  | `json` | `LunaShield-0.4.18-findings.json` | machines, with fingerprints |
+  | `junit` | `LunaShield-0.4.18-junit.xml` | CI test reports |
+  | `sarif` | `LunaShield-0.4.18-findings.sarif` | SARIF 2.1.0, with `partialFingerprints` |
+  | `html` | `LunaShield-0.4.18-findings.html` | a single-file page |
+  | `markdown` | `LunaShield-0.4.18-findings.md` | **one Markdown report with Mermaid diagrams**: numbered sections, tables, diagrams |
 
   Every report file name carries the **tool name and the analyzer version**:
   `LunaShield-<version>-findings.<ext>` and `LunaShield-<version>-junit.xml`.
@@ -324,23 +324,23 @@ that says whether the build should be blocked.
   findings), with all six formats produced in one run from the **module
   root** (`scan tests/fixtures --format
   console,json,junit,sarif,html,markdown --out out`):
-  `LunaShield-0.4.17-findings.json` 34,554 B,
-  `LunaShield-0.4.17-findings.sarif` 38,762 B,
-  `LunaShield-0.4.17-findings.md` 26,205 B,
-  `LunaShield-0.4.17-junit.xml` 16,271 B,
-  `LunaShield-0.4.17-findings.html` 10,909 B.
+  `LunaShield-0.4.18-findings.json` 43,055 B,
+  `LunaShield-0.4.18-findings.sarif` 38,762 B,
+  `LunaShield-0.4.18-findings.md` 30,544 B,
+  `LunaShield-0.4.18-junit.xml` 16,271 B,
+  `LunaShield-0.4.18-findings.html` 10,909 B.
 
   Four of those five sizes are a property of the **tree**.
-  `LunaShield-0.4.17-findings.md` is not: it prints the target in its title,
+  `LunaShield-0.4.18-findings.md` is not: it prints the target in its title,
   in §1 and in §10, so its byte count follows the length of the path it was
   given — the same tree scanned under an **absolute** path yields a larger
-  `LunaShield-0.4.17-findings.md` (**26,358 B**, measured) and the **same**
+  `LunaShield-0.4.18-findings.md` (**30,697 B**, measured) and the **same**
   other four. The size above is the one for the **relative** target of the
   example.
 
 * The Markdown report
 
-  `--format markdown` produces **one** Markdown file (`LunaShield-0.4.17-findings.md`), with the
+  `--format markdown` produces **one** Markdown file (`LunaShield-0.4.18-findings.md`), with the
   same shape as `riantr/LunaFlow`'s: numbered sections state the facts, tables
   give the numbers, Mermaid diagrams give the structure. It is part of the
   **default format set** and it is **always a file** — a diagram is worth
@@ -355,7 +355,7 @@ that says whether the build should be blocked.
   when it is inside — under a directory named after the tree — with stdout
   saying where it went and why. An **inline `--source` scan** has no scanned
   tree to protect, but it still does not write into the caller's working
-  directory by default: it goes to `lunashield/inline/LunaShield-0.4.17-findings.md` under the
+  directory by default: it goes to `lunashield/inline/LunaShield-0.4.18-findings.md` under the
   system temporary directory and says so. MEASURED (2026-12-13) on a one-file
   tree, the same command run twice, and on an inline source:
 
@@ -363,23 +363,23 @@ that says whether the build should be blocked.
   # the current directory is OUTSIDE the tree that is scanned
   $ scan tree
   ...
-  report: ./LunaShield-0.4.17-findings.md
+  report: ./LunaShield-0.4.18-findings.md
 
   # the current directory IS the tree that is scanned
   $ scan .
   ...
-  report: C:\Users\<you>\AppData\Local\Temp/lunashield/tree/LunaShield-0.4.17-findings.md
+  report: C:\Users\<you>\AppData\Local\Temp/lunashield/tree/LunaShield-0.4.18-findings.md
   note: the report was not written into the scanned tree; pass --out <dir> to choose the place
 
   # an inline --source scan (no target, no scanned tree)
   $ scan --source 'a.js=eval(userInput);' --format console,markdown --fail-on never
   ...
-  report: C:\Users\<you>\AppData\Local\Temp/lunashield/inline/LunaShield-0.4.17-findings.md
+  report: C:\Users\<you>\AppData\Local\Temp/lunashield/inline/LunaShield-0.4.18-findings.md
   note: the report was written to the temporary directory instead of the current directory; pass --out <dir> to choose the place
   ```
 
   After all three runs the scanned directory and the caller's working
-  directory held **no** `LunaShield-0.4.17-findings.md`. `--out <dir>` is how you name the place,
+  directory held **no** `LunaShield-0.4.18-findings.md`. `--out <dir>` is how you name the place,
   and it is obeyed as given, without the tree test. If the environment names
   no temporary directory at all, the report goes to **stdout** with a note
   saying so rather than into the tree or cwd — the tree is the one place it
@@ -390,16 +390,16 @@ that says whether the build should be blocked.
 
   ```sh
   $ scan riantr/moonbit_markdown@0.1.4
-  LunaShield 0.4.17
+  LunaShield 0.4.18
   files: 52 scanned, 21 skipped, 11 raw hits, 555516 bytes
   rules: 88 enabled
-  skipped_by_reason: unregistered-language 17, test-file 4
-  unregistered_by_extension: mbti 6, pkg 6, md 2, (none) 1, mmd 1, mod 1
+  skipped_by_reason: unregistered-language 10, project-metadata 7, test-file 4 (pass --include-tests to scan test paths)
+  unregistered_by_extension: mbti 6, md 2, (none) 1, mmd 1 (pass --list-skipped to list them)
   findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
   funnel: 11 raw hits -> 4 refuted pruned -> 1 findings
   confidence: 1 confirmed, 0 refuted, 0 unverified
   ...
-  report: ./LunaShield-0.4.17-findings.md
+  report: ./LunaShield-0.4.18-findings.md
   ```
 
   Ten sections: acquisition and version pinning / ingestion statistics / the
@@ -407,9 +407,11 @@ that says whether the build should be blocked.
   the rules that fired / the skipped files / method summary / reproduction
   command. The skipped-files section carries a second table under it,
   **8.1**, that breaks the `unregistered-language` group down **by
-  extension** — one number of skips cannot be read, and a tree's own
-  `moon.pkg` files are not the same kind of skip as a source file in a
-  language the scanner does not know. Three diagrams inside:
+  extension** — one number of skips cannot be read. A MoonBit module's own
+  manifests (`moon.mod`, `moon.pkg`, `moon.work`) are **not** in that group:
+  they are skipped with the stable reason `project-metadata`, because a build
+  manifest is not a source file in a language the scanner does not know.
+  Three diagrams inside:
 
   ```mermaid
   flowchart LR
@@ -461,8 +463,14 @@ that says whether the build should be blocked.
     trip a `--fail-on high` run in that mode; the gate line then also names
     how many, e.g.
     `gate: 1 finding >= high (--fail-on high; 0 confirmed + 1 unverified; 1 refuted (severity unchanged -- use --taint strict to prune)) -> exit 1`.
-    The default mode is `--taint strict`, which prunes the refuted hits
-    outright; `--profile ci` additionally requires `--fail-on-confidence high`.
+    When the gate fires and **none** of the gated findings is high
+    confidence (for example an `unresolved-input` flow whose severity is
+    `high` but whose confidence is `medium`), a following `hint:` line names
+    the flag that clears it: `hint: 0 of 1 gated finding is high confidence;
+    rerun with --profile ci (--fail-on-confidence high) to gate on
+    high-confidence findings only`. The default mode is `--taint strict`,
+    which prunes the refuted hits outright; `--profile ci` additionally
+    requires `--fail-on-confidence high`.
     With `--format json` on stdout (and no console format or `--out`) the gate
     line is suppressed so the JSON stays parseable.
   - **Audit fields**: JSON top-level carries `taint_mode`, `rules_sha256`,
@@ -473,19 +481,34 @@ that says whether the build should be blocked.
     `stats.files_fully_parsed` / `stats.files_with_parse_errors` state how many
     scanned files parsed cleanly. A C file whose MCIL front end failed names
     the IR rules it skipped in its warning (`IR rules skipped: C009, C010`).
-    Markdown §1 and §2 carry the same version, rule-pack digest, gate and a
-    §2.1 files-by-language table.
+    Markdown §1.1 names the analyzer version, the received argv (with
+    `--source` payloads masked) and the rule pack/digest/taint mode, while
+    §1.2 names the requested target, resolved version, tree manifest version
+    and pinning strategy; §2 carries the ingestion counts, gate and a §2.1
+    files-by-language table.
   - **Scope of a zero**: the console headline is
     `files: N scanned, M skipped, K raw hits, B bytes` followed by
     `rules: N enabled`, `skipped_by_reason` counts (including `test-file`: test
     code and fixture trees are skipped by default, `--include-tests` scans
-    them) and `confidence: N confirmed, R refuted, U unverified`. When raw
+    them; when `test-file` is present the line ends with `(pass --include-tests
+    to scan test paths)`, and Markdown §8 repeats the hint) and
+    `confidence: N confirmed, R refuted, U unverified`. When raw
     hits, pruning and findings differ the console also prints the funnel
     (`funnel: K raw hits -> P refuted pruned -> F findings`), and when a file
     carried a parse error it prints `parsed: N fully parsed, M with parse
-    errors`. A zero-finding verdict is never a bare zero: it states how much
-    was read, how many rules could apply, and what was skipped. `--self-check`
-    is the runnable positive control for the scanner itself (see
+    errors`. The default console then prints `refuted_pruned: N` followed by
+    up to five compact `refuted_hit: path:line:col RULE [severity] (pruned;
+    reason: <reason>)` lines (and `refuted_hit: ... and N more (pass
+    --show-refuted to list them)` when there are more), so what was excluded
+    is visible without enabling the full audit; `--show-refuted` keeps the
+    complete detailed `refuted:` lines. When the scanned set includes test
+    paths (`--include-tests`), the console prints a `test_paths: N findings, R
+    refuted (hits in test code or fixtures; refuted test hits are background
+    only)` line, and the Markdown report marks the test-path rows under §6 and
+    §6.1 with a count, so test evidence is never read as production evidence. A
+    zero-finding verdict is never a bare zero: it states how much was read, how
+    many rules could apply, and what was skipped. `--self-check` is the
+    runnable positive control for the scanner itself (see
     [The self-check](#the-self-check)).
   - **Suppression**: inline directives are `// sast-ignore` (same line) and
     `// sast-ignore-next-line` (next line), optionally scoped by rule ids
@@ -505,6 +528,11 @@ that says whether the build should be blocked.
   - **Baseline**: `--baseline <report.json>` reports only what is new, writes
     `baselineState` into SARIF and prints `baseline_suppressed: N` (console
     and JSON `stats.baseline_suppressed`) when the baseline suppressed hits.
+    Matching is on **`(primary.path, fingerprint)`**: the fingerprint is
+    still `sha256(rule_id + "|" + normalized snippet)` (so a formatting-only or
+    line-move edit is not a new finding), and the path keeps the same snippet
+    in two different files from suppressing each other. A minimal hand-written
+    baseline entry with no `primary.path` keeps the fingerprint-only meaning.
     `--write-baseline <path>` writes this run's JSON report straight to
     `<path>` (creating parent directories) so it can be passed to `--baseline`
     on a later run without a separate `--format json` step; it prints
@@ -519,7 +547,7 @@ that says whether the build should be blocked.
 
   `--taint off|report|strict` — three levels. `taint.json` is a **hand-written**
   specification (format version `1.0.0`, which is a different thing from the
-  package version `0.4.17`) that declares the sources, sinks and propagation
+  package version `0.4.18`) that declares the sources, sinks and propagation
   rules per language.
 
   **The default mode is `strict`**: a hit the analysis **refutes**
@@ -529,13 +557,21 @@ that says whether the build should be blocked.
   are still listed in JSON `refuted_findings` (and Markdown §6.1) with
   location, rule, original confidence, trust (`untrusted` / `operator` /
   `none` / `unknown`) and reason (`no-source` / `operator-trust` /
-  `sanitized`); `--show-refuted` prints the same audit lines on the console.
-  A hit the analysis leaves **unresolved** is `medium` and **kept**, with its
-  reason on the finding line (`(confidence: medium; reason: ...)`) and in
-  JSON `taint_reason` / `taint_detail`: `unresolved-input` (an exported
+  `sanitized`); the console lists a compact summary of up to five
+  `refuted_hit:` lines by default, and `--show-refuted` prints the full audit
+  lines. A hit the analysis leaves **unresolved** is `medium` and **kept**,
+  with its reason on the finding line (`(confidence: medium; reason: ...)`)
+  and in JSON `taint_reason` / `taint_detail`: `unresolved-input` (an exported
   parameter reaches an untrusted-only sink) or `unmodelled-guard` (with a
   following `  hint:` line naming the guard and the annotation that clears
-  it).
+  it). The Markdown findings table carries a **Verdict** column
+  (`confirmed` / `unresolved` / `sanitized` / `no-source` /
+  `not-applicable`) beside Confidence, so an unresolved flow is read as
+  `unresolved` rather than as a `medium` severity. A repository can declare
+  what an exported function's parameter is worth with the optional
+  `exported_param_trust` field on a language block (`unknown` is the
+  conservative default, `operator` treats exported parameters as the
+  operator's own, `untrusted` treats them as attacker-facing).
 
   `--taint off` is the explicit **read-only preview** (findings and
   confidence unchanged): the summary layers `confidence: N confirmed, R
@@ -548,12 +584,15 @@ that says whether the build should be blocked.
 
   **A repository can declare its own taint configuration.** `--taint-extra
   <path>` names a JSON manifest in the same schema as `taint.json` whose
-  sources, sanitizers and sinks are merged over the active manifest
-  (per language; a duplicate name / rule id is replaced by the extra entry).
-  That is how a project declares a guard predicate such as `program_matches`
-  as a sanitizer, or a CLI source as `operator`-trusted, without forking the
-  official pack. The extra file is validated against the rule pack and its
-  bytes join the cache digest.
+  sources, sanitizers, sinks and per-language `exported_param_trust` are
+  merged over the active manifest (per language; a duplicate name / rule id is
+  replaced by the extra entry, and an `exported_param_trust` in the extra
+  overrides the base one). That is how a project declares a guard predicate
+  such as `program_matches` as a sanitizer, a CLI source as `operator`-trusted,
+  or its exported helper parameters as `operator`-trusted (a local tool whose
+  callers pass its own configuration paths), without forking the official pack.
+  The extra file is validated against the rule pack and its bytes join the
+  cache digest.
 
   **Guards are modelled.** When a call that checks the sink's value sits in
   the condition of an `if` whose body leaves the function (`if !guard(x) {
@@ -579,6 +618,18 @@ that says whether the build should be blocked.
   (`MB012`, high) are now **separate rules**: an operator-chosen path read is
   normal CLI behaviour, while an untrusted path reaching a write or remove is
   the high-severity case.
+
+  **A call's callee is only a source when it is a getter.** The identifier
+  source rules match by name (`cmd`, `user_path`, ...); when the matching node
+  is the **callee** of a call, it counts as a source only if its name **ends
+  with** the source word — `get_user_path()` returns a path, while
+  `cmd_learn(...)` or `cmd_infer(...)` is a verb whose name merely contains
+  `cmd` and is not attacker input. MEASURED on `riantr/moonbit_causalnex`:
+  those CLI handlers anchored the whole file as carrying an untrusted source,
+  promoting a private helper's operator-trust parameter to untrusted and
+  confirming the write at `run.mbt:220`; with the callee narrowed, the same
+  write is refuted as `operator-trust` and pruned, and the getter probes in
+  `scripts/qa/taint` stay confirmed.
 
   **Exported functions are not assumed safe.** `--taint strict` prunes only
   flows it **refutes** (`sanitized` / `no-source`). When a sink that requires
@@ -615,19 +666,19 @@ The module is a library plus an executable, so "what you get" is a set of
 
 | You call | You get back | Shape |
 |---|---|---|
-| `scan <target>` | the console report and the Markdown report | stdout + `LunaShield-0.4.17-findings.md` |
-| `scan analyze <target>` | the same scan — the verb is optional | stdout + `LunaShield-0.4.17-findings.md` |
-| `scan --dir <dir>` | the same scan — `--dir` is the other spelling of the target slot | stdout + `LunaShield-0.4.17-findings.md` |
-| `scan --format json` | machine-readable findings with fingerprints | `LunaShield-0.4.17-findings.json` |
-| `scan --format sarif` | SARIF 2.1.0 with `partialFingerprints` | `LunaShield-0.4.17-findings.sarif` |
-| `scan --format junit` | a CI test report | `LunaShield-0.4.17-junit.xml` |
-| `scan --format html` | a single-file page | `LunaShield-0.4.17-findings.html` |
-| `scan --format markdown` | **one Markdown report with Mermaid diagrams** | `LunaShield-0.4.17-findings.md` |
+| `scan <target>` | the console report and the Markdown report | stdout + `LunaShield-0.4.18-findings.md` |
+| `scan analyze <target>` | the same scan — the verb is optional | stdout + `LunaShield-0.4.18-findings.md` |
+| `scan --dir <dir>` | the same scan — `--dir` is the other spelling of the target slot | stdout + `LunaShield-0.4.18-findings.md` |
+| `scan --format json` | machine-readable findings with fingerprints | `LunaShield-0.4.18-findings.json` |
+| `scan --format sarif` | SARIF 2.1.0 with `partialFingerprints` | `LunaShield-0.4.18-findings.sarif` |
+| `scan --format junit` | a CI test report | `LunaShield-0.4.18-junit.xml` |
+| `scan --format html` | a single-file page | `LunaShield-0.4.18-findings.html` |
+| `scan --format markdown` | **one Markdown report with Mermaid diagrams** | `LunaShield-0.4.18-findings.md` |
 | `scan --source <path>=<text>` | the same analysis, with no filesystem at all | stdout |
-| `scan --shard i/n` | the shard's findings; the merged report is byte-identical to a single run | `LunaShield-0.4.17-findings.json` |
+| `scan --shard i/n` | the shard's findings; the merged report is byte-identical to a single run | `LunaShield-0.4.18-findings.json` |
 | `scan --incremental --cache-dir <dir>` | per-file results reused from the cache, so a repeat scan follows the churn and not the size of the tree | cache directory |
 | `scan --baseline <report.json>` | only the findings that are new | `baselineState` in SARIF |
-| `moonx riantr/LunaShield@latest <target>` | the same, from the published wasm artifact | stdout + `LunaShield-0.4.17-findings.md` |
+| `moonx riantr/LunaShield@latest <target>` | the same, from the published wasm artifact | stdout + `LunaShield-0.4.18-findings.md` |
 
 Every one of those is a **pure function or an explicit data value**. There is
 no hidden global state and no network: the same inputs give the same bytes,
@@ -669,14 +720,14 @@ sequenceDiagram
 ### Install it as a dependency of your own project
 
 ```sh
-moon add riantr/LunaShield@0.4.17
+moon add riantr/LunaShield@0.4.18
 ```
 
 `moon.mod` then carries the dependency:
 
 ```toml
 import {
-  "riantr/LunaShield@0.4.17",
+  "riantr/LunaShield@0.4.18",
 }
 ```
 
@@ -752,7 +803,7 @@ moonx riantr/LunaShield@latest <target> [flags]
 ```
 
 **Pin the scanner version when the run has to be reproducible.**
-`moonx riantr/LunaShield@0.4.17 <target>` names the exact artifact;
+`moonx riantr/LunaShield@0.4.18 <target>` names the exact artifact;
 `@latest` is resolved through the registry index at run time, so it can fail
 transiently (and a later release silently changes the rule pack). `@latest`
 stays accepted for convenience, and report §10 names the pinned version that
@@ -788,14 +839,14 @@ moonx riantr/LunaFlow@latest <target> [flags]
 | `--dir <dir>` | a tree to analyse, where it stands. It is the older spelling of the target slot and it takes the same coordinate or path. A target and `--dir` cannot be combined. |
 | `--lang <csv>` | the languages to scan (default: all thirteen). |
 | `--rules <path>` | a rule pack directory or a `rules.json` (default: the rule pack **embedded in the artifact**, so the published WASM module scans without a pack on disk). |
-| `--source <path>=<text>` | scan an inline source; repeatable. A source given this way needs no filesystem, so it works on every backend. With no `--out`, its markdown report goes to the system temporary directory (`lunashield/inline/LunaShield-0.4.17-findings.md`), never into the caller's working directory. |
+| `--source <path>=<text>` | scan an inline source; repeatable. A source given this way needs no filesystem, so it works on every backend. With no `--out`, its markdown report goes to the system temporary directory (`lunashield/inline/LunaShield-0.4.18-findings.md`), never into the caller's working directory. |
 | `--format <csv>` | `console`, `json`, `junit`, `sarif`, `html`, `markdown` (default: `console,markdown`). The markdown report is written as a **FILE**, never to stdout — a diagram is worth nothing in a terminal — except on the backends with no filesystem (`js`, `wasm-gc`) and when no temporary directory exists, where it goes to stdout because there is nowhere else for it to go. |
 | `--out <dir>` | where the reports are written (default: stdout, except the markdown report, which goes to the current directory only when that directory is outside the scanned tree; when it is inside, and always for inline `--source`, it goes to the system's temporary directory — never into the tree or the caller's cwd — and says where). Inside `<dir>` each file is named `LunaShield-<version>-findings.<ext>` (or `LunaShield-<version>-junit.xml`), so the tool name and version are part of the artifact name. |
 | `--fail-on <severity>` | `critical`\|`high`\|`medium`\|`low`\|`info`\|`never` (default: `high`). The scan exits **1** when a finding is at or above it — the one thing the peer tool cannot do, because MoonBit exposes no process-exit entry point there. |
 | `--fail-on-confidence <level>` | `high`\|`medium`\|`low` (default: `low`). When set, the severity gate also requires the finding's confidence to be at or above this level, so a `low`-confidence hit no longer fails the build. |
 | `--profile <name>` | `ci`: sets `--fail-on-confidence high` unless that flag was given explicitly. It does not change `--taint`: the default is already `strict`. |
-| `--show-refuted` | list the refuted findings on the console (`file:line:col`, rule, confidence, trust, reason, pruned/reported). The same audit list is always in JSON `refuted_findings` and Markdown §6.1. |
-| `--list-skipped` | include the complete `skipped_files` list in the console and JSON reports. The default JSON carries only `skipped_by_reason` and `unregistered_by_extension` counts. |
+| `--show-refuted` | list the complete detailed `refuted:` audit lines on the console (`file:line:col`, rule, confidence, trust, reason, pruned/reported). By default the console prints `refuted_pruned: N` plus up to five compact `refuted_hit:` lines (location, rule, severity, reason) so the excluded hits are visible without the full list. The same audit list is always in JSON `refuted_findings` and Markdown §6.1. |
+| `--list-skipped` | include the complete `skipped_files` list in the console and JSON reports. The default JSON carries only `skipped_by_reason` and `unregistered_by_extension` counts; the console's `unregistered_by_extension` line ends with `(pass --list-skipped to list them)`. |
 | `--shard <i>/<n>` | scan only shard `i` of `n`. The merged shard report is byte-identical to a single run. |
 | `--ignore <pattern>` | an extra **operator** ignore pattern (repeatable), gitignore-style, so a directory name is a rule. Matches are reported under the skip reason `excluded-by-operator`, distinct from `.gitignore`/`.sastignore` matches (`ignored`), so an operator workaround cannot be confused with a repository decision. |
 | `--exclude <dir>` | a directory to skip; the other spelling of `--ignore`. Repeatable. The walker **prunes** the directory (it is not entered) and records the directory itself as one `excluded-by-operator` audit entry. |
@@ -805,9 +856,9 @@ moonx riantr/LunaFlow@latest <target> [flags]
 | `--cache-dir <dir>` | where the cache lives (default: `.lunashield-cache`). |
 | `--fast-cache` | trust `(size, mtime)` and skip reading unchanged files (implies `--incremental`; opt-in, mtime is not a content proof). |
 | `--taint <mode>` | `off`\|`report`\|`strict` taint analysis (default: `strict`). `strict` drops only the hits the analysis **refutes** (`sanitized` / `no-source` / `operator-trust`) and keeps `unresolved` hits; `report` annotates the confidence only and does **not** lower severity (so refuted hits still trip the default gate; use `strict` or `--fail-on-confidence high`); `off` is the read-only preview that leaves findings and confidence unchanged. |
-| `--taint-extra <path>` | extra taint manifest in the `taint.json` schema, merged over the active manifest (adds sources / sanitizers / sinks per language; a duplicate name or rule id is replaced). Lets a repository declare its guard functions and trust classes. |
-| `--include-tests` | scan test code and fixture trees too. By default paths under `tests` / `test` / `fixtures` / `__tests__` / `testdata`, and files named `*_test.*` / `*.test.*` / `*.spec.*` / `test_*.*`, are skipped as `test-file`. An explicit single-file target is always scanned. |
-| `--baseline <path>` | a JSON report from an earlier scan; report only the findings that are new. |
+| `--taint-extra <path>` | extra taint manifest in the `taint.json` schema, merged over the active manifest (adds sources / sanitizers / sinks per language; a duplicate name or rule id is replaced, and `exported_param_trust` overrides the base value). Lets a repository declare its guard functions and trust classes, and whether its exported function parameters are `operator`, `untrusted`, or `unknown` (`exported_param_trust`, default `unknown` -> `unresolved`). |
+| `--include-tests` | scan test code and fixture trees too. By default paths under `tests` / `test` / `fixtures` / `__tests__` / `testdata`, and files named `*_test.*` / `*.test.*` / `*.spec.*` / `test_*.*`, are skipped as `test-file`. An explicit single-file target is always scanned. Hits on test paths are summarised by the console `test_paths:` line and the Markdown §6 / §6.1 notes, and refuted test hits are labelled background only. |
+| `--baseline <path>` | a JSON report from an earlier scan; report only the findings that are new. Matching is on `(primary.path, fingerprint)`, so the same snippet in two different files is not suppressed by one entry (a minimal entry with no path still matches by fingerprint alone). |
 | `--write-baseline <path>` | write this run's JSON report to `<path>` (usable as `--baseline` later); prints `baseline: <path>`. |
 | `--self-check` | run the planted positive/negative controls against the embedded rule pack and exit; needs no target and no filesystem, so it works on all four backends. Exit **0** when every positive control fires and every negative control stays silent, exit **3** when a control fails (an internal failure, not a gate hit). Combining it with a target, `--source`, or `--rules` is an argument error (exit 2). |
 | `--help` | print the usage (including `--self-check` and the source-tree gate commands) and exit **0**. |
@@ -824,7 +875,7 @@ scan --source 'app.py=eval(user_input)' --format console
 Measured on the `native` backend:
 
 ```text
-LunaShield 0.4.17
+LunaShield 0.4.18
 files: 1 scanned, 0 skipped, 1 raw hits, 16 bytes
 rules: 88 enabled
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
@@ -849,9 +900,9 @@ the same vocabulary. The table says what is shared and what is not.
 | `--dir <dir>` | the older spelling of the target slot | the same, and it takes the same coordinate or path |
 | `--exclude <dir>` | a directory to skip, repeatable | the same (`--ignore` is the other spelling), reported as `excluded-by-operator` |
 | report title | `# LunaFlow analysis report — <target>` | `# LunaShield security report — <target>` |
-| §1 | Requested coordinate / Resolved version / Pinning strategy / Source root | Requested target / Resolved version / Pinning strategy / Source root |
+| §1 | Requested coordinate / Resolved version / Pinning strategy / Source root | **1.1 Analyzer and invocation** (analyzer version, received argv, rule pack, taint mode) and **1.2 Target** (requested target / resolved version / tree manifest version / pinning strategy / source root) |
 | §9 | `Capability \| Engine \| Precision statement` | the same three columns, one row per capability |
-| §10 | a `text` block with the command that reproduces the run | the same, with the analysis parameters that were in effect |
+| §10 | a `text` block with the command that reproduces the run | the same, with the effective `--taint`, `--fail-on`, `--fail-on-confidence`, other non-default flags, and the actual `--out <dir>` when one was named |
 
 **The differences are deliberate.** Each one is either a place where this tool
 is strictly better, or a place where the two tools measure different things:
@@ -873,7 +924,7 @@ is strictly better, or a place where the two tools measure different things:
   severities, the findings, the rules that fired and the files that were
   skipped. The section numbers and the skeleton around them are the same; the
   middle of the document is not, because the two analyse different things.
-* **The artifacts are named differently** — `LunaShield-0.4.17-findings.md`
+* **The artifacts are named differently** — `LunaShield-0.4.18-findings.md`
   here (the tool name and version are in every report file name), a report
   plus a trace, a findings sidecar and a summary there — and the markdown
   report is always a **file**: a Mermaid diagram is worth nothing in a terminal.
@@ -886,15 +937,19 @@ A registry module:
 
 ```sh
 $ scan riantr/moonbit_markdown@0.1.4 --format console --fail-on never
-LunaShield 0.4.17
+LunaShield 0.4.18
 files: 52 scanned, 21 skipped, 11 raw hits, 555516 bytes
 rules: 88 enabled
-skipped_by_reason: unregistered-language 17, test-file 4
-unregistered_by_extension: mbti 6, pkg 6, md 2, (none) 1, mmd 1, mod 1
+skipped_by_reason: unregistered-language 10, project-metadata 7, test-file 4 (pass --include-tests to scan test paths)
+unregistered_by_extension: mbti 6, md 2, (none) 1, mmd 1 (pass --list-skipped to list them)
 findings: 1 (critical 0, high 1, medium 0, low 0, info 0)
 funnel: 11 raw hits -> 4 refuted pruned -> 1 findings
 confidence: 1 confirmed, 0 refuted, 0 unverified
-refuted_pruned: 4 (pass --show-refuted to list them)
+refuted_pruned: 4
+refuted_hit: src/mdcli/io_native.mbt:65:13 MB002 [medium] (pruned; reason: no-source)
+refuted_hit: src/mdcli/io_native.mbt:92:5 MB012 [high] (pruned; reason: no-source)
+refuted_hit: src/mdcli/io_native.mbt:108:5 MB012 [high] (pruned; reason: no-source)
+refuted_hit: src/mdcli/io_native.mbt:134:13 MB001 [high] (pruned; reason: no-source)
 build_pdf.js:392:36 JS003 [high] DOM XSS via innerHTML assignment
 warnings: 0
 ```
@@ -906,14 +961,12 @@ with the local build output):
 
 ```sh
 $ scan tests/fixtures --format console --fail-on never
-LunaShield 0.4.17
-files: 265 scanned, 0 skipped, 91 raw hits, 18294 bytes
+LunaShield 0.4.18
+files: 265 scanned, 0 skipped, 90 raw hits, 18280 bytes
 parsed: 256 fully parsed, 9 with parse errors (warnings name the IR rules skipped)
 rules: 88 enabled
 findings: 90 (critical 0, high 64, medium 22, low 3, info 1)
-funnel: 91 raw hits -> 1 refuted pruned -> 90 findings
 confidence: 35 confirmed, 0 refuted, 55 unverified
-refuted_pruned: 1 (pass --show-refuted to list them)
 C001/positive.c:1:1 C001 [high] Command injection via system()
 C002/positive.c:1:1 C002 [high] Format string from external input
 ... (90 findings, covering 13 languages)
@@ -929,7 +982,7 @@ functions, they parse cleanly, and they are the two IR rules' own cases. **A
 warning does not stop the scan**, and the rules still produce their findings.
 
 The same target, the first lines of the Markdown report (measured output,
-`--format markdown --out out`):
+`--format markdown --out out --fail-on never`):
 
 ```markdown
 # LunaShield security report — riantr/moonbit_markdown@0.1.4
@@ -938,6 +991,21 @@ The same target, the first lines of the Markdown report (measured output,
 
 ## 1. Acquisition and version pinning
 
+### 1.1 Analyzer and invocation
+
+| Item | Value |
+| --- | --- |
+| Analyzer | LunaShield 0.4.18 |
+| Invocation | `riantr/moonbit_markdown@0.1.4 --format markdown --out out --fail-on never` |
+| Rule pack | embedded in the artifact |
+| Rule pack SHA-256 | `48d77bcbecd965bb2d3fc28cfc8390449d56242bfa81a38e9d9e7a3e1eed0464` |
+| Rules enabled | 88 |
+| Taint mode | strict |
+
+_A launcher such as `moonx` resolves the analyzer coordinate (`riantr/LunaShield@latest`) before the scanner process starts; this table records the analyzer version that actually ran and the argv the scanner received. `--source` payloads are masked as `<path>=<source>`._
+
+### 1.2 Target
+
 | Item | Value |
 | --- | --- |
 | Requested target | `riantr/moonbit_markdown@0.1.4` |
@@ -945,11 +1013,21 @@ The same target, the first lines of the Markdown report (measured output,
 | Tree manifest version | `0.1.4` |
 | Pinning strategy | explicit version `0.1.4`; no resolution step |
 | Source root | `./.repos/riantr/moonbit_markdown/0.1.4` |
-| Rule pack | embedded in the artifact |
-| Rule pack SHA-256 | `48d77bcbecd965bb2d3fc28cfc8390449d56242bfa81a38e9d9e7a3e1eed0464` |
-| Rules enabled | 88 |
-| Taint mode | strict |
-| Analyzer | LunaShield 0.4.17 |
+```
+
+The **analyzer** and the **target** pin differently: `moonx
+riantr/LunaShield@latest .` resolves the analyzer before the scanner process
+starts, while the target `.` is a local path with no version. Two tables say
+which is which; the findings table (§6) carries both a **Confidence** column
+(`high`/`medium`/`low`) and a **Verdict** column
+(`confirmed`/`unresolved`/`sanitized`/`no-source`/`not-applicable`), so an
+unresolved flow reads as `unresolved` even when its severity and confidence
+are both `medium`:
+
+```markdown
+| Rule | Severity | Confidence | Verdict | CWE | OWASP | Location | Message | Snippet |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `JS003` | high | high | confirmed | 79 | A03:2021 | `build_pdf.js:392:36` | DOM XSS via innerHTML assignment | `innerHTML` |
 ```
 
 Section 9 is a table of **what was attempted, what did it, and where the claim
@@ -967,19 +1045,23 @@ The other four rows are the C front end (MCIL), taint analysis, scoring and
 suppression, and fingerprints — each with the same kind of limit.
 
 Section 10 is the command that reproduces the run, with the analysis
-parameters that were in effect:
+parameters that were in effect (including the defaults `--taint strict
+--fail-on high --fail-on-confidence low`) and the actual output directory
+when `--out` was named:
 
 ````markdown
 ```text
-moonx riantr/LunaShield@0.4.17 riantr/moonbit_markdown@0.1.4
+moonx riantr/LunaShield@0.4.18 riantr/moonbit_markdown@0.1.4 --format markdown --out out --taint strict --fail-on never --fail-on-confidence low
 ```
+
+_The command carries the analysis parameters that were in effect and the actual output directory when the run named one. Without `--out`, the Markdown report is written to the current directory when that directory is outside the scanned tree, otherwise to the system temporary directory (a backend with no filesystem writes it to stdout)._
 ````
 
 A SARIF result looks like this:
 
 ```json
 {"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json",
- "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.17",
+ "runs":[{"tool":{"driver":{"name":"LunaShield","version":"0.4.18",
  "informationUri":"https://github.com/riantr/LunaShield",
  "rules":[{"id":"JS003","shortDescription":{"text":"DOM XSS via innerHTML assignment"}}]}},
  "results":[{"ruleId":"JS003","level":"error",
@@ -993,8 +1075,10 @@ That run finds **one** thing — a DOM XSS in `build_pdf.js`, shown above. The
 other raw hits on the same tree are the `MB001` / `MB002` / `MB012` sites in
 `src/mdcli/io_native.mbt`, each refuted as `no-source` by `--taint strict`
 (the file has no untrusted input of its own) and pruned before the report —
-the funnel line says `11 raw hits -> 4 refuted pruned -> 1 findings`, and
-`--show-refuted` lists them.
+the funnel line says `11 raw hits -> 4 refuted pruned -> 1 findings`, the
+console's `refuted_hit:` summary names each pruned location and reason (up to
+five, with `--show-refuted` for the full audit lines), and Markdown §6.1
+lists the same four audit rows.
 
 ---
 
@@ -1040,7 +1124,7 @@ grammars/ts/             11 vendored community tree-sitter grammars (trimmed, pa
 rulepacks/official/      the 88 rules (generated) + the embedded constants + the self-check
 tests/fixtures/          88 rule fixture directories (positive / negative / expected.json)
 tests/integration/       integration tests
-tests/cram/              CLI end-to-end tests (60 cases)
+tests/cram/              CLI end-to-end tests (65 cases)
 scripts/                 the acceptance gates and the tooling
 ```
 
@@ -1081,15 +1165,15 @@ code enforces, not aspirations.
 | Untrusted arguments | six rules read an argument that is **not a string literal** as **untrusted** — `C006` (`fopen`), `MB001` (`@process.run`, CWE-426 untrusted executable path — the call takes an argv array and does **not** go through a shell), `JS010` (`fs.readFile`), `MB002` (the `@fs` **read** family, medium) and `MB012` (the `@fs` **write/remove** family, high) and `PY012` (`os.system`) — so a **literal** argument is never reported: a path the program wrote itself cannot be traversed. Local `let`/`const` string constants are folded for that literal check, so `let path = "/safe"; @fs.read_file(path)` is not flagged, while a reassigned or parameter-bound name is not folded. `MB002` is the one that had no such predicate, and it has it now. MEASURED on the 67-tree Workbuddy sweep: **five** of its findings sat on literal paths — `@fs.read_file("grammar/grammar.json")` and four like it — and all five were visible in the report. The convention cannot tell a value computed **from a request** from a value computed **from a constant**. MEASURED on a sweep of 42 projects (1173 files): it produced **19** findings, and **19** of them were false — every one a value the program built itself, or an argument of its own command line. The taint analysis is the designed answer, and it separates the two: the value a function **built** is not a source, the value the **caller** supplied is. It now also says **whose** value that is. MEASURED on the **70**-tree Workbuddy corpus: the MoonBit path-traversal rule (`MB002`) fired **41** times there and **all 41** were false positives — every one a path the person who ran the program had named themselves, on their own command line — and the whole path family (`MB002`, `JS010`, `C006`, `CPP005`) fired **45**: **42** false positives and **3** sites in the peer's own fixture directories. and the analysis had no way to say so, because it read "a value that entered a function" as an attacker's value **by definition**. The **trust anchor** is the repair, and it is measured rather than asserted: with it, `--taint strict` prunes **26** findings on that corpus, and **every one of the 26** was a false positive — **0** true positives lost, **0** findings added, and the default mode's finding count is unchanged (**159 → 159**). MEASURED on the same sweep, `--taint strict` removes **one** finding, and that one **is** a false positive; on the 43-tree sweep the analysis's refusals went from **9** to **1** and then to **2**, and **both** of the two are false positives. The reason is its reach: the analysis sees that the value **crossed a function boundary**, and the false positives that are left are built by the **caller** — one hop further out than an intra-function analysis can take — or by a **rule** whose premise the value does not meet. MEASURED on the 43-tree sweep: of the **26** findings whose rule is a taint sink, **24** are kept alive by the caller, the rule, the manifest, or the analysis's flow-insensitivity, **one** was already refused, and **one** was kept alive by a **name** — MoonBit's `var_path` matched the local of a match arm — and that one is now refused. The numbers are in [the QA ledger](docs/qa/LUNASHIELD_REPORT.md). `MB002` names the whole `@fs` **read** family with one predicate — `read_file`, `read_text`, `read_binary`, `read_file_to_bytes`, `read_lines`; the MoonBit **write/remove** side has its own high-severity rule, `MB012` (`@fs.write_*` / `@fs.remove`), and the other languages still have no write-side path rule; MEASURED on the 69-tree Workbuddy sweep, `@fs.read_text` alone is called **38** times in **22** files across **11** trees, and **32** of those calls take a path that is not a literal — the shape the rule now reports and did not report before. A **directory listing** is not a file read and is not in the rule: its two spellings are `read_dir` and `readdir`, and the first matches the prefix, so a second predicate keeps the rule meaning the same thing under both. |
 | Secret material | `CFG010` fires on a JSON key whose NAME is a secret **word** — `secret`, `private key`, `passphrase`, `api key`, `access key`, `client key`, `server key`, `master key`, `premaster` — and `PY011` / `MB011` fire on a **PEM private key** written into a Python or MoonBit **source file**. MEASURED on `riantr/moonbit_openssl@0.1.0`: `vectors/tls12.json` holds **ten** secret-named fields and the published pack reported **one** of them (`master_secret_hex`), because the rule's word list was `secret` alone; and three PEM private keys sat in `tools/gen_rsa_vectors.py` with **no** rule at all. The word list is a **word list**, not a judgement: a key named `vaultRef` holds a reference, not a secret, and stays unreported. The word must be a **word**: the characters around it may not be letters, so the NuGet package identifier `Microsoft.Extensions.Configuration.UserSecrets` is **not** secret material — MEASURED on the 70-tree WorkBuddy corpus, the version without the boundary reported exactly that, in **two** files, and the boundary drops both while keeping `secret`, `SECRET`, `apiKey`, `api_key`, `API_KEY` and `PRIVATE_KEY`. The spelling is folded, because the corpus spells the same word three ways. The PEM rules match the **header AND the base64 that follows it**: the body is not matched exactly — it changes with every key — but base64 after the header is what separates a key from a **marker**, and the marker is the constant every PEM reader holds. MEASURED on `riantr/moonbit_openssh@0.2.4`: `src/keyfile/encode.mbt` has `pub const MARK_BEGIN : String = "-----BEGIN OPENSSH PRIVATE KEY-----\n"` and five more files hold the same string; the header-only rule reported **all six**, and not one of them was key material — a rule that cannot tell a marker from a key is a rule that gets switched off. The limit now runs the other way: a key assembled by **concatenation**, with the header in one literal and the body in another, is not reported, because the rule reads one literal at a time. |
 | Python `assert` and MD5 | `PY010` fires only when the `assert` names a security word (`admin`, `auth`, `permission`, `role`, `token`, `credential`, `acl`, `csrf`). It is a **word list**, not a judgement: an authorization assert that names none of them is **not reported**, and a numeric assert that happens to say `role_count` is. `PY009` fires only on `hashlib.md5(...)` and honours `usedforsecurity=False`; an **aliased** import (`import hashlib as h`) is **not** reported, and neither is a `md5` of the user's own class — that is the trade the binding buys. `PY012` fires on `os.system(...)` whose argument is not a string literal (either quote style), closing the classic Python command sink; `os.popen` and other wrappers are not covered yet — `scripts/qa/lang_selftest.py` reports uncovered languages and sink gaps. |
-| Taint | intra-function confirmation only: a source-to-sink path is looked for **inside one function**, by variable name, in source order. No CFG, no path sensitivity, no inter-procedural reasoning. **The default mode is `strict`**: it prunes the hits the analysis refutes (`sanitized` / `no-source` / `operator-trust`) before the gate, and the console prints the funnel (`funnel: K raw hits -> P refuted pruned -> F findings`); `report` annotates the confidence and prunes nothing, and `off` is the explicit read-only preview. `strict` and `report` keep the refuted audit list in JSON `refuted_findings` and Markdown §6.1. A **guard** between source and sink (`if !program_matches(x) { exit }`) whose function is not declared as a sanitizer is `unresolved` with reason `unmodelled-guard` (confidence medium, kept by `strict`); a repository declares its own sanitizers / sources with `--taint-extra <path>` (merged over the active manifest per language, a duplicate name or rule id replaced). **A function's parameters are sources, and the file says whose**: a value that enters a function from outside was chosen by the caller, so the analysis follows it through the **copies** the function makes of it — `command = user` (Python), `const c = user` (JavaScript), `char *copy = path` (C), `let c = u` (MoonBit) — as **many hops** as there are (`a = user; b = a`), into a **call** that receives it (`memcpy(name, path, len)` may write into `name`), and into an **indexed** copy (`name[n] = path[n]`, which names the array). A **sanitizer** neutralizes a source only when it is applied to the value that **reaches the sink**, so escaping a copy does not clear the raw value that is passed on. A **call** carries a tainted value into one of its **positional** arguments — `memcpy(name, path, len)` may write into `name` — but a **labelled** argument (`args=[..]`, `key=value`) names its parameter, so a value inside it does not land in a sibling: MEASURED, `@process.run(git, args=[.. url ..])` marked the command the program had built itself as carrying the caller's value. That is a false negative the rule buys on purpose, and it is the only shape this round loses: `f(dst, src=tainted)` no longer marks `dst`. MoonBit's calls are calls too — the grammar spells them `apply_expression`, and until they were recognised the **sanitizer** was never seen: MEASURED, `let c = escape_shell(user); @process.run(c, args=[])` was confirmed on a value the program had escaped. And the **manifest** names the sources per language, by the convention that language spells them — `user_path` in the snake_case languages, `userPath` in the camelCase ones — so a user-controlled path is a source in every language that has the convention. The manifest also says **who** controls each source and **what** a sink needs: a source carries a trust class (`untrusted` or `operator`), a sink carries one too (`any` or `untrusted`), and both are **data** — a word the analysis does not know is a hard error, not a silent default. The four **path** sinks (`JS010`, `MB002`, `C006`, `CPP005`) demand an attacker's value; the code-execution sinks take any source's word for it, because a value that is **executed** is executed whoever wrote it — MEASURED on the peer scanner's own labelled corpus, where `eval(process.argv[1])` is one of its four VULNERABLE files and the operator's command line has to keep confirming it. And a parameter's trust is the **trust anchor**: a file that shows an attacker input of its own (`req.query`, `request.args`, a socket) has a way for an attacker's value to arrive, so what enters its functions is the attacker's; a file that shows none has only the operator's own command line to pass on, so what enters its functions is the operator's. **The anchor costs recall, and the cost is named here rather than left to be discovered**: a helper that receives an attacker's value **from another file** and shows no attacker input of its own is read as the operator's, so a path sink refuses it. MEASURED on a two-file probe — `a-caller.js` reads `req.query` and hands it to `b-helper.js`, which calls `fs.readFile` — the published **0.4.10** reports that finding and this build does not. The two shapes look the same from inside the helper, and the analysis reads one file at a time. MEASURED: before the parameters were sources, `def handle(user): command = user; eval(command)` reported **nothing** under `--taint strict` while the same code with the parameter named `user_input` reported the finding — the spelling of a parameter decided whether a real vulnerability was seen; and on the 43-tree sweep the analysis's refusals fell from **9** to **1** and then to **2**, and **both** of the two are false positives. |
-| Finding confidence | the confidence is a **verdict of the taint analysis**: `high` when a source reaches the sink (confirmed), `medium` when the verdict is `unresolved` (an exported function's parameter at a sink that demands an untrusted source with no untrusted source in the file, or a source-to-sink path with an unmodelled guard — kept by `--taint strict`), `low` when the flow is refuted (`sanitized` / `no-source` / `operator-trust`) or a sanitizer neutralized it, and `high` when the analysis has no opinion (a rule that is not a sink, or a language with no configuration). The JSON report carries it, the Markdown report has a column for it, and the **console** prints it only when it is not `high`. The `confidence: N confirmed, R refuted, U unverified` line is printed on every run. In an explicit `--taint off` run the taint manifest is computed as a **read-only preview**: the console adds the `refuted_findings` audit list and the `note: ... refuted by --taint strict` line, while the reported finding set and its confidence stay exactly what they were — the preview never changes the gate result; with `--taint strict` (the default) the refuted hits are pruned and counted in the funnel line. Because that preview exists even in a default run, the Markdown report states under the findings table that in a `--taint off` run the column is the analyzer's structural baseline and **not** a taint confirmation; with `--taint report` / `strict` the note says the column is the taint verdict. MEASURED on the 43-tree sweep before the preview landed, the `--taint off` console output was **byte-for-byte identical** to the previous release's, tree by tree — and identical again to the previous round's and to this round's (**43 / 43** trees, measured with the scanner built from `391124d` and the one this round produces), so a change to the taint engine or to the manifest did not move the default finding set. **This tree** changed the rule pack again — `MB002` names the whole `@fs` **read** family — and this time the qoder corpus **does** move. MEASURED against the **0.4.8** rule pack over the same 43 trees in the default mode, tree by tree, by SHA-256: **20** trees are identical and **23** differ, and the difference is **61** new `MB002` findings and **0** removed. MEASURED on the **69**-tree Workbuddy corpus: strict **97 → 116** and report **116 → 140**, every new finding `MB002`, none removed. A rule that names more of a family moves the output — that is the point of measuring it rather than asserting it. The **67**-tree Workbuddy sweep of the 12-06 round moved **2** of **67**, and both differences are exactly the rows the two repairs name. **And the version bump itself moves nothing.** MEASURED on the 0.4.9 build over the same 43 qoder trees: **43 / 43** trees carry the **same findings**, and their console output is **byte-identical** once the version banner is normalised — the only byte that differs is the version banner itself, `0.4.8` against `0.4.9`. MEASURED on the Workbuddy corpus, which has grown to **70** trees since the 12-08 round: over the **69** trees that round measured, strict is **116** and report is **140** — **row for row identical**, nothing added, nothing removed — and the **70th** tree, `moonbit_Checkmarx`, brings **11** strict and **13** report findings of its own — a measurement of the tree at that sweep, and the tree is **live**: it changed at 00:08 on 2026-12-10 and again at 07:55, and the same build measures **15** and **19** over it now. **And a file that holds several matches of one rule reports its strongest claim**, so the report mode cannot show a weaker claim in place of a confirmed one: the representative used to be the **first** match in the file, and a file whose first match the analysis could not confirm reported that one and **dropped the confirmed one**. MEASURED on the 70-tree corpus, where the shape appears **three** times: the report tables move **3** rows in **3** files — each a **low** row replaced by the **high** one in the same file — the strict tables are identical row for row, and the default output is **byte-for-byte identical** over **70 / 70** Workbuddy trees and **43 / 43** qoder trees. The third instance is the sharpest: on `moonbit_Checkmarx/examples/flow/types.js` the build without the repair reported the `parseInt` case — the one the taint analysis had **sanitized** — and hid the raw case it had **confirmed**, and the **peer scanner's own report** on the same file names the raw one. **This landed after 0.4.9**: the published 0.4.9 artifact still reports the first match. **The trust anchor moves the report mode's representative on two files.** MEASURED on the 70-tree corpus: `--taint report` holds at **159** findings, **24** sites drop from `high` to `low`, and **2** files report a **different line** for the same rule — `moonbit_Checkmarx/store.mbt` from line 97 to line 57, and `moonbit_ProcMon/cmd/main/main.mbt` from line 559 to line 218 — because the line that used to represent the file was the **confirmed** one and no longer is, and a tie keeps the first in the canonical order. The default output does not move: `--taint off` is **159 → 159** with **0** rows added, **0** removed and **0** moved. |
-| File reading | a file larger than **8 MiB** is skipped, and so is a binary (a NUL byte) or an invalid-UTF-8 file — each with its own reason in report §8, and the `unregistered-language` group is broken down **by extension** in §8.1. A UTF-8 BOM and CRLF line endings are read normally, an empty file is scanned, and a non-BMP character never aborts the read. A **single-file target** is scanned directly (not skipped); if no registered language claims it, `--lang` excludes it, or the file is skipped as binary/invalid-UTF-8/too-large, the run is refused with exit 2. Operator exclusions (`--ignore`/`--exclude`) carry their own `excluded-by-operator` reason and prune matched directories. Dependency and build directories (`.repos`, `_build`, `.moon`, `.lunashield-cache` among them) are ignored by default. The console and JSON summary carry `skipped_by_reason` counts and `unregistered_by_extension` counts; the full `skipped_files` list is opt-in (`--list-skipped`). The size limit is a setting: `--max-bytes` raises it, so a file the default limit drops can be scanned anyway. A syntax error produces a parse warning and the scan continues; at most **20** parse warnings are kept per file. **Test code is skipped by default**: a path with a `test` / `tests` / `fixtures` / `__tests__` / `testdata` segment, or a file named `*_test.*` / `*.test.*` / `*.spec.*` / `test_*.*`, is skipped with reason `test-file` unless `--include-tests` is given (an explicit single-file target is always scanned). The console and JSON summary carry `files_fully_parsed` and `files_with_parse_errors` (a file with any parse warning counts as not fully parsed), and a MCIL warning names the IR rules it skipped. |
+| Taint | intra-function confirmation only: a source-to-sink path is looked for **inside one function**, by variable name, in source order. No CFG, no path sensitivity, no inter-procedural reasoning. **The default mode is `strict`**: it prunes the hits the analysis refutes (`sanitized` / `no-source` / `operator-trust`) before the gate, and the console prints the funnel (`funnel: K raw hits -> P refuted pruned -> F findings`); `report` annotates the confidence and prunes nothing, and `off` is the explicit read-only preview. `strict` and `report` keep the refuted audit list in JSON `refuted_findings` and Markdown §6.1. A **guard** between source and sink (`if !program_matches(x) { exit }`) whose function is not declared as a sanitizer is `unresolved` with reason `unmodelled-guard` (confidence medium, kept by `strict`); a repository declares its own sanitizers / sources with `--taint-extra <path>` (merged over the active manifest per language, a duplicate name or rule id replaced), and may declare what an exported function's parameter is worth with `exported_param_trust` on a language block (`unknown` default, `operator`, or `untrusted`). **A function's parameters are sources, and the file says whose**: a value that enters a function from outside was chosen by the caller, so the analysis follows it through the **copies** the function makes of it — `command = user` (Python), `const c = user` (JavaScript), `char *copy = path` (C), `let c = u` (MoonBit) — as **many hops** as there are (`a = user; b = a`), into a **call** that receives it (`memcpy(name, path, len)` may write into `name`), and into an **indexed** copy (`name[n] = path[n]`, which names the array). A **sanitizer** neutralizes a source only when it is applied to the value that **reaches the sink**, so escaping a copy does not clear the raw value that is passed on. A **call** carries a tainted value into one of its **positional** arguments — `memcpy(name, path, len)` may write into `name` — but a **labelled** argument (`args=[..]`, `key=value`) names its parameter, so a value inside it does not land in a sibling: MEASURED, `@process.run(git, args=[.. url ..])` marked the command the program had built itself as carrying the caller's value. That is a false negative the rule buys on purpose, and it is the only shape this round loses: `f(dst, src=tainted)` no longer marks `dst`. A call's **callee** is a source only when its name **ends with** the source word (a getter such as `get_user_path()`), so a handler named `cmd_learn(...)` does not anchor a file as untrusted input. MoonBit's calls are calls too — the grammar spells them `apply_expression`, and until they were recognised the **sanitizer** was never seen: MEASURED, `let c = escape_shell(user); @process.run(c, args=[])` was confirmed on a value the program had escaped. And the **manifest** names the sources per language, by the convention that language spells them — `user_path` in the snake_case languages, `userPath` in the camelCase ones — so a user-controlled path is a source in every language that has the convention. The manifest also says **who** controls each source and **what** a sink needs: a source carries a trust class (`untrusted` or `operator`), a sink carries one too (`any` or `untrusted`), and both are **data** — a word the analysis does not know is a hard error, not a silent default. The four **path** sinks (`JS010`, `MB002`, `C006`, `CPP005`) demand an attacker's value; the code-execution sinks take any source's word for it, because a value that is **executed** is executed whoever wrote it — MEASURED on the peer scanner's own labelled corpus, where `eval(process.argv[1])` is one of its four VULNERABLE files and the operator's command line has to keep confirming it. And a parameter's trust is the **trust anchor**: a file that shows an attacker input of its own (`req.query`, `request.args`, a socket) has a way for an attacker's value to arrive, so what enters its functions is the attacker's; a file that shows none has only the operator's own command line to pass on, so what enters its functions is the operator's. **The anchor costs recall, and the cost is named here rather than left to be discovered**: a helper that receives an attacker's value **from another file** and shows no attacker input of its own is read as the operator's, so a path sink refuses it. MEASURED on a two-file probe — `a-caller.js` reads `req.query` and hands it to `b-helper.js`, which calls `fs.readFile` — the published **0.4.10** reports that finding and this build does not. The two shapes look the same from inside the helper, and the analysis reads one file at a time. MEASURED: before the parameters were sources, `def handle(user): command = user; eval(command)` reported **nothing** under `--taint strict` while the same code with the parameter named `user_input` reported the finding — the spelling of a parameter decided whether a real vulnerability was seen; and on the 43-tree sweep the analysis's refusals fell from **9** to **1** and then to **2**, and **both** of the two are false positives. |
+| Finding confidence | the confidence is a **verdict of the taint analysis**: `high` when a source reaches the sink (confirmed), `medium` when the verdict is `unresolved` (an exported function's parameter at a sink that demands an untrusted source with no untrusted source in the file, or a source-to-sink path with an unmodelled guard — kept by `--taint strict`), `low` when the flow is refuted (`sanitized` / `no-source` / `operator-trust`) or a sanitizer neutralized it, and `high` when the analysis has no opinion (a rule that is not a sink, or a language with no configuration). The JSON report carries it, the Markdown report has both a Confidence column and a Verdict column (`confirmed` / `unresolved` / `sanitized` / `no-source` / `not-applicable`, so an unresolved flow is not read as medium severity), and the **console** prints confidence only when it is not `high` and lists up to five compact `refuted_hit:` lines by default (`--show-refuted` prints the full audit lines). The `confidence: N confirmed, R refuted, U unverified` line is printed on every run. In an explicit `--taint off` run the taint manifest is computed as a **read-only preview**: the console adds the `refuted_findings` audit list and the `note: ... refuted by --taint strict` line, while the reported finding set and its confidence stay exactly what they were — the preview never changes the gate result; with `--taint strict` (the default) the refuted hits are pruned and counted in the funnel line. Because that preview exists even in a default run, the Markdown report states under the findings table that in a `--taint off` run the column is the analyzer's structural baseline and **not** a taint confirmation; with `--taint report` / `strict` the note says the column is the taint verdict. MEASURED on the 43-tree sweep before the preview landed, the `--taint off` console output was **byte-for-byte identical** to the previous release's, tree by tree — and identical again to the previous round's and to this round's (**43 / 43** trees, measured with the scanner built from `391124d` and the one this round produces), so a change to the taint engine or to the manifest did not move the default finding set. **This tree** changed the rule pack again — `MB002` names the whole `@fs` **read** family — and this time the qoder corpus **does** move. MEASURED against the **0.4.8** rule pack over the same 43 trees in the default mode, tree by tree, by SHA-256: **20** trees are identical and **23** differ, and the difference is **61** new `MB002` findings and **0** removed. MEASURED on the **69**-tree Workbuddy corpus: strict **97 → 116** and report **116 → 140**, every new finding `MB002`, none removed. A rule that names more of a family moves the output — that is the point of measuring it rather than asserting it. The **67**-tree Workbuddy sweep of the 12-06 round moved **2** of **67**, and both differences are exactly the rows the two repairs name. **And the version bump itself moves nothing.** MEASURED on the 0.4.9 build over the same 43 qoder trees: **43 / 43** trees carry the **same findings**, and their console output is **byte-identical** once the version banner is normalised — the only byte that differs is the version banner itself, `0.4.8` against `0.4.9`. MEASURED on the Workbuddy corpus, which has grown to **70** trees since the 12-08 round: over the **69** trees that round measured, strict is **116** and report is **140** — **row for row identical**, nothing added, nothing removed — and the **70th** tree, `moonbit_Checkmarx`, brings **11** strict and **13** report findings of its own — a measurement of the tree at that sweep, and the tree is **live**: it changed at 00:08 on 2026-12-10 and again at 07:55, and the same build measures **15** and **19** over it now. **And a file that holds several matches of one rule reports its strongest claim**, so the report mode cannot show a weaker claim in place of a confirmed one: the representative used to be the **first** match in the file, and a file whose first match the analysis could not confirm reported that one and **dropped the confirmed one**. MEASURED on the 70-tree corpus, where the shape appears **three** times: the report tables move **3** rows in **3** files — each a **low** row replaced by the **high** one in the same file — the strict tables are identical row for row, and the default output is **byte-for-byte identical** over **70 / 70** Workbuddy trees and **43 / 43** qoder trees. The third instance is the sharpest: on `moonbit_Checkmarx/examples/flow/types.js` the build without the repair reported the `parseInt` case — the one the taint analysis had **sanitized** — and hid the raw case it had **confirmed**, and the **peer scanner's own report** on the same file names the raw one. **This landed after 0.4.9**: the published 0.4.9 artifact still reports the first match. **The trust anchor moves the report mode's representative on two files.** MEASURED on the 70-tree corpus: `--taint report` holds at **159** findings, **24** sites drop from `high` to `low`, and **2** files report a **different line** for the same rule — `moonbit_Checkmarx/store.mbt` from line 97 to line 57, and `moonbit_ProcMon/cmd/main/main.mbt` from line 559 to line 218 — because the line that used to represent the file was the **confirmed** one and no longer is, and a tie keeps the first in the canonical order. The default output does not move: `--taint off` is **159 → 159** with **0** rows added, **0** removed and **0** moved. |
+| File reading | a file larger than **8 MiB** is skipped, and so is a binary (a NUL byte) or an invalid-UTF-8 file — each with its own reason in report §8; the `unregistered-language` group is broken down **by extension** in §8.1, and MoonBit manifests (`moon.mod` / `moon.pkg` / `moon.work`) are skipped as `project-metadata` instead of `unregistered-language`. A UTF-8 BOM and CRLF line endings are read normally, an empty file is scanned, and a non-BMP character never aborts the read. A **single-file target** is scanned directly (not skipped); if no registered language claims it, `--lang` excludes it, or the file is skipped as binary/invalid-UTF-8/too-large, the run is refused with exit 2. Operator exclusions (`--ignore`/`--exclude`) carry their own `excluded-by-operator` reason and prune matched directories. Dependency and build directories (`.repos`, `_build`, `.moon`, `.lunashield-cache` among them) are ignored by default. The console and JSON summary carry `skipped_by_reason` counts and `unregistered_by_extension` counts (the console line ends with `(pass --list-skipped to list them)`, and when `test-file` is present the `skipped_by_reason` line ends with `(pass --include-tests to scan test paths)`; Markdown §8 adds the same hint); the full `skipped_files` list is opt-in (`--list-skipped`). When test paths are scanned, a `test_paths:` line and the Markdown §6 / §6.1 notes state how many findings and refuted hits sit on test paths. The size limit is a setting: `--max-bytes` raises it, so a file the default limit drops can be scanned anyway. A syntax error produces a parse warning and the scan continues; at most **20** parse warnings are kept per file. **Test code is skipped by default**: a path with a `test` / `tests` / `fixtures` / `__tests__` / `testdata` segment, or a file named `*_test.*` / `*.test.*` / `*.spec.*` / `test_*.*`, is skipped with reason `test-file` unless `--include-tests` is given (an explicit single-file target is always scanned). The console and JSON summary carry `files_fully_parsed` and `files_with_parse_errors` (a file with any parse warning counts as not fully parsed), and a MCIL warning names the IR rules it skipped. |
 | Ignore files | the **root-level** `.gitignore` and `.sastignore` are read; a **nested** `.gitignore` is not. Their matches are reported as `ignored`, while operator `--ignore`/`--exclude` matches are reported separately as `excluded-by-operator` (and a matched directory is pruned and listed once by its directory path). Dependency and build directories (`.repos`, `_build`, `.mooncakes`, `node_modules`, `target`, `.git`) are excluded by name and never descended into. A checkout therefore holds files the published package does not, and the counts differ — see [The self-check](#the-self-check). |
 | C rules (MCIL) | the IR-level rules read a **plain C source** through the vendored MCIL front end, and since 0.4.3 that means real C. **Eight** front-end changes make that possible: a typedef that lives in a header becomes an **opaque type** — the analysis needs the structure, not the types — a `#define` that continues onto the next line is skipped with its directive, a token's location is taken **after** the whitespace, so a finding points at the line of its **own** statement instead of the line above it, a **UTF-8 BOM** is skipped as the whitespace it is, the body of an **`#if 0`** is skipped as the **dead code** it is — the preprocessor never compiles it, so the scanner must not analyse it either — the C11 **`_Noreturn`** specifier is accepted, as the function attribute it means, and a **`__declspec`** in a **block-scope** declaration is accepted, as the attribute it means. MEASURED on `riantr/Workbuddy/moonbit_winappdbg`: `win32_shim.c` declares `__declspec(align(16)) CONTEXT ctx;`, the front end failed there with "Unexpected token KwDeclspec", and the whole file — **730** lines — got no IR analysis at all. And since **0.4.12** the **macros** are expanded before either front end reads the file: `libs/c-preproc` expands the object-like and function-like macros, the `#` and `##` operators and the variadic tail, removes the directives, and keeps the **line count** of the file, so both front ends read the same program and a finding still points at the line the developer has to look at. MEASURED on `riantr/moonbit_openssh@0.2.4` (68 C/H files): before it, **5** failed to parse at all — a macro that expands to a statement is an incomplete statement — and the other **63** carried syntax errors; after it, **68** of **68** parse and **none** carries a warning. The platform C preprocessor (`gcc -E`) is still NOT run, so a macro that lives in an **included header** is not expanded: a real limit, stated rather than implied. **Comment-aware and MSVC-aware**: `libs/c-preproc` also skips `//` and `/* ... */` comments (an apostrophe in a comment no longer swallows the rest of the line), and blanks the common MSVC calling-convention / export macros (`__stdcall`, `__cdecl`, `__fastcall`, `__thiscall`, `__vectorcall`, `WINAPI`, `WINAPIV`, `APIENTRY`, `CALLBACK`, `NTAPI`, `PASCAL`, `STDMETHODCALLTYPE`, `STDMETHODVCALLTYPE`, `STDAPICALLTYPE` and that family) to spaces of the same length, so `typedef BOOL (WINAPI *fn)(...)` parses. MEASURED on the **LunaPack** tree (`runtime/tests/*.c`, which uses `WINAPI`, `STDMETHODCALLTYPE` and `CALLBACK`, scanned with `--include-tests` because test paths are skipped by default): before it, **65** parse warnings over the 99 scanned files; after it, **0** warnings and **99 of 99** files fully parsed (default scan: 67 scanned, 99 skipped — `test-file` 43 — 209 raw hits, 33 findings: 11 high / 7 medium / 15 info, all unverified; with `--include-tests`: 99 scanned, 292 raw hits -> 91 refuted pruned -> 34 findings, 1 confirmed — `C006` at `runtime/tests/launcher.c:209` — and 33 unverified). And a MCIL warning now names the IR rules that file skipped (`; IR rules skipped: C009, C010`), and the console prints `parsed: N fully parsed, M with parse errors`. The two IR rules are about the **pointer value**, not about the name: `C009` (unchecked `malloc`) and `C010` (use after `free`) follow that value through the CFG — a `NULL` comparison on a path that reaches the use cancels the finding, **and so does its negation, `if (!p)`: for a pointer that is the same check written the other way round**, **and so does the plain truthiness test, `if (p)`: C compares a pointer with null implicitly when it is used as a condition, so the comparison is never written down**, `free(p); return NULL;` is not a use after free, and `*out = malloc(...)` is an unchecked result even though the pointer is in no local variable. Every statement's instructions carry **that statement's own location**, so a finding points at the line of the code it is about — an allocation inside a `return` included. Two limits stay: an IR finding carries no snippet, so the per-`(path, fingerprint)` dedupe leaves **one** finding per file and rule. The same collapse happens to a tree-sitter rule whose **primary capture is a constant** — `MB008`'s is the string `"C"`, `MB001`'s is `@process`, `MB002`'s is `@fs`, `JS001`'s is `eval` — so the second and later occurrences in one file are dropped. The tree-sitter C grammar is a **separate** vendored component, but it reads the **same** preprocessed text as the MCIL front end, so the two cannot disagree about what the program is. The IR pass exists on `native` and `wasm` only. |
 | MoonBit grammar | the vendored grammar carries three local patches: hyphenated package names, the **ASI** decision on a line that starts with `!`, and **CRLF line endings**. Since 0.4.1 a CRLF checkout parses — before it the automatic-semicolon scanner accepted only `\n`, so every CRLF file reported a syntax error that was not in the source, and the MoonBit rules matched nothing at all. The ASI patch is the same shape: upstream removes the semicolon when a line starts with `!` followed by `(`, `!` or `=`, and that is right for `!=` — a **binary** operator — and wrong for `!(x)` and `!!(x)`, which are **prefix** expressions and start a statement of their own. With the semicolon left out, a `!(...)` line after a block was glued to the block and the whole file was reported as a syntax error that was not in the source. The **MoonBit compiler** is the authority and it splits the two, so the patch follows the compiler. A bare `try { ... }` with **no** `catch` clause is still not accepted. |
 | Reports | six formats, one analysis. The findings table is **never truncated** — every finding is rendered. The Markdown report's diagrams draw the first **12** findings and say so; the skipped-files table names **8** examples per reason. |
 | Sharding | `--shard i/n` splits by a FNV-1a hash of the relative path, so the shards agree across platforms. The merged shard report is **byte-identical** to a single run. |
-| Baselines | `--baseline <report.json>` matches on the finding fingerprint, so a formatting-only edit does not count as a new finding. A run with a baseline reports how many hits it suppressed (`baseline_suppressed: N` on the console, `stats.baseline_suppressed` in JSON) and keeps `baselineState` in SARIF. `--write-baseline <path>` writes this run's JSON report to `<path>` so it can be passed to `--baseline` directly (the console prints `baseline: <path>`). |
+| Baselines | `--baseline <report.json>` matches on `(primary.path, fingerprint)`, so a formatting-only edit does not count as a new finding while the same snippet in two different files does not suppress the other (a minimal entry without a path keeps the fingerprint-only meaning). A run with a baseline reports how many hits it suppressed (`baseline_suppressed: N` on the console, `stats.baseline_suppressed` in JSON) and keeps `baselineState` in SARIF. `--write-baseline <path>` writes this run's JSON report to `<path>` so it can be passed to `--baseline` directly (the console prints `baseline: <path>`). |
 | Dataflow | the CFG + worklist engine (`libs/dataflow`) is **not wired into the scan** — it is in the tree, and nothing calls it. |
 | Backends | `native` and `wasm` do everything. `js` and `wasm-gc` have no filesystem and no process, so they scan only the sources handed to them with `--source`. |
 | Not implemented | it is **not** a compiler (it parses source, it does not build it), **not** a proof (a file without a finding is not a proof that the file is safe), and **not** a claim of zero false positives — the fixture rates in [Verification](#verification) are for the current rule set, and they move when the rules move. |
@@ -1147,7 +1231,7 @@ fixed order, and CI runs the very same script.
 | 5 | `moon test` — **all four backends** |
 | 6 | `moon fmt --check` + the Mermaid syntax of this README's diagrams |
 | 7 | rules-validate acceptance (exit codes 0 / 2, with line and column diagnostics) |
-| 8 | cram end-to-end (**60 cases**) |
+| 8 | cram end-to-end (**65 cases**) |
 | 9 | the golden rule pack check (88 rules, detection ≥ 90 %, false positives ≤ 10 %) |
 | 10 | the line coverage gate (`libs/**` aggregate ≥ 90 %, every file ≥ 75 %) |
 | 11 | shard equivalence (the merged report is **byte-identical** to a single run) |
@@ -1157,9 +1241,9 @@ fixed order, and CI runs the very same script.
 
 Measured on the current tree: `scripts/check_golden.py` reports a **detection
 rate of 100 % (88/88) and a false-positive rate of 0 %** on the negative
-cases. The coverage gate: `libs/**` aggregates **90.0 %** (3988/4429, floor
-90 %) and every file is ≥ 75 % (floor 75 %). The unit suite is **461 / 461** on
-`native` and `wasm`, **375 / 375** on `js` and **374 / 374** on `wasm-gc`;
+cases. The coverage gate: `libs/**` aggregates **90.6 %** (4148/4577, floor
+90 %) and every file is ≥ 75 % (floor 75 %). The unit suite is **479 / 479** on
+`native` and `wasm`, **392 / 392** on `js` and **391 / 391** on `wasm-gc`;
 `moon check` is **329 / 329 / 11 / 10 warnings and 0 errors** on the four
 backends.
 
@@ -1218,6 +1302,26 @@ guard-reason test in `libs/report/render_test.mbt` and **1** `test-file` skip
 test in `libs/source-file/source_file_test.mbt` — **19** exactly, which is
 `461 − 442`. That last test is filesystem-side and does not compile on `js`
 and `wasm-gc`, so those suites read `357 + 18 = 375` and `356 + 18 = 374`.
+The causalnex-QA follow-up round adds **6**: **1** `is_test_path` predicate
+test in `libs/core-model/testpath_test.mbt`, **1** `project-metadata`
+discovery test in `libs/source-file/source_file_test.mbt`, **1** console and
+Markdown test-path summary test in `libs/report/render_test.mbt` and **3**
+callee-source tests in `libs/taint/taint_declaration_test.mbt` — **6**
+exactly, which is `467 − 461`. The `project-metadata` discovery test is
+filesystem-side and does not compile on `js` and `wasm-gc`, so those suites
+read `375 + 5 = 380` and `374 + 5 = 379`.
+The MAKED-QA follow-up round adds **12**: **2** baseline tests in
+`libs/core-model/baseline_test.mbt` (the same snippet in another file is not
+suppressed; a minimal path-less entry still matches), **3** `exported_param_trust`
+tests in `libs/taint/taint_exported_test.mbt` (operator, untrusted, explicit
+unknown), **1** unknown-trust rejection test in `libs/taint/taint_merge_test.mbt`,
+**2** console tests in `libs/report/render_test.mbt` (skipped test paths point at
+`--include-tests`; the default refuted summary is capped and the detail stays
+opt-in) and **4** Markdown tests in `libs/report/markdown_test.mbt` (§1.1/§1.2 split
+and Invocation, the Verdict column on an unresolved finding, the skipped test-file
+hint, and the reproduction note's default output location) — **12** exactly,
+which is `479 − 467`. Every one of them is in a pure package, so the `js` and
+`wasm-gc` suites read `380 + 12 = 392` and `379 + 12 = 391`.
 
 Steps 4 and 5 run all four backends because the module declares four backends
 in `moon.mod` — **a backend that does not compile is a backend the
@@ -1324,8 +1428,9 @@ endings and the registry serves the blobs as they are.
   two reads no longer share a fingerprint, and a scan reports both. `MB008`
   and `MB001` still have a constant snippet; for them the fingerprint is left
   as it is, because the baseline comparison depends on it: `--baseline` matches
-  on the fingerprint so that a formatting-only edit is not a new finding, and
-  that is a separate decision from the dedupe's.
+  on `(path, fingerprint)` so that a formatting-only edit is not a new finding
+  while the same snippet in another file is, and that is a separate decision
+  from the dedupe's.
 - **A second tree, measured on `riantr/moonbit_openssl@0.1.0`, shows what the
   front end still cannot do.** That tree has **3** C/H files, and the scanner
   reports **11** parse warnings on them, and they split **2** MCIL front-end
@@ -1426,7 +1531,7 @@ step. The target is a registry coordinate (`author/module[@version]`) or a
 path, and it is **required**: an empty target slot is an argument error
 (exit code 2), not a scan of the current directory. `--dir .` is the explicit
 spelling of "the current directory". For a reproducible QA run, **pin both
-versions** (`moonx riantr/LunaShield@0.4.17 riantr/moonbit_markdown@0.1.4`)
+versions** (`moonx riantr/LunaShield@0.4.18 riantr/moonbit_markdown@0.1.4`)
 instead of resolving `@latest` at run time; `@latest` stays accepted.
 
 ### Scan the same target again — for a fraction of the time
@@ -1501,7 +1606,7 @@ formatting, Mermaid, coverage).
 The target slot pointed at this module itself:
 
 ```sh
-moonx riantr/LunaShield@0.4.17 riantr/LunaShield@0.4.10
+moonx riantr/LunaShield@0.4.18 riantr/LunaShield@0.4.10
 ```
 
 Measured on **this tree's build** scanning the **published 0.4.8 module** — the
@@ -1509,16 +1614,22 @@ tree the registry served for 0.4.8, 582 files (test code is skipped by default
 and counted in `skipped`):
 
 ```text
-LunaShield 0.4.17
+LunaShield 0.4.18
 files: 167 scanned, 415 skipped, 49 raw hits, 3525874 bytes
 parsed: 166 fully parsed, 1 with parse errors (warnings name the IR rules skipped)
 rules: 88 enabled
-skipped_by_reason: test-file 307, unregistered-language 108
-unregistered_by_extension: pkg 36, mbti 35, md 18, (none) 13, sh 4, mod 1, tsv 1
+skipped_by_reason: test-file 306, unregistered-language 71, project-metadata 38 (pass --include-tests to scan test paths)
+unregistered_by_extension: mbti 35, md 18, (none) 13, sh 4, tsv 1 (pass --list-skipped to list them)
 findings: 34 (critical 0, high 28, medium 6, low 0, info 0)
 funnel: 49 raw hits -> 15 refuted pruned -> 34 findings
 confidence: 26 confirmed, 0 refuted, 8 unverified
-refuted_pruned: 15 (pass --show-refuted to list them)
+refuted_pruned: 15
+refuted_hit: apps/rules-validate/main.mbt:61:3 MB002 [medium] (pruned; reason: operator-trust)
+refuted_hit: libs/orchestrator/tree.mbt:80:29 MB002 [medium] (pruned; reason: operator-trust)
+refuted_hit: libs/source-file/discover.mbt:196:18 MB002 [medium] (pruned; reason: operator-trust)
+refuted_hit: scripts/qa/taint/probes/copy/c_positional_write/main.c:4:3 C006 [high] (pruned; reason: operator-trust)
+refuted_hit: scripts/qa/taint/probes/copy/js_member_fixed/main.js:4:3 JS001 [high] (pruned; reason: no-source)
+refuted_hit: ... and 10 more (pass --show-refuted to list them)
 warnings: 31
 ```
 
@@ -1527,16 +1638,22 @@ above performs — **this build** reports **34** findings over **167** scanned
 files; the one extra file is one more `test-file` skip (308 against 307):
 
 ```text
-LunaShield 0.4.17
+LunaShield 0.4.18
 files: 167 scanned, 416 skipped, 49 raw hits, 3534292 bytes
 parsed: 166 fully parsed, 1 with parse errors (warnings name the IR rules skipped)
 rules: 88 enabled
-skipped_by_reason: test-file 308, unregistered-language 108
-unregistered_by_extension: pkg 36, mbti 35, md 18, (none) 13, sh 4, mod 1, tsv 1
+skipped_by_reason: test-file 307, unregistered-language 71, project-metadata 38 (pass --include-tests to scan test paths)
+unregistered_by_extension: mbti 35, md 18, (none) 13, sh 4, tsv 1 (pass --list-skipped to list them)
 findings: 34 (critical 0, high 28, medium 6, low 0, info 0)
 funnel: 49 raw hits -> 15 refuted pruned -> 34 findings
 confidence: 26 confirmed, 0 refuted, 8 unverified
-refuted_pruned: 15 (pass --show-refuted to list them)
+refuted_pruned: 15
+refuted_hit: apps/rules-validate/main.mbt:61:3 MB002 [medium] (pruned; reason: operator-trust)
+refuted_hit: libs/orchestrator/tree.mbt:80:29 MB002 [medium] (pruned; reason: operator-trust)
+refuted_hit: libs/source-file/discover.mbt:196:18 MB002 [medium] (pruned; reason: operator-trust)
+refuted_hit: scripts/qa/taint/probes/copy/c_positional_write/main.c:4:3 C006 [high] (pruned; reason: operator-trust)
+refuted_hit: scripts/qa/taint/probes/copy/js_member_fixed/main.js:4:3 JS001 [high] (pruned; reason: no-source)
+refuted_hit: ... and 10 more (pass --show-refuted to list them)
 warnings: 31
 ```
 
@@ -1604,7 +1721,7 @@ counts above are the ones a user of the published module gets.
 - `scripts/qa/check_mermaid.mjs` parses this README's diagrams and a
   rendered report's diagrams with the official Mermaid parser.
 - Determinism: two runs produce byte-identical
-  `LunaShield-0.4.17-findings.json` and `LunaShield-0.4.17-findings.md`, and
+  `LunaShield-0.4.18-findings.json` and `LunaShield-0.4.18-findings.md`, and
   so does a run with a warm incremental cache — the cache changes the time,
   never the result.
 

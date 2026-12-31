@@ -13,6 +13,8 @@ pub fn confidence_from_string(String) -> Confidence?
 
 pub fn confidence_name(Confidence) -> String
 
+pub fn is_test_path(String) -> Bool
+
 pub fn keep_new(ScanResult) -> ScanResult
 
 pub fn mark_baseline(ScanResult, Map[String, Bool]) -> ScanResult

@@ -79,8 +79,13 @@ pub(all) struct ReportContext {
   gate_findings : Int32
   /// Whether the gate fired (exit code 1).
   gate_fired : Bool
-  /// The command that reproduces this run.
+  /// The command that reproduces this run, with the analysis parameters that
+  /// were in effect and the output directory when one was named.
   reproduce : String
+  /// The argv this process received, shell-quoted with `--source` payloads
+  /// masked. A launcher such as `moonx` that resolved the analyzer coordinate
+  /// ran outside this process; this is what the scanner itself was handed.
+  invocation : String
   /// `--list-skipped`: include the complete skipped-files list (console and
   /// JSON). Off by default so the report body is not drowned by ignored
   /// dependency/build directories.
@@ -109,6 +114,7 @@ pub fn empty_context() -> ReportContext {
     gate_findings: 0,
     gate_fired: false,
     reproduce: "scan --format markdown --out <dir>",
+    invocation: "",
     list_skipped: false,
     show_refuted: false,
   }

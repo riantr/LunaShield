@@ -666,6 +666,58 @@ fn is_declaration_name(node : @treesitter.Node) -> Bool {
 }
 
 ///|
+/// Whether the node is the CALLEE of a call -- a function the program calls.
+/// (A callee is not unconditionally a source; see `source_matches`.)
+///
+/// The callee is the `function` / `name` field of the call in the grammars
+/// that carry fields (Python, JavaScript, Java, Go, Rust, PHP, C), and the
+/// first named child in the grammars that do not (MoonBit's
+/// `apply_expression` is `callee arguments`).
+///
+/// MoonBit wraps EVERY name in a `qualified_identifier` (even a bare one:
+/// `cmd_learn(n)` is `apply_expression > qualified_identifier >
+/// lowercase_identifier`), so a wrapper that spans exactly the same bytes as
+/// the node is transparent. A `@pkg.name` wrapper spans more than the name
+/// and is not transparent; neither is a wrapper around an argument, whose
+/// parent is `argument`, not a call.
+fn is_callee_name(node : @treesitter.Node) -> Bool {
+  let mut callee = node
+  match node.parent() {
+    Some(parent) =>
+      if parent.kind() == "qualified_identifier" &&
+        parent.start_byte() == node.start_byte() &&
+        parent.end_byte() == node.end_byte() {
+        callee = parent
+      }
+    None => ()
+  }
+  match callee.parent() {
+    None => false
+    Some(parent) => {
+      if !is_call_kind(parent.kind()) {
+        return false
+      }
+      for field in ["function", "name"] {
+        match parent.child_by_field_name(field) {
+          Some(callee_node) =>
+            if callee_node.start_byte() == callee.start_byte() &&
+              callee_node.end_byte() == callee.end_byte() {
+              return true
+            }
+          None => ()
+        }
+      }
+      match parent.named_child(0) {
+        Some(first) =>
+          first.start_byte() == callee.start_byte() &&
+          first.end_byte() == callee.end_byte()
+        None => false
+      }
+    }
+  }
+}
+
+///|
 /// Whether a node kind DECLARES something (a function, method, class, type,
 /// struct, enum, interface, trait, constructor, record). Only on such a node
 /// does the `name` field name a declaration.
@@ -692,6 +744,53 @@ fn is_declaration_kind(kind : String) -> Bool {
 }
 
 ///|
+/// Whether a node is a SOURCE under a rule.
+///
+/// The identifier sources are heuristics over names (`cmd`, `user_path`,
+/// `userInput`), and a call's callee is special:
+///
+/// - A getter whose name ENDS with the data noun returns that data:
+///   `get_user_path()` (`text.has_suffix("user_path")`) is the accessor the
+///   `var_user_path` rule is for (`scripts/qa/taint` has C/Python getter
+///   probes that must stay confirmed).
+/// - A callee whose name merely CONTAINS the needle mid-name is a different
+///   verb about the data: `cmd_learn(...)` / `cmd_infer(...)` are CLI command
+///   handlers, not attacker input. MEASURED on riantr/moonbit_causalnex
+///   (2026-12-15): the callee identifiers matched the MoonBit `var_cmd`
+///   source, anchored the whole file as "shows an untrusted source", and the
+///   private helper `emit(text, path)` then had its `path` parameter promoted
+///   from operator-trust to untrusted, confirming
+///   `@fs.write_string_to_file(target, text)` at run.mbt:220. The same file
+///   with the helpers named `learn` / `infer` was refuted as
+///   `operator-trust` (measured with a minimal probe).
+///
+/// Only the callee ITSELF is constrained: a source nested inside the callee
+/// expression (`req.query` inside `req.query.f()`) is still a source, and an
+/// argument/variable keeps the plain `text_contains` match.
+fn source_matches(
+  node : @treesitter.Node,
+  rule : TaintSourceRule,
+  text : String,
+) -> Bool {
+  if node.kind() != rule.node_kind {
+    return false
+  }
+  if rule.text_contains.length() > 0 &&
+    !contains_substring(text, rule.text_contains) {
+    return false
+  }
+  if is_declaration_name(node) {
+    return false
+  }
+  if is_callee_name(node) &&
+    rule.text_contains.length() > 0 &&
+    !text.has_suffix(rule.text_contains) {
+    return false
+  }
+  true
+}
+
+///|
 /// Walk the function subtree in source order (pre-order DFS) and collect the
 /// events that matter for the approximation.
 fn collect_events(
@@ -704,12 +803,7 @@ fn collect_events(
   let text = @parser.text_of_node(node, parsed.source)
   let kind = node.kind()
   for rule in lang.sources {
-    if kind == rule.node_kind &&
-      (
-        rule.text_contains.length() == 0 ||
-        contains_substring(text, rule.text_contains)
-      ) &&
-      !is_declaration_name(node) {
+    if source_matches(node, rule, text) {
       sources.push({
         loc: @parser.loc_of_node(parsed.path, node),
         start: node.start_byte(),
@@ -1361,7 +1455,19 @@ pub fn analyze_with_anchor(
   // PRIVATE function is the operator's. An EXPORTED function is different:
   // its caller lives in another file and may pass attacker input, so the
   // parameter is `unknown` -- neither confirmed nor refuted.
+  // A repository can declare the trust boundary of its exported API in the
+  // manifest (`exported_param_trust`: unknown | operator | untrusted);
+  // `unknown` is the conservative default.
   let exported = is_exported_function(scope, parsed)
+  let exported_trust = match lang.exported_param_trust {
+    Some(value) =>
+      if value == TRUST_OPERATOR || value == TRUST_UNTRUSTED {
+        value
+      } else {
+        TRUST_UNKNOWN
+      }
+    None => TRUST_UNKNOWN
+  }
   match parameter_source(scope, parsed) {
     Some(event) =>
       sources.push({
@@ -1369,7 +1475,7 @@ pub fn analyze_with_anchor(
         trust: if anchored {
           TRUST_UNTRUSTED
         } else if exported {
-          TRUST_UNKNOWN
+          exported_trust
         } else {
           TRUST_OPERATOR
         },

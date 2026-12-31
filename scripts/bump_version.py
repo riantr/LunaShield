@@ -26,110 +26,110 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-OLD = "0.4.16"
-NEW = "0.4.17"
+OLD = "0.4.17"
+NEW = "0.4.18"
 
 # (path, old, new, expected occurrences)
 EDITS = [
-    ("moon.mod", 'version = "0.4.16"', 'version = "0.4.17"', 1),
+    ("moon.mod", 'version = "0.4.17"', 'version = "0.4.18"', 1),
     # The README and the cram snapshots pin the banner, the pinned coordinate
     # and the versioned report artifact name (LunaShield-<version>-findings.*).
-    ("README.md", "LunaShield 0.4.16", "LunaShield 0.4.17", 7),
-    ("README.md", "package version `0.4.16`", "package version `0.4.17`", 1),
+    ("README.md", "LunaShield 0.4.17", "LunaShield 0.4.18", 7),
+    ("README.md", "package version `0.4.17`", "package version `0.4.18`", 1),
     (
         "README.md",
-        "moon add riantr/LunaShield@0.4.16",
         "moon add riantr/LunaShield@0.4.17",
+        "moon add riantr/LunaShield@0.4.18",
         1,
     ),
-    ("README.md", '"riantr/LunaShield@0.4.16"', '"riantr/LunaShield@0.4.17"', 1),
-    ("README.md", '"version":"0.4.16"', '"version":"0.4.17"', 1),
+    ("README.md", '"riantr/LunaShield@0.4.17"', '"riantr/LunaShield@0.4.18"', 1),
+    ("README.md", '"version":"0.4.17"', '"version":"0.4.18"', 1),
     (
         "README.md",
-        "moonx riantr/LunaShield@0.4.16 <target>",
         "moonx riantr/LunaShield@0.4.17 <target>",
+        "moonx riantr/LunaShield@0.4.18 <target>",
         1,
     ),
     (
         "README.md",
-        "moonx riantr/LunaShield@0.4.16 riantr/moonbit_markdown@0.1.4",
         "moonx riantr/LunaShield@0.4.17 riantr/moonbit_markdown@0.1.4",
+        "moonx riantr/LunaShield@0.4.18 riantr/moonbit_markdown@0.1.4",
         2,
     ),
     (
         "README.md",
-        "moonx riantr/LunaShield@0.4.16 riantr/LunaShield@0.4.10",
         "moonx riantr/LunaShield@0.4.17 riantr/LunaShield@0.4.10",
+        "moonx riantr/LunaShield@0.4.18 riantr/LunaShield@0.4.10",
         1,
     ),
-    ("README.md", "LunaShield-0.4.16-findings", "LunaShield-0.4.17-findings", 30),
-    ("README.md", "LunaShield-0.4.16-junit.xml", "LunaShield-0.4.17-junit.xml", 3),
-    ("AGENTS.md", "and its version is `0.4.16`", "and its version is `0.4.17`", 1),
+    ("README.md", "LunaShield-0.4.17-findings", "LunaShield-0.4.18-findings", 30),
+    ("README.md", "LunaShield-0.4.17-junit.xml", "LunaShield-0.4.18-junit.xml", 3),
+    ("AGENTS.md", "and its version is `0.4.17`", "and its version is `0.4.18`", 1),
     (
         "AGENTS.md",
-        "hence `riantr/LunaShield@0.4.16`",
         "hence `riantr/LunaShield@0.4.17`",
+        "hence `riantr/LunaShield@0.4.18`",
         1,
     ),
-    ("libs/orchestrator/tree.mbt", 'None => "0.4.16"', 'None => "0.4.17"', 1),
+    ("libs/orchestrator/tree.mbt", 'None => "0.4.17"', 'None => "0.4.18"', 1),
     (
         "libs/report/markdown_test.mbt",
-        "| Analyzer | LunaShield 0.4.16 |",
         "| Analyzer | LunaShield 0.4.17 |",
-        1,
+        "| Analyzer | LunaShield 0.4.18 |",
+        2,
     ),
     (
         "libs/report/markdown_test.mbt",
-        "moonx riantr/LunaShield@0.4.16 riantr/moonbit_markdown@0.1.4",
         "moonx riantr/LunaShield@0.4.17 riantr/moonbit_markdown@0.1.4",
+        "moonx riantr/LunaShield@0.4.18 riantr/moonbit_markdown@0.1.4",
         2,
     ),
     (
         "libs/report/render.mbt",
-        'pub const ANALYZER_VERSION : String = "0.4.16"',
         'pub const ANALYZER_VERSION : String = "0.4.17"',
+        'pub const ANALYZER_VERSION : String = "0.4.18"',
         1,
     ),
     (
         "libs/report/render_test.mbt",
-        'text.has_prefix("LunaShield 0.4.16\\n")',
         'text.has_prefix("LunaShield 0.4.17\\n")',
+        'text.has_prefix("LunaShield 0.4.18\\n")',
         1,
     ),
     (
         "libs/report/render_test.mbt",
-        '"{\\"version\\":\\"0.4.16\\",',
         '"{\\"version\\":\\"0.4.17\\",',
+        '"{\\"version\\":\\"0.4.18\\",',
         1,
     ),
-    ("tests/cram/gate.md", "LunaShield 0.4.16", "LunaShield 0.4.17", 1),
-    ("tests/cram/gate.md", "LunaShield-0.4.16-findings", "LunaShield-0.4.17-findings", 4),
-    ("tests/cram/scan.md", "LunaShield 0.4.16", "LunaShield 0.4.17", 25),
-    ("tests/cram/scan.md", '"version":"0.4.16"', '"version":"0.4.17"', 1),
-    ("tests/cram/scan.md", "LunaShield-0.4.16-findings", "LunaShield-0.4.17-findings", 35),
-    ("scripts/gen_rulepack.py", '"version": "0.4.16"', '"version": "0.4.17"', 1),
+    ("tests/cram/gate.md", "LunaShield 0.4.17", "LunaShield 0.4.18", 1),
+    ("tests/cram/gate.md", "LunaShield-0.4.17-findings", "LunaShield-0.4.18-findings", 4),
+    ("tests/cram/scan.md", "LunaShield 0.4.17", "LunaShield 0.4.18", 29),
+    ("tests/cram/scan.md", '"version":"0.4.17"', '"version":"0.4.18"', 1),
+    ("tests/cram/scan.md", "LunaShield-0.4.17-findings", "LunaShield-0.4.18-findings", 41),
+    ("scripts/gen_rulepack.py", '"version": "0.4.17"', '"version": "0.4.18"', 1),
     (
         "scripts/gen_rulepack.py",
-        '"analyzer_min_version": "0.4.16"',
         '"analyzer_min_version": "0.4.17"',
+        '"analyzer_min_version": "0.4.18"',
         1,
     ),
     (
         "rulepacks/official/README.md",
-        "moon add riantr/LunaShield@0.4.16",
         "moon add riantr/LunaShield@0.4.17",
+        "moon add riantr/LunaShield@0.4.18",
         1,
     ),
     (
         "rulepacks/official/pack.mbt",
-        'pub const PACK_VERSION : String = "0.4.16"',
         'pub const PACK_VERSION : String = "0.4.17"',
+        'pub const PACK_VERSION : String = "0.4.18"',
         1,
     ),
     (
         "rulepacks/official/pack.mbt",
-        'pub const MANIFEST_VERSION : String = "0.4.16"',
         'pub const MANIFEST_VERSION : String = "0.4.17"',
+        'pub const MANIFEST_VERSION : String = "0.4.18"',
         1,
     ),
 ]

@@ -78,6 +78,7 @@ pub(all) struct Opts {
   show_refuted : Bool
   self_check : Bool
   write_baseline_path : String
+  raw_args : Array[String]
 }
 
 pub(all) struct ReportEntry {

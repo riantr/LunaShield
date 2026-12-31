@@ -192,6 +192,46 @@ test "skip reasons: every reason has a stable name" {
     "invalid-utf8",
   )
   assert_eq(@source-file.skip_reason_name(@source-file.TestFile), "test-file")
+  assert_eq(
+    @source-file.skip_reason_name(@source-file.ProjectMetadata),
+    "project-metadata",
+  )
+}
+
+///|
+/// MoonBit build/workspace manifests are project metadata, not a language the
+/// scanner failed to learn: `moon.mod` / `moon.pkg` / `moon.work` get their
+/// own skip reason, while an unknown extension stays `unregistered-language`.
+async test "discover: MoonBit manifests are project-metadata" {
+  let dir = ".tmp-discover-metadata"
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
+  @fs.mkdir(dir + "/src", recursive=true, allow_existing=true)
+  @fs.write_text(dir + "/app.js", "eval(1)\n")
+  @fs.write_text(dir + "/moon.mod", "name = \"x\"\n")
+  @fs.write_text(dir + "/src/moon.pkg", "options(\"x\")\n")
+  @fs.write_text(dir + "/moon.work", "members = [\"src\"]\n")
+  @fs.write_text(dir + "/notes.md", "# notes\n")
+  let found = @source-file.discover(dir, ["js"], []) catch {
+    _ => abort("discover must not raise")
+  }
+  assert_eq(found.files, ["app.js"])
+  assert_eq(
+    skip_reason_for(found, "moon.mod"),
+    Some(@source-file.SkipReason::ProjectMetadata),
+  )
+  assert_eq(
+    skip_reason_for(found, "src/moon.pkg"),
+    Some(@source-file.SkipReason::ProjectMetadata),
+  )
+  assert_eq(
+    skip_reason_for(found, "moon.work"),
+    Some(@source-file.SkipReason::ProjectMetadata),
+  )
+  assert_eq(
+    skip_reason_for(found, "notes.md"),
+    Some(@source-file.SkipReason::UnregisteredLanguage),
+  )
+  let _ = @fs.remove(dir, recursive=true, allow_missing=true) catch { _ => () }
 }
 
 ///|

@@ -1,12 +1,12 @@
 ///|
-fn fp_finding(fp : String) -> @core-model.Finding {
+fn fp_finding_at(path : String, fp : String) -> @core-model.Finding {
   {
     rule_id: "CFG001",
     severity: @core-model.High,
     confidence: @core-model.High,
     cwe: [],
     owasp: [],
-    primary: { path: "a.json", line: 1, column: 1, byte_offset: 0, },
+    primary: { path, line: 1, column: 1, byte_offset: 0, },
     related: [],
     message: "plaintext password",
     snippet: fp,
@@ -16,6 +16,11 @@ fn fp_finding(fp : String) -> @core-model.Finding {
     taint_reason: "",
     taint_detail: "",
   }
+}
+
+///|
+fn fp_finding(fp : String) -> @core-model.Finding {
+  fp_finding_at("a.json", fp)
 }
 
 ///|
@@ -39,18 +44,41 @@ fn fp_result(findings : Array[@core-model.Finding]) -> @core-model.ScanResult {
 
 ///|
 test "baseline: parse fingerprints from a JSON report" {
-  let text = "{\"findings\":[{\"fingerprint\":\"a\"},{\"fingerprint\":\"b\"},{\"message\":\"no fp\"}]}"
+  let text = "{\"findings\":[{\"fingerprint\":\"a\",\"primary\":{\"path\":\"a.json\"}},{\"fingerprint\":\"b\",\"primary\":{\"path\":\"b.json\"}},{\"message\":\"no fp\"}]}"
   let known = @core-model.parse_baseline_fingerprints(text).unwrap()
-  assert_eq(known.get("a"), Some(true))
-  assert_eq(known.get("b"), Some(true))
-  assert_eq(known.get("message"), None)
+  let marked = @core-model.mark_baseline(
+    fp_result([
+      fp_finding_at("a.json", "a"),
+      fp_finding_at("b.json", "b"),
+      fp_finding_at("a.json", "message"),
+    ]),
+    known,
+  )
+  assert_eq(marked.findings[0].baseline_state, @core-model.Unchanged)
+  assert_eq(marked.findings[1].baseline_state, @core-model.Unchanged)
+  assert_eq(marked.findings[2].baseline_state, @core-model.New)
   assert_eq(@core-model.parse_baseline_fingerprints("not json"), None)
   assert_eq(@core-model.parse_baseline_fingerprints("{\"findings\":42}"), None)
 }
 
 ///|
+test "baseline: a minimal fingerprint-only entry still matches" {
+  let known = @core-model.parse_baseline_fingerprints(
+    "{\"findings\":[{\"fingerprint\":\"a\"},{\"fingerprint\":\"b\"}]}",
+  ).unwrap()
+  let marked = @core-model.mark_baseline(
+    fp_result([fp_finding_at("x.json", "a"), fp_finding_at("y.json", "c")]),
+    known,
+  )
+  assert_eq(marked.findings[0].baseline_state, @core-model.Unchanged)
+  assert_eq(marked.findings[1].baseline_state, @core-model.New)
+}
+
+///|
 test "baseline: unchanged findings are marked and pruned" {
-  let known : Map[String, Bool] = Map([("old", true)])
+  let known = @core-model.parse_baseline_fingerprints(
+    "{\"findings\":[{\"fingerprint\":\"old\",\"primary\":{\"path\":\"a.json\"}}]}",
+  ).unwrap()
   let marked = @core-model.mark_baseline(
     fp_result([fp_finding("old"), fp_finding("new")]),
     known,
@@ -61,6 +89,22 @@ test "baseline: unchanged findings are marked and pruned" {
   assert_eq(fresh.findings.length(), 1)
   assert_eq(fresh.findings[0].fingerprint, "new")
   assert_eq(fresh.findings[0].baseline_state, @core-model.New)
+}
+
+///|
+test "baseline: the same snippet in another file is not suppressed" {
+  let text = "{\"findings\":[{\"fingerprint\":\"same\",\"primary\":{\"path\":\"a.json\"}}]}"
+  let known = @core-model.parse_baseline_fingerprints(text).unwrap()
+  let marked = @core-model.mark_baseline(
+    fp_result([fp_finding_at("a.json", "same"), fp_finding_at("b.json", "same")]),
+    known,
+  )
+  assert_eq(marked.findings[0].baseline_state, @core-model.Unchanged)
+  assert_eq(marked.findings[1].baseline_state, @core-model.New)
+  let fresh = @core-model.keep_new(marked)
+  assert_eq(fresh.findings.length(), 1)
+  assert_eq(fresh.findings[0].primary.path, "b.json")
+  assert_eq(fresh.baseline_suppressed, 1)
 }
 
 ///|

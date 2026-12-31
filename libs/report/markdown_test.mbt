@@ -12,7 +12,7 @@ fn ctx() -> @report.ReportContext {
     rule_count: 86,
     rules_sha256: "abc123",
     scanned_by_language: [("javascript", 1), ("moonbit", 2)],
-    reproduce: "moonx riantr/LunaShield@0.4.17 riantr/moonbit_markdown@0.1.4",
+    reproduce: "moonx riantr/LunaShield@0.4.18 riantr/moonbit_markdown@0.1.4",
   }
 }
 
@@ -120,7 +120,7 @@ test "markdown: the acquisition table names the target, the version and the pack
   )
   assert_true(text.contains("| Rule pack | embedded in the artifact |"))
   assert_true(text.contains("| Taint mode | off |"))
-  assert_true(text.contains("| Analyzer | LunaShield 0.4.17 |"))
+  assert_true(text.contains("| Analyzer | LunaShield 0.4.18 |"))
 }
 
 ///|
@@ -256,7 +256,9 @@ test "markdown: the findings table carries the rule, the CWE and the place" {
     ctx(),
   )
   assert_true(
-    text.contains("| `JS001` | high | high | 95 | A03:2021 | `a.js:2:1` |"),
+    text.contains(
+      "| `JS001` | high | high | not-applicable | 95 | A03:2021 | `a.js:2:1` |",
+    ),
   )
   assert_true(text.contains("Dynamic code execution via eval()"))
   assert_true(text.contains("`eval`"))
@@ -432,7 +434,9 @@ test "markdown: a finding without a CWE or an OWASP category shows a dash" {
     taint_detail: "",
   }
   let text = @report.render_markdown(result_with([bare], [], 1), ctx())
-  assert_true(text.contains("| `JS001` | info | low | - | - |"))
+  assert_true(
+    text.contains("| `JS001` | info | low | not-applicable | - | - |"),
+  )
 }
 
 ///|
@@ -440,7 +444,7 @@ test "markdown: the reproduction command is the one that was run" {
   let text = @report.render_markdown(result_with([], [], 0), ctx())
   assert_true(
     text.contains(
-      "```text\nmoonx riantr/LunaShield@0.4.17 riantr/moonbit_markdown@0.1.4\n```",
+      "```text\nmoonx riantr/LunaShield@0.4.18 riantr/moonbit_markdown@0.1.4\n```",
     ),
   )
 }
@@ -554,5 +558,68 @@ test "markdown: the confidence note states whether taint analysis ran" {
   assert_true(report.contains("`--taint report` lowers confidence only"))
   assert_true(
     report.contains("Function parameters are treated as taint sources"),
+  )
+}
+
+///|
+test "markdown: analyzer and target are separate tables" {
+  let text = @report.render_markdown(result_with([], [], 0), {
+    ..ctx(),
+    invocation: "scan src --format markdown --out out",
+  })
+  assert_true(text.contains("### 1.1 Analyzer and invocation\n"))
+  assert_true(text.contains("### 1.2 Target\n"))
+  assert_true(
+    text.contains("| Invocation | `scan src --format markdown --out out` |"),
+  )
+  assert_true(text.contains("| Analyzer | LunaShield 0.4.18 |"))
+  assert_true(text.contains("### 1.2 Target\n\n| Item | Value |"))
+  let bare = @report.render_markdown(
+    result_with([], [], 0),
+    @report.empty_context(),
+  )
+  assert_true(bare.contains("| Invocation | (not recorded) |"))
+}
+
+///|
+test "markdown: an unresolved finding shows the word in the verdict column" {
+  let unresolved : @core.Finding = {
+    ..finding("MB012", @core.High, "w.mbt", 2),
+    confidence: @core.Medium,
+    taint_verdict: @core.Unresolved,
+    taint_reason: "unresolved-input",
+  }
+  let text = @report.render_markdown(result_with([unresolved], [], 1), {
+    ..ctx(),
+    taint_mode: "strict",
+  })
+  assert_true(
+    text.contains(
+      "| `MB012` | high | medium | unresolved | 95 | A03:2021 | `w.mbt:2:1` |",
+    ),
+  )
+  assert_true(text.contains("The Verdict column spells the same verdict"))
+}
+
+///|
+test "markdown: skipped test paths point at --include-tests" {
+  let text = @report.render_markdown(
+    result_with([], ["tests/a_test.js (test-file)"], 1),
+    ctx(),
+  )
+  assert_true(
+    text.contains(
+      "_Test paths were skipped as `test-file`; pass `--include-tests` to scan them._",
+    ),
+  )
+}
+
+///|
+test "markdown: the reproduction note explains the default output location" {
+  let text = @report.render_markdown(result_with([], [], 0), ctx())
+  assert_true(
+    text.contains(
+      "Without `--out`, the Markdown report is written to the current directory when that directory is outside the scanned tree",
+    ),
   )
 }

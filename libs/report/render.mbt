@@ -8,7 +8,7 @@
 pub const PRODUCT_NAME : String = "LunaShield"
 
 ///|
-pub const ANALYZER_VERSION : String = "0.4.17"
+pub const ANALYZER_VERSION : String = "0.4.18"
 
 ///|
 #derive(@json.ToJson)
@@ -408,6 +408,27 @@ fn bucket_count(findings : Array[@core.Finding], bucket : Int32) -> Int32 {
 }
 
 ///|
+/// Hits whose path is test code or fixture material, using the predicate
+/// discovery used to skip them by default: (findings, refuted). When tests
+/// are included (`--include-tests` or an explicit target), the refuted test
+/// hits are audit background, not evidence about production paths.
+fn test_path_counts(result : @core.ScanResult) -> (Int32, Int32) {
+  let mut findings = 0
+  for f in result.findings {
+    if @core.is_test_path(f.primary.path) {
+      findings += 1
+    }
+  }
+  let mut refuted = 0
+  for r in result.refuted_findings {
+    if @core.is_test_path(r.primary.path) {
+      refuted += 1
+    }
+  }
+  (findings, refuted)
+}
+
+///|
 /// How many refuted hits `--taint strict` pruned.
 fn pruned_count(result : @core.ScanResult) -> Int32 {
   let mut n = 0
@@ -655,16 +676,29 @@ pub fn render_console_with(
   }
   let reasons = skipped_by_reason(result.skipped_files)
   if reasons.length() > 0 {
+    let mut has_test_file = false
+    for p in reasons {
+      if p.0 == "test-file" {
+        has_test_file = true
+      }
+    }
+    let test_hint = if has_test_file {
+      " (pass --include-tests to scan test paths)"
+    } else {
+      ""
+    }
     lines.push(
       "skipped_by_reason: " +
-      reasons.map(fn(p) { p.0 + " " + p.1.to_string() }).join(", "),
+      reasons.map(fn(p) { p.0 + " " + p.1.to_string() }).join(", ") +
+      test_hint,
     )
   }
   let exts = unregistered_extensions(result.skipped_files)
   if exts.length() > 0 {
     lines.push(
       "unregistered_by_extension: " +
-      exts.map(fn(p) { p.0 + " " + p.1.to_string() }).join(", "),
+      exts.map(fn(p) { p.0 + " " + p.1.to_string() }).join(", ") +
+      " (pass --list-skipped to list them)",
     )
   }
   lines.push(
@@ -679,8 +713,38 @@ pub fn render_console_with(
   lines.push(
     "confidence: \{bucket_count(result.findings, 0)} confirmed, \{bucket_count(result.findings, 1)} refuted, \{bucket_count(result.findings, 2)} unverified",
   )
+  let (test_findings, test_refuted) = test_path_counts(result)
+  if test_findings > 0 || test_refuted > 0 {
+    lines.push(
+      "test_paths: \{test_findings} findings, \{test_refuted} refuted (hits in test code or fixtures; refuted test hits are background only)",
+    )
+  }
   if pruned > 0 {
-    lines.push("refuted_pruned: \{pruned} (pass --show-refuted to list them)")
+    lines.push("refuted_pruned: \{pruned}")
+    // Without --show-refuted, list a compact summary of the pruned hits so an
+    // auditor can see what was excluded and why; --show-refuted keeps the
+    // detailed `refuted:` lines below.
+    if !ctx.show_refuted {
+      let mut shown = 0
+      let mut more = 0
+      for r in result.refuted_findings {
+        if r.pruned {
+          if shown < 5 {
+            lines.push(
+              "refuted_hit: \{r.primary.path}:\{r.primary.line}:\{r.primary.column} \{r.rule_id} [\{@core.severity_name(r.severity)}] (pruned; reason: \{r.reason})",
+            )
+            shown += 1
+          } else {
+            more += 1
+          }
+        }
+      }
+      if more > 0 {
+        lines.push(
+          "refuted_hit: ... and \{more} more (pass --show-refuted to list them)",
+        )
+      }
+    }
   }
   if result.baseline_suppressed > 0 {
     lines.push("baseline_suppressed: \{result.baseline_suppressed}")
